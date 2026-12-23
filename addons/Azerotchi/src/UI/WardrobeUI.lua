@@ -67,6 +67,7 @@ local combatSlot = nil ---@type any
 local wellnessContainer = nil ---@type any
 local needsMoodFS = nil ---@type any
 local wellnessBars = {} ---@type table[]
+local overlayIcons = {} ---@type { tex: any, id: AzerotchiOverlayId, flipX?: boolean }[]
 local buffPill = nil ---@type any
 local buffIconTex = nil ---@type any
 local buffTextFS = nil ---@type any
@@ -333,6 +334,7 @@ local function createSubTabButton(parent, iconId, tipTitle, onClick)
         icon:SetTexture(tex, "CLAMP", "CLAMP", oFilter or "NEAREST")
         icon:SetTexCoord(u1, u2, v1, v2)
     end
+    overlayIcons[#overlayIcons + 1] = { tex = icon, id = iconId }
 
     btn._border = border
     btn._bg = bg
@@ -483,6 +485,7 @@ local function buildWellnessPane(parent)
             ic:SetTexture(oTex, "CLAMP", "CLAMP", oFilter or "NEAREST")
             ic:SetTexCoord(u1, u2, v1, v2)
         end
+        overlayIcons[#overlayIcons + 1] = { tex = ic, id = def.icon }
 
         local lbl = needsCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         lbl:SetPoint("LEFT", ic, "RIGHT", 6, 0)
@@ -790,6 +793,7 @@ local function buildFrame(parent)
             icon:SetTexture(oTex, "CLAMP", "CLAMP", oFilter or "NEAREST")
             icon:SetTexCoord(u1, u2, v1, v2)
         end
+        overlayIcons[#overlayIcons + 1] = { tex = icon, id = "rotate_arrow", flipX = flipX }
         btn._icon = icon
         return btn
     end
@@ -1066,20 +1070,17 @@ local function renderPreviewSprite()
                 previewCosTex:SetSize(sz, sz)
                 previewCosTex:ClearAllPoints()
                 local frameHeadBobY = 0
-                if angle == "front" then
-                    if previewAnimFrame == 2 or previewAnimFrame == 3 then
-                        frameHeadBobY = 3
-                    end
-                elseif angle == "right" or angle == "left" then
-                    if previewAnimFrame == 2 or previewAnimFrame == 4 then
-                        frameHeadBobY = 6
-                    end
-                elseif angle == "back" then
-                    if previewAnimFrame == 2 or previewAnimFrame == 4 then
-                        frameHeadBobY = 3
+                local frameHeadShiftX = 0
+                if ns.Assets.GetSpriteFrameHeadBobY then
+                    local dy, dx = ns.Assets.GetSpriteFrameHeadBobY(previewAnimRow, previewAnimFrame, sp, pet.stage)
+                    local previewScale = 96 / 64
+                    frameHeadBobY = math.floor((dy or 0) * previewScale + 0.5)
+                    frameHeadShiftX = math.floor((dx or 0) * previewScale + 0.5)
+                    if cosFlip then
+                        frameHeadShiftX = -frameHeadShiftX
                     end
                 end
-                local ox = math.floor((baseX + anchor.dx) * scale + 0.5) + sideShiftX
+                local ox = math.floor((baseX + anchor.dx) * scale + 0.5) + sideShiftX + frameHeadShiftX
                 local oy = rDef
                     and (math.floor((baseY + anchor.dy) * 1.5 + 0.5) + frameHeadBobY)
                     or (2 + math.floor(baseY * 1.15 + anchor.dy * 1.5 + 0.5) + frameHeadBobY)
@@ -1323,6 +1324,18 @@ function WardrobeUI.Refresh()
     local casualCosDef = casualEqId and ns.Milestones.GetCosmeticDef(casualEqId) or nil
     local combatCosDef, combatLabel = resolveActiveCombatPreview(pet)
     local combatChoice = ns.Store.GetEquippedCombatCosmetic(pet)
+
+    -- Refresh static overlay icons (subtabs, wellness icons, rotate arrows) for live Art Style toggles
+    if ns.Assets and ns.Assets.GetOverlayTexCoords then
+        for i = 1, #overlayIcons do
+            local oi = overlayIcons[i]
+            local oTex, u1, u2, v1, v2, oFilter = ns.Assets.GetOverlayTexCoords(oi.id, oi.flipX)
+            if oTex then
+                oi.tex:SetTexture(oTex, "CLAMP", "CLAMP", oFilter or "NEAREST")
+                oi.tex:SetTexCoord(u1, u2, v1, v2)
+            end
+        end
+    end
 
     -- Refresh live preview stage backdrop
     if previewBgTex then

@@ -767,8 +767,16 @@ function Render-CutoutCell(
             [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["WingR"], $cx + 4.0 * $s, $footY - 40.0 * $s + $bodyOffY * $s, $wingW * 0.84, $wingH * 0.82, 0.10, 0.78, $wingDeg, 1.0, 1.0, $true)
         }
 
-        $outX = $cx + 15.0 * $s
-        $outY = $footY - 76.0 * $s + $bodyOffY * $s
+        # Scale local crown offset with configured SideBody dimensions and rotate around SideBody's pivot
+        $pivX = $cx - 3.0 * $s
+        $pivY = $bodyY
+        $localCrownX = [float](Get-PropOrDefault $geom "sideCrownNormX" 0.21) * $sideBW
+        $localCrownY = [float](Get-PropOrDefault $geom "sideCrownNormY" -0.47) * $sideBH
+        $rad = $pitchDeg * [Math]::PI / 180.0
+        $cosP = [Math]::Cos($rad)
+        $sinP = [Math]::Sin($rad)
+        $outX = $pivX + [float]($localCrownX * $cosP - $localCrownY * $sinP)
+        $outY = $pivY + [float]($localCrownX * $sinP + $localCrownY * $cosP)
         return @($outX, $outY)
     }
 
@@ -898,8 +906,10 @@ function Render-CutoutCell(
             $dy  = @(0.0, 5.0, 5.0, 0.0)[$f]
             $lk  = @(0.0, -3.5, 3.5, 0.0)[$f]
             $tlt = @(0.0, 10.0, -10.0, 0.0)[$f]
+            $wg  = @(2.0, 5.0, 5.0, 2.0)[$f]
+            $sqY = @(1.0, 0.97, 0.97, 1.0)[$f]
             $hk  = if ($f -eq 1 -or $f -eq 2) { "HeadBlink" } else { "HeadNeutral" }
-            $pt = & $drawFront $hk 0.0 $dy 0.0 $tlt $lk 5.0 1.0 0.97
+            $pt = & $drawFront $hk 0.0 $dy 0.0 $tlt $lk $wg 1.0 $sqY
         }
     }
 
@@ -933,19 +943,31 @@ function Bake-SpeciesSheet(
 
     # Scale from cell pixels to 64x64 shell pixels
     $toShellPx = 64.0 / [double]$cellSize
+    # Standard adult-front neutral baseline crown point in cell pixels (matches WORN_HEAD_ANCHORS.adult.front = 0,0)
+    $unit = [double]$cellSize / 128.0
+    $stdBaseX = [double]$cellSize * 0.5
+    $stdBaseY = ([double]$cellSize - [double]$gutterPx - (8.0 * $unit)) - (40.0 * $unit) - (33.0 * $unit)
+
+    $POSE_ROWS = @("sleep", "walk_side", "sit_side", "work_side", "fly_side")
+    $stageHeadAnchor = [ordered]@{
+        baby  = [ordered]@{}
+        adult = [ordered]@{}
+    }
     $frameHeadBob = [ordered]@{
         baby  = [ordered]@{}
         adult = [ordered]@{}
     }
-    $stageCrownBase = @{}
 
     foreach ($stage in @("baby", "adult")) {
         $colBase = if ($stage -eq "adult") { 4 } else { 0 }
         $kit  = if ($stage -eq "adult") { $adultKit } else { $babyKit }
         $geom = if ($stage -eq "adult") { $adultGeom } else { $babyGeom }
+        $anchorScale = if ($stage -eq "baby") { 0.85 } else { 1.0 }
+        $poseBase = @{}
 
         for ($r = 0; $r -lt $rows; $r++) {
             $animRow = $ANIM_ROWS[$r]
+            $poseKey = if ($POSE_ROWS -contains $animRow) { $animRow } else { "front" }
             $rowOffsets = @()
             for ($f = 0; $f -lt 4; $f++) {
                 $res = Render-CutoutCell $kit $stage $animRow $f $cellSize $gutterPx $locomotion $geom
@@ -953,11 +975,20 @@ function Bake-SpeciesSheet(
                 $gs.DrawImage($cellBmp, ($colBase + $f) * $cellSize, $r * $cellSize, $cellSize, $cellSize)
                 $cellBmp.Dispose()
 
-                if ($animRow -eq "idle" -and $f -eq 0) {
-                    $stageCrownBase[$stage] = @{ X = [double]$res.CrownX; Y = [double]$res.CrownY }
+                # Capture neutral pose anchor from frame 0 of idle (for "front") or each dedicated pose row
+                if (($animRow -eq "idle" -or $POSE_ROWS -contains $animRow) -and $f -eq 0) {
+                    $poseBase[$poseKey] = @{ X = [double]$res.CrownX; Y = [double]$res.CrownY }
+                    $aDx = [int][Math]::Round(([double]$res.CrownX - $stdBaseX) * $toShellPx)
+                    $aDy = [int][Math]::Round(($stdBaseY - [double]$res.CrownY) * $toShellPx)
+                    $stageHeadAnchor[$stage][$poseKey] = [ordered]@{
+                        dx       = $aDx
+                        dy       = $aDy
+                        scale    = $anchorScale
+                        absolute = $true
+                    }
                 }
-                $basePt = $stageCrownBase[$stage]
-                # Convert cell pixels (Y-down) to 64x64 shell px (Y-up) relative to neutral idle frame 1
+                $basePt = $poseBase[$poseKey]
+                # Per-frame displacement relative to this pose's frame 0 in 64x64 shell px (Y-up)
                 $dxShell = [int][Math]::Round(([double]$res.CrownX - $basePt.X) * $toShellPx)
                 $dyShell = [int][Math]::Round(($basePt.Y - [double]$res.CrownY) * $toShellPx)
                 $rowOffsets += ,@($dyShell, $dxShell)
@@ -1010,14 +1041,16 @@ function Bake-SpeciesSheet(
     }
 
     $anchorsObj = [ordered]@{
-        species      = $speciesId
-        texture      = "Interface\\AddOns\\Azerotchi\\Species\\$speciesId\\sprite_storybook.$ext"
-        cols         = $cols
-        rows         = $rows
-        cellWidth    = $cellSize
-        cellHeight   = $cellSize
-        gutterPx     = $gutterPx
-        frameHeadBob = $frameHeadBob
+        species         = $speciesId
+        texture         = "Interface\\AddOns\\Azerotchi\\Species\\$speciesId\\sprite_storybook.$ext"
+        cols            = $cols
+        rows            = $rows
+        cellWidth       = $cellSize
+        cellHeight      = $cellSize
+        gutterPx        = $gutterPx
+        absoluteAnchors = $true
+        stageHeadAnchor = $stageHeadAnchor
+        frameHeadBob    = $frameHeadBob
     }
     $anchorsJsonPath = Join-Path $outDir "storybook_anchors.json"
     [System.IO.File]::WriteAllText($anchorsJsonPath, ($anchorsObj | ConvertTo-Json -Depth 8), [System.Text.UTF8Encoding]::new($false))
@@ -1031,6 +1064,19 @@ function Bake-SpeciesSheet(
     [void]$sb.AppendLine("    cellWidth = $cellSize,")
     [void]$sb.AppendLine("    cellHeight = $cellSize,")
     [void]$sb.AppendLine("    gutterPx = $gutterPx,")
+    [void]$sb.AppendLine("    absoluteAnchors = true,")
+    [void]$sb.AppendLine("    stageHeadAnchor = {")
+    foreach ($st in @("baby", "adult")) {
+        [void]$sb.AppendLine("        $st = {")
+        foreach ($pk in @("front", "sleep", "walk_side", "sit_side", "work_side", "fly_side")) {
+            $a = $stageHeadAnchor[$st][$pk]
+            if ($null -ne $a) {
+                [void]$sb.AppendLine("            $pk = { dx = $($a.dx), dy = $($a.dy), scale = $($a.scale), absolute = true },")
+            }
+        }
+        [void]$sb.AppendLine("        },")
+    }
+    [void]$sb.AppendLine("    },")
     [void]$sb.AppendLine("    frameHeadBob = {")
     foreach ($st in @("baby", "adult")) {
         [void]$sb.AppendLine("        $st = {")

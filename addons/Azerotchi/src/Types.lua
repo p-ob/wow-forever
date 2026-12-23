@@ -486,8 +486,9 @@ AzerotchiDB = nil
 ---@field cellWidth? integer
 ---@field cellHeight? integer
 ---@field gutterPx? number
----@field headAnchor? table<string, { dx?: number, dy?: number, scale?: number }>
----@field stageHeadAnchor? table<"adult"|"baby", table<string, { dx?: number, dy?: number, scale?: number }>>
+---@field absoluteAnchors? boolean
+---@field headAnchor? table<string, { dx?: number, dy?: number, scale?: number, absolute?: boolean }>
+---@field stageHeadAnchor? table<"adult"|"baby", table<string, { dx?: number, dy?: number, scale?: number, absolute?: boolean }>>
 ---@field frameHeadBob? table<string, any>
 
 ---@class AzerotchiStorybookBackdropEntry

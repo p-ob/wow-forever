@@ -1016,21 +1016,27 @@ function Assets.GetWornHeadAnchor(stage, animRow, speciesId)
     local dy = base.dy
     local scale = base.scale
 
+    local custom = nil
+    local isAbsolute = false
     if sbEntry then
         local stageCustom = sbEntry.stageHeadAnchor and sbEntry.stageHeadAnchor[stKey]
             and (sbEntry.stageHeadAnchor[stKey][poseKey] or sbEntry.stageHeadAnchor[stKey].front) or nil
-        local custom = stageCustom or (sbEntry.headAnchor and (sbEntry.headAnchor[poseKey] or sbEntry.headAnchor.front)) or nil
-        if custom then
-            dx = dx + (custom.dx or 0)
-            dy = dy + (custom.dy or 0)
-            if custom.scale then
-                scale = scale * custom.scale
-            end
+        custom = stageCustom or (sbEntry.headAnchor and (sbEntry.headAnchor[poseKey] or sbEntry.headAnchor.front)) or nil
+        if custom and (custom.absolute == true or sbEntry.absoluteAnchors == true) then
+            isAbsolute = true
         end
-    elseif speciesId and ns.Species and ns.Species.Get then
+    end
+    if not custom and speciesId and ns.Species and ns.Species.Get then
         local sp = ns.Species.Get(speciesId)
-        local custom = sp and sp.headAnchor and (sp.headAnchor[poseKey] or sp.headAnchor.front) or nil
-        if custom then
+        custom = sp and sp.headAnchor and (sp.headAnchor[poseKey] or sp.headAnchor.front) or nil
+    end
+
+    if custom then
+        if isAbsolute then
+            dx = custom.dx or 0
+            dy = custom.dy or 0
+            scale = custom.scale or base.scale
+        else
             dx = dx + (custom.dx or 0)
             dy = dy + (custom.dy or 0)
             if custom.scale then
@@ -1062,9 +1068,6 @@ function Assets.GetCosmeticTexCoords(cosmeticId, isSideOrView, flipX)
         local sf = Assets.GetShellFinishDef(def.shellFinishId)
         return sf.texture, 0, 1, 0, 1, "LINEAR"
     end
-    if def.overlayId then
-        return Assets.GetOverlayTexCoords(def.overlayId, flipX)
-    end
     if Assets.IsStorybookEnabled() and cosmeticId then
         local sb = Assets.STORYBOOK_COSMETICS[cosmeticId]
         if sb and sb.texture then
@@ -1084,6 +1087,9 @@ function Assets.GetCosmeticTexCoords(cosmeticId, isSideOrView, flipX)
             local u1, u2, v1, v2 = computeCellUVs(col, row, cols, rows, cols * cellW, rows * cellH, gutter, flipX)
             return sb.texture, u1, u2, v1, v2, "LINEAR"
         end
+    end
+    if def.overlayId then
+        return Assets.GetOverlayTexCoords(def.overlayId, flipX)
     end
     if type(def.cell) ~= "number" then
         return nil, 0, 1, 0, 1, "NEAREST"

@@ -1213,6 +1213,52 @@ return function(T)
                 T.assertEqual(shell._petTex.texture, ns.Assets.TEXTURES.pets.gryphon, "ShellUI reverted to pixel pet")
                 T.assertEqual(shell._petTex.filterMode, "NEAREST", "ShellUI petTex reverted to NEAREST")
                 T.assertEqual(shell._cosmeticTex.filterMode, "NEAREST", "ShellUI cosmeticTex reverted to NEAREST")
+
+                -- Verify review fixes:
+                -- 1) Starter combat cosmetic in STORYBOOK_COSMETICS takes precedence over def.overlayId
+                ns.Assets.STORYBOOK_COSMETICS.gear_tank = {
+                    texture = "Interface\\AddOns\\Azerotchi\\Textures\\cosmetics_combat_storybook.tga",
+                    cell = 0,
+                    cols = 4,
+                    rows = 4,
+                    cellWidth = 64,
+                    cellHeight = 64,
+                    gutterPx = 2,
+                }
+                -- 2) Storybook pet with absolute = true sleep anchor does not double-add legacy -18px offset
+                ns.Assets.STORYBOOK_PETS.gryphon.stageHeadAnchor.adult.sleep = { dx = 1, dy = -12, scale = 1.0, absolute = true }
+                -- 3) Storybook pet without headAnchor falls back to Species.headAnchor (murloc front dy = +3)
+                ns.Assets.STORYBOOK_PETS.murloc = {
+                    texture = "Interface\\AddOns\\Azerotchi\\Species\\murloc\\sprite_storybook.tga",
+                }
+                -- 4) Migrated overlay refreshes HubUI tab icons and WardrobeUI static icons live
+                ns.Assets.STORYBOOK_OVERLAYS.rotate_arrow = {
+                    texture = "Interface\\AddOns\\Azerotchi\\Textures\\overlays_storybook.tga",
+                    cell = 1,
+                    cols = 4,
+                    rows = 4,
+                    cellWidth = 64,
+                    cellHeight = 64,
+                    gutterPx = 2,
+                }
+                ns.HubUI.Show("wardrobe")
+                local wf = env.frames.AzerotchiWardrobeFrame
+                T.assertEqual(wf._rotateLeftBtn._icon.filterMode, "NEAREST", "Wardrobe rotate icon starts NEAREST")
+
+                ns.Store.SetArtStyle("storybook")
+                local gtTex, _, _, _, _, gtFilter = ns.Assets.GetCosmeticTexCoords("gear_tank", "front", false)
+                T.assertEqual(gtTex, ns.Assets.STORYBOOK_COSMETICS.gear_tank.texture, "starter combat cosmetic resolves STORYBOOK_COSMETICS before overlayId")
+                T.assertEqual(gtFilter, "LINEAR", "starter combat cosmetic uses LINEAR")
+
+                local sleepAnchor = ns.Assets.GetWornHeadAnchor("adult", "sleep", "gryphon")
+                T.assertEqual(sleepAnchor.dx, 1, "absolute Storybook sleep anchor dx")
+                T.assertEqual(sleepAnchor.dy, -12, "absolute Storybook sleep anchor dy without legacy -18 double-shift")
+
+                local murlocSbAnchor = ns.Assets.GetWornHeadAnchor("adult", "idle", "murloc")
+                T.assertEqual(murlocSbAnchor.dy, 3, "Storybook pet without headAnchor falls back to Species.headAnchor (+3)")
+
+                T.assertEqual(wf._rotateLeftBtn._icon.texture, ns.Assets.STORYBOOK_OVERLAYS.rotate_arrow.texture, "WardrobeUI.Refresh updates static overlay icons live")
+                T.assertEqual(wf._rotateLeftBtn._icon.filterMode, "LINEAR", "WardrobeUI rotate icon switched to LINEAR")
             end,
         },
     })
