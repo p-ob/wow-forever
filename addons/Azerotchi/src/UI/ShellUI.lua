@@ -562,6 +562,18 @@ function ShellUI.ToggleContextMenu(anchorFrame)
         },
     }
 
+    local targetPeer = ns.Playdate and ns.Playdate.GetTargetPeer and ns.Playdate.GetTargetPeer() or nil
+    if targetPeer then
+        table.insert(items, 3, {
+            label = "Playdate with " .. targetPeer.petName,
+            action = function()
+                if ns.Playdate then
+                    ns.Playdate.InvitePeer(targetPeer.ownerKey)
+                end
+            end,
+        })
+    end
+
     local rowH = 22
     local rowGap = 2
     local menuW = 176
@@ -1619,6 +1631,13 @@ end
 ---@param hidden boolean
 function ShellUI.SetRoamHidden(hidden)
     roamHidden = hidden == true
+    if roamHidden and visitorCameo then
+        if ns.Playdate and ns.Playdate.CancelActiveCameo then
+            ns.Playdate.CancelActiveCameo()
+        else
+            ShellUI.StopVisitorCameo()
+        end
+    end
     if petTex then
         if roamHidden then
             petTex:Hide()

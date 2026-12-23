@@ -953,15 +953,17 @@ AzerotchiDB = nil
 ---@field JOURNAL_DEDUPE_SECONDS number
 ---@field SCENES table<AzerotchiPlaydateScene, { duration: number, hostReaction: AzerotchiReactionId, visitorReaction: AzerotchiReactionId, label: string }>
 ---@field CanStartPlaydate fun(): boolean
+---@field GetTargetPeer fun(now?: number): AzerotchiPeerInfo?
 ---@field GetPendingInvite fun(): AzerotchiPlaydateInvite?
 ---@field GetActiveCameo fun(): AzerotchiPlaydateCameo?
 ---@field CancelActiveCameo fun()
 ---@field DismissPendingInvite fun()
 ---@field StartLocalCameo fun(peer: AzerotchiPeerInfo, scene?: AzerotchiPlaydateScene, now?: number): boolean
 ---@field WavePeer fun(ownerKey: string, now?: number): boolean
+---@field WaveTarget fun(now?: number): boolean
 ---@field InvitePeer fun(ownerKey: string, scene?: AzerotchiPlaydateScene, now?: number): boolean
 ---@field AcceptPendingInvite fun(now?: number): boolean
----@field OnCameoFinished fun()
+---@field OnCameoFinished fun(now?: number)
 ---@field Init fun()
 ---@field ResetStateForTest fun()
 

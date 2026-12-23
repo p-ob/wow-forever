@@ -525,7 +525,13 @@ end
 ---@param reason? string
 ---@param now? number
 function RoamUI.Contain(reason, now)
-    RoamUI.StopVisitorCameo()
+    if visitorCameo then
+        if ns.Playdate and ns.Playdate.CancelActiveCameo then
+            ns.Playdate.CancelActiveCameo()
+        else
+            RoamUI.StopVisitorCameo()
+        end
+    end
     local wasOut = state.uncontained
     state.uncontained = false
     state.hop = nil

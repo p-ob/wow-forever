@@ -5,6 +5,7 @@ local C = ns.C
 local EV = C.EVENT
 local STAGE = C.STAGE
 local LOG_CAT = C.LOG_CATEGORY
+local Safe = POBCore.Safe
 
 ---@type AzerotchiPlaydateModule
 ---@diagnostic disable-next-line: missing-fields
@@ -63,20 +64,33 @@ local state = {
     initialized = false,
     pendingInvite = nil,
     activeCameo = nil,
+    activeHostPet = nil,
+    activePeer = nil,
+    outgoingInvites = {},
     lastActionByPeer = {},
 }
 
 ---@param scene any
+---@param peer? AzerotchiPeerInfo
+---@param hostPet? AzerotchiPet
 ---@return AzerotchiPlaydateScene
-local function resolveScene(scene, peer)
+local function resolveScene(scene, peer, hostPet)
+    local chosen = "wave"
     if type(scene) == "string" and Playdate.SCENES[scene] then
-        return scene
+        chosen = scene
+    else
+        local hostAtCamp = ns.Hooks and ns.Hooks.IsAtCampfire and ns.Hooks.IsAtCampfire() or false
+        if hostAtCamp and peer and peer.atCampfire then
+            chosen = "campfire"
+        end
     end
-    local hostAtCamp = ns.Hooks and ns.Hooks.IsAtCampfire and ns.Hooks.IsAtCampfire() or false
-    if hostAtCamp and peer and peer.atCampfire then
-        return "campfire"
+    -- Apply gentle egg restriction when EITHER participant is an Egg so both clients stay in sync.
+    local hostIsEgg = hostPet and hostPet.stage == STAGE.EGG
+    local peerIsEgg = peer and peer.stage == STAGE.EGG
+    if (hostIsEgg or peerIsEgg) and chosen ~= "wave" and chosen ~= "campfire" then
+        chosen = "wave"
     end
-    return "wave"
+    return chosen
 end
 
 ---@return boolean
@@ -125,6 +139,32 @@ local function formatPeerDesc(peer)
     return peer.petName .. " (" .. peer.ownerName .. "'s " .. stageText .. " " .. spLabel .. ")"
 end
 
+---@param now? number
+---@return AzerotchiPeerInfo?
+function Playdate.GetTargetPeer(now)
+    if not (ns.Comm and ns.Comm.GetPeer) then
+        return nil
+    end
+    if type(UnitIsPlayer) == "function" and UnitIsPlayer("target") ~= true then
+        return nil
+    end
+    if type(UnitName) ~= "function" then
+        return nil
+    end
+    local n, r = UnitName("target")
+    if Safe.IsSecret(n) or type(n) ~= "string" or n == "" then
+        return nil
+    end
+    local realm = (not Safe.IsSecret(r) and type(r) == "string" and r ~= "") and r or nil
+    if realm then
+        local peer = ns.Comm.GetPeer(n .. "-" .. realm, now)
+        if peer then
+            return peer
+        end
+    end
+    return ns.Comm.GetPeer(n, now)
+end
+
 ---@return AzerotchiPlaydateInvite?
 function Playdate.GetPendingInvite()
     if not state.pendingInvite then
@@ -146,14 +186,37 @@ function Playdate.GetActiveCameo()
     return state.activeCameo
 end
 
+---@param ownedReaction? AzerotchiReactionId
+local function clearOwnedHostReaction(ownedReaction)
+    if not ownedReaction then
+        return
+    end
+    local shellAnim = ns.ShellUI and ns.ShellUI.GetAnimator and ns.ShellUI.GetAnimator() or nil
+    if shellAnim and shellAnim.GetCurrentReactionId and shellAnim:GetCurrentReactionId() == ownedReaction then
+        shellAnim:ClearReaction()
+    end
+    local roamAnim = ns.RoamUI and ns.RoamUI.GetAnimator and ns.RoamUI.GetAnimator() or nil
+    if roamAnim and roamAnim.GetCurrentReactionId and roamAnim:GetCurrentReactionId() == ownedReaction then
+        roamAnim:ClearReaction()
+    end
+    if ns.Hooks and ns.Hooks.SyncPersistentReaction then
+        ns.Hooks.SyncPersistentReaction()
+    end
+end
+
 function Playdate.CancelActiveCameo()
+    local prev = state.activeCameo
+    local ownedReaction = prev and prev.hostReaction or nil
     state.activeCameo = nil
+    state.activeHostPet = nil
+    state.activePeer = nil
     if ns.ShellUI and ns.ShellUI.StopVisitorCameo then
         ns.ShellUI.StopVisitorCameo()
     end
     if ns.RoamUI and ns.RoamUI.StopVisitorCameo then
         ns.RoamUI.StopVisitorCameo()
     end
+    clearOwnedHostReaction(ownedReaction)
 end
 
 function Playdate.DismissPendingInvite()
@@ -176,11 +239,7 @@ function Playdate.StartLocalCameo(peer, scene, now)
         return false
     end
     local ts = now or ns.Store.Now()
-    local chosenScene = resolveScene(scene, peer)
-    -- Eggs only play gentle wave/campfire cameos so they never try to dance or snack.
-    if pet.stage == STAGE.EGG and chosenScene ~= "wave" and chosenScene ~= "campfire" then
-        chosenScene = "wave"
-    end
+    local chosenScene = resolveScene(scene, peer, pet)
     local cfg = Playdate.SCENES[chosenScene] or Playdate.SCENES.wave
 
     local cameo = {
@@ -198,6 +257,8 @@ function Playdate.StartLocalCameo(peer, scene, now)
         startedAt = ts,
     }
     state.activeCameo = cameo
+    state.activeHostPet = pet
+    state.activePeer = peer
 
     local roaming = ns.RoamUI and ns.RoamUI.IsUncontained and ns.RoamUI.IsUncontained() or false
     if roaming and ns.RoamUI and ns.RoamUI.StartVisitorCameo then
@@ -212,21 +273,8 @@ function Playdate.StartLocalCameo(peer, scene, now)
         ns.ShellUI.StartVisitorCameo(cameo)
     end
 
-    if ns.Store and ns.Store.AddLog then
-        local peerDesc = formatPeerDesc(peer)
-        local title = (chosenScene == "wave")
-            and ("Waved at " .. peer.petName .. "!")
-            or ("Playdate with " .. peer.petName .. "!")
-        local detail = (cfg.label:sub(1, 1):upper() .. cfg.label:sub(2)) .. " with " .. peerDesc
-        ns.Store.AddLog(pet, LOG_CAT.WORLD, title, detail, ts, Playdate.JOURNAL_DEDUPE_SECONDS)
-    end
-
     if ns.Sound and ns.Sound.Play then
         ns.Sound.Play("button", { now = ts })
-    end
-
-    if ns.Events then
-        ns.Events.Emit(EV.ON_PLAYDATE_COMPLETE, pet, peer, chosenScene, ts)
     end
     return true
 end
@@ -254,6 +302,16 @@ function Playdate.WavePeer(ownerKey, now)
     return sent
 end
 
+---@param now? number
+---@return boolean sent
+function Playdate.WaveTarget(now)
+    local peer = Playdate.GetTargetPeer(now)
+    if not peer then
+        return false
+    end
+    return Playdate.WavePeer(peer.ownerKey, now)
+end
+
 ---@param ownerKey string
 ---@param scene? AzerotchiPlaydateScene
 ---@param now? number
@@ -268,10 +326,15 @@ function Playdate.InvitePeer(ownerKey, scene, now)
         return false
     end
     local peer = ns.Comm.GetPeer(ownerKey, ts)
-    local chosen = resolveScene(scene, peer)
+    local hostPet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+    local chosen = resolveScene(scene, peer, hostPet)
     local sent = ns.Comm.SendPacket("WHISPER", "PLAYDATE_INV", { chosen }, ownerKey, ts)
     if sent then
         state.lastActionByPeer[ownerKey] = ts
+        state.outgoingInvites[ownerKey] = {
+            scene = chosen,
+            expiresAt = ts + Playdate.INVITE_TTL_SECONDS,
+        }
     end
     return sent
 end
@@ -283,28 +346,33 @@ function Playdate.AcceptPendingInvite(now)
     if not inv then
         return false
     end
+    if not Playdate.CanStartPlaydate() then
+        return false
+    end
     local ts = now or ns.Store.Now()
+    local peer = ns.Comm and ns.Comm.GetPeer and ns.Comm.GetPeer(inv.ownerKey, ts) or nil
+    if not peer then
+        Playdate.DismissPendingInvite()
+        return false
+    end
+
+    local hostPet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+    local chosen = resolveScene(inv.scene, peer, hostPet)
+    local sent = false
+    if inv.kind == "wave" then
+        sent = ns.Comm.SendPacket("WHISPER", "WAVE", { "wave" }, inv.ownerKey, ts, { force = true })
+    else
+        sent = ns.Comm.SendPacket("WHISPER", "PLAYDATE_ACC", { chosen }, inv.ownerKey, ts, { force = true })
+    end
+    if not sent then
+        return false
+    end
+
     state.pendingInvite = nil
     if ns.ShellUI and ns.ShellUI.RefreshPlaydatePrompt then
         ns.ShellUI.RefreshPlaydatePrompt()
     end
-
-    local peer = ns.Comm and ns.Comm.GetPeer and ns.Comm.GetPeer(inv.ownerKey, ts) or inv.peer
-    if not peer then
-        return false
-    end
-
-    if inv.kind == "wave" then
-        if ns.Comm then
-            ns.Comm.SendPacket("WHISPER", "WAVE", { "wave" }, inv.ownerKey, ts, { force = true })
-        end
-        return Playdate.StartLocalCameo(peer, "wave", ts)
-    end
-
-    if ns.Comm then
-        ns.Comm.SendPacket("WHISPER", "PLAYDATE_ACC", { inv.scene }, inv.ownerKey, ts, { force = true })
-    end
-    return Playdate.StartLocalCameo(peer, inv.scene, ts)
+    return Playdate.StartLocalCameo(peer, (inv.kind == "wave") and "wave" or chosen, ts)
 end
 
 ---@param ownerKey string
@@ -340,7 +408,8 @@ local function onWaveMessage(ownerKey, fields, _, ts)
     if not peer then
         return
     end
-    local scene = resolveScene(fields and fields[1], peer)
+    local hostPet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+    local scene = resolveScene(fields and fields[1], peer, hostPet)
     if Playdate.CanStartPlaydate() and not state.activeCameo then
         Playdate.StartLocalCameo(peer, scene, ts)
     end
@@ -358,7 +427,8 @@ local function onInviteMessage(ownerKey, fields, _, ts)
     if not peer or isCombatBlocked() then
         return
     end
-    local scene = resolveScene(fields and fields[1], peer)
+    local hostPet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+    local scene = resolveScene(fields and fields[1], peer, hostPet)
     setPendingPrompt(ownerKey, "invite", scene, ts)
 end
 
@@ -367,11 +437,19 @@ end
 ---@param _ string
 ---@param ts number
 local function onAcceptMessage(ownerKey, fields, _, ts)
+    local outgoing = state.outgoingInvites[ownerKey]
+    if not outgoing or ts > (outgoing.expiresAt or 0) then
+        state.outgoingInvites[ownerKey] = nil
+        return
+    end
+    state.outgoingInvites[ownerKey] = nil
+
     local peer = ns.Comm and ns.Comm.GetPeer and ns.Comm.GetPeer(ownerKey, ts) or nil
     if not peer then
         return
     end
-    local scene = resolveScene(fields and fields[1], peer)
+    local hostPet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+    local scene = resolveScene((fields and fields[1]) or outgoing.scene, peer, hostPet)
     Playdate.StartLocalCameo(peer, scene, ts)
 end
 
@@ -388,23 +466,50 @@ function Playdate.Init()
     end
 
     if ns.Events then
-        ns.Events.On(EV.ON_COMBAT_START, function()
+        local function cancelOnBusy()
             Playdate.CancelActiveCameo()
             Playdate.DismissPendingInvite()
-        end)
-        ns.Events.On(EV.ON_DEATH, function()
-            Playdate.CancelActiveCameo()
-            Playdate.DismissPendingInvite()
-        end)
+        end
+        ns.Events.On(EV.ON_COMBAT_START, cancelOnBusy)
+        ns.Events.On(EV.ON_DEATH, cancelOnBusy)
+        ns.Events.On(EV.ON_CRAFTING, cancelOnBusy)
+        ns.Events.On(EV.ON_GATHERING, cancelOnBusy)
+        ns.Events.On(EV.ON_PET_HATCHED, cancelOnBusy)
+        ns.Events.On(EV.ON_PET_EVOLVED, cancelOnBusy)
     end
 end
 
-function Playdate.OnCameoFinished()
+---@param now? number
+function Playdate.OnCameoFinished(now)
+    local cameo = state.activeCameo
+    local hostPet = state.activeHostPet
+    local peer = state.activePeer
     state.activeCameo = nil
+    state.activeHostPet = nil
+    state.activePeer = nil
+    if not cameo or not hostPet or not peer then
+        return
+    end
+    local ts = now or (ns.Store and ns.Store.Now and ns.Store.Now()) or cameo.startedAt
+    local cfg = Playdate.SCENES[cameo.scene] or Playdate.SCENES.wave
+    if ns.Store and ns.Store.AddLog then
+        local peerDesc = formatPeerDesc(peer)
+        local title = (cameo.scene == "wave")
+            and ("Waved at " .. peer.petName .. "!")
+            or ("Playdate with " .. peer.petName .. "!")
+        local detail = (cfg.label:sub(1, 1):upper() .. cfg.label:sub(2)) .. " with " .. peerDesc
+        ns.Store.AddLog(hostPet, LOG_CAT.WORLD, title, detail, ts, Playdate.JOURNAL_DEDUPE_SECONDS)
+    end
+    if ns.Events then
+        ns.Events.Emit(EV.ON_PLAYDATE_COMPLETE, hostPet, peer, cameo.scene, ts)
+    end
 end
 
 function Playdate.ResetStateForTest()
     state.pendingInvite = nil
     state.activeCameo = nil
+    state.activeHostPet = nil
+    state.activePeer = nil
+    state.outgoingInvites = {}
     state.lastActionByPeer = {}
 end
