@@ -3143,14 +3143,15 @@ return function(T)
                 ns.MilestonesUI.Show()
                 ns.MilestonesUI.SetRarityFilter("poor")
                 local mf = _G.AzerotchiMilestonesFrame
-                -- Locked hidden Poor milestones (starting with personal_space) render as masked padlock placeholders with rarity intact
-                T.assertNotNil(mf._rows[1].def, "locked hidden Poor milestone renders in MilestonesUI as a locked placeholder")
-                T.assertEqual(mf._rows[1].def.id, "personal_space", "first Poor milestone in catalog is personal_space")
-                T.assertTrue(mf._rows[1].def.hidden == true, "row 1 is a locked hidden Poor milestone")
-                T.assertTrue(string.find(mf._rows[1].nameFS.text or "", "Hidden Milestone", 1, true) ~= nil, "locked hidden row masks milestone name")
-                T.assertTrue(string.find(mf._rows[1].subFS.text or "", "Poor", 1, true) ~= nil, "locked hidden row still renders rarity")
-                T.assertTrue(string.find(mf._rows[1].subFS.text or "", "This milestone is hidden. Keep playing to unlock.", 1, true) ~= nil, "locked hidden row shows boilerplate hidden message")
-                T.assertTrue(string.find(mf._rows[1].statusFS.text or "", "Hidden", 1, true) ~= nil, "locked hidden row masks progress counter")
+                -- Visible locked Poor milestone sorts ahead of locked hidden Poor placeholders
+                T.assertEqual(mf._rows[1].def and mf._rows[1].def.id, "are_we_there_yet", "visible locked Poor milestone sorts before locked hidden ones")
+                T.assertNotNil(mf._rows[2].def, "locked hidden Poor milestone renders in MilestonesUI as a locked placeholder")
+                T.assertEqual(mf._rows[2].def.id, "personal_space", "first locked hidden Poor milestone sorts right after visible Poor milestone")
+                T.assertTrue(mf._rows[2].def.hidden == true, "row 2 is a locked hidden Poor milestone")
+                T.assertTrue(string.find(mf._rows[2].nameFS.text or "", "Hidden Milestone", 1, true) ~= nil, "locked hidden row masks milestone name")
+                T.assertTrue(string.find(mf._rows[2].subFS.text or "", "Poor", 1, true) ~= nil, "locked hidden row still renders rarity")
+                T.assertTrue(string.find(mf._rows[2].subFS.text or "", "This milestone is hidden. Keep playing to unlock.", 1, true) ~= nil, "locked hidden row shows boilerplate hidden message")
+                T.assertTrue(string.find(mf._rows[2].statusFS.text or "", "Hidden", 1, true) ~= nil, "locked hidden row masks progress counter")
 
                 -- Hovering a locked hidden row shows a spoiler-free tooltip with rarity intact
                 local tipLines = {}
@@ -3161,7 +3162,7 @@ return function(T)
                     Show = function() end,
                     Hide = function() end,
                 }
-                mf._rows[1].btn.scripts.OnEnter(mf._rows[1].btn)
+                mf._rows[2].btn.scripts.OnEnter(mf._rows[2].btn)
                 T.assertEqual(tipLines[1], "Hidden Milestone", "locked hidden tooltip masks title")
                 T.assertEqual(tipLines[2], "Poor", "locked hidden tooltip displays rarity without category or Secret label")
                 T.assertEqual(tipLines[3], "This milestone is hidden. Keep playing to unlock.", "locked hidden tooltip shows boilerplate without progress or description")
@@ -3227,7 +3228,14 @@ return function(T)
                 T.assertEqual(mf._rows[6].def.id, "personal_space", "achieved Poor sorts after achieved Common and before locked")
                 ns.MilestonesUI.SetScrollOffset(1)
                 T.assertFalse(ns.Store.IsMilestoneUnlocked(mf._rows[6].def.id), "locked milestones begin after all achieved milestones")
-                T.assertEqual(ns.Milestones.GetRarityDef(mf._rows[6].def).id, "legendary", "locked milestones sort highest rarity (Legendary) first")
+                T.assertFalse(mf._rows[6].def.hidden == true, "visible locked milestones sort ahead of locked hidden milestones")
+                T.assertEqual(ns.Milestones.GetRarityDef(mf._rows[6].def).id, "legendary", "visible locked milestones sort highest rarity (Legendary) first")
+
+                -- Scroll to the absolute bottom: unachieved hidden milestones sit last, sorted by rarity desc
+                ns.MilestonesUI.SetScrollOffset(99)
+                T.assertTrue(mf._rows[6].def.hidden == true and not ns.Store.IsMilestoneUnlocked(mf._rows[6].def.id), "unachieved hidden milestones sit at the absolute bottom")
+                T.assertEqual(ns.Milestones.GetRarityDef(mf._rows[6].def).id, "poor", "lowest-rarity locked hidden milestone (Poor) sits last")
+                T.assertTrue(ns.Milestones.GetRarityDef(mf._rows[1].def).rank >= ns.Milestones.GetRarityDef(mf._rows[6].def).rank, "bottom locked hidden milestones are ordered by rarity descending")
 
                 -- Night-time eating unlocks Midnight Snack
                 local origDayNight = ns.Environment.GetDayNightState

@@ -406,7 +406,7 @@ function MilestonesUI.Refresh()
             local rec = unlocked and ns.Store.GetMilestoneRecord(def.id) or nil
             local unlockedAt = (type(rec) == "table" and tonumber(rec.unlockedAt)) or 0
             sortMeta[def] = {
-                unlocked = unlocked,
+                bucket = unlocked and 1 or (def.hidden and 3 or 2),
                 rank = rar.rank or 0,
                 unlockedAt = unlockedAt,
                 idx = i,
@@ -416,8 +416,8 @@ function MilestonesUI.Refresh()
     end
     table.sort(filteredList, function(a, b)
         local ma, mb = sortMeta[a], sortMeta[b]
-        if ma.unlocked ~= mb.unlocked then
-            return ma.unlocked
+        if ma.bucket ~= mb.bucket then
+            return ma.bucket < mb.bucket
         end
         if ma.rank ~= mb.rank then
             return ma.rank > mb.rank
