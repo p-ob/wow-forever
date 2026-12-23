@@ -1202,7 +1202,7 @@ local function buildShellFrame()
             if reactionId == "campfire" then
                 isCampfire = true
             elseif ns.Hooks and ns.Hooks.IsAtCampfire and ns.Hooks.IsAtCampfire() then
-                isCampfire = true
+                isCampfire = (not ns.Hooks.GetPersistentReaction) or (ns.Hooks.GetPersistentReaction() == "campfire")
             elseif pet.stage == STAGE.EGG and type(pet.warmedUntil) == "number" and ns.Sim and ns.Sim.IsIncubating then
                 isCampfire = ns.Sim.IsIncubating(pet, ns.Store.Now())
             end
