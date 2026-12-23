@@ -165,10 +165,10 @@ Assets.STORYBOOK_COSMETICS = {
         cellHeight = 64,
         gutterPx = 2,
         overlayX = 0,
-        overlayY = -14,
+        overlayY = -16,
         sideOverlayX = 4,
-        sideOverlayY = -10,
-        overlaySize = 24,
+        sideOverlayY = -13,
+        overlaySize = 26,
     },
 }
 ---@type table<AzerotchiEggChoice, AzerotchiStorybookEggEntry>

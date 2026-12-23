@@ -1283,8 +1283,8 @@ return function(T)
                 local scarfDef = ns.Milestones.GetCosmeticDef("tavern_scarf")
                 local sx, sy, ssz = ns.Assets.GetCosmeticPlacement(scarfDef, false)
                 T.assertEqual(sx, 0, "Storybook tavern_scarf front overlayX")
-                T.assertEqual(sy, -14, "Storybook tavern_scarf front overlayY sits at neck")
-                T.assertEqual(ssz, 24, "Storybook tavern_scarf overlaySize")
+                T.assertEqual(sy, -16, "Storybook tavern_scarf front overlayY sits at neck")
+                T.assertEqual(ssz, 26, "Storybook tavern_scarf overlaySize")
 
                 -- Elwynn Forest & Tavern Hearth backdrops
                 for _, bgId in ipairs({ "forest", "inn" }) do

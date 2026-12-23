@@ -68,18 +68,26 @@ if (Test-Path -LiteralPath $p1bPath -PathType Leaf) {
         # Row 0: dungeon_crown (front=0, side=1, back=2)
         for ($i = 0; $i -lt 3; $i++) {
             $part = [StorybookCutoutBaker]::ExtractMagentaCell($src, $i, 0, 3, 2, 6)
-            try { Stamp-CosmeticCell $part $i 0.84 } finally { $part.Dispose() }
+            try { Stamp-CosmeticCell $part $i 0.84 0.50 } finally { $part.Dispose() }
         }
         $packed += "dungeon_crown(0,1,2)"
+    } finally {
+        $src.Dispose()
+    }
+}
 
-        # Row 1: tavern_scarf (front=4, side=5, back=6) — centered cleanly in cell; placement offset lives in Assets.STORYBOOK_COSMETICS
+$scarfPath = Join-Path $cosDir "tavern_scarf_master.png"
+if (Test-Path -LiteralPath $scarfPath -PathType Leaf) {
+    $srcScarf = [System.Drawing.Bitmap]::new($scarfPath)
+    try {
+        # Open U-shaped paperdoll neck-wrap scarf (front=4, side=5, back=6)
         for ($i = 0; $i -lt 3; $i++) {
-            $part = [StorybookCutoutBaker]::ExtractMagentaCell($src, $i, 1, 3, 2, 6)
-            try { Stamp-CosmeticCell $part (4 + $i) 0.80 0.50 } finally { $part.Dispose() }
+            $part = [StorybookCutoutBaker]::ExtractMagentaCell($srcScarf, $i, 0, 3, 1, 6)
+            try { Stamp-CosmeticCell $part (4 + $i) 0.90 0.50 } finally { $part.Dispose() }
         }
         $packed += "tavern_scarf(4,5,6)"
     } finally {
-        $src.Dispose()
+        $srcScarf.Dispose()
     }
 }
 
