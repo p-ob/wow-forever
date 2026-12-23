@@ -4762,6 +4762,8 @@ return function(T)
                 pet.stage = "baby"
 
                 local registeredPrefixes = {}
+                local regResult = 0
+                local sendResult = 0
                 local sentMessages = {}
                 local chatLockdown = false
                 local combatLockdown = false
@@ -4769,11 +4771,32 @@ return function(T)
                 local inGroup = true
                 local inRaid = false
                 local inGuild = true
+                local groupMembers = { "Thrall-Forever" }
+                local monoTime = 100.0
 
+                _G.GetTime = function() return monoTime end
+                _G.UnitName = function(unit)
+                    if unit == "player" then
+                        return "Aeloria", "Sunstrider"
+                    end
+                    local idx = tonumber(string.match(tostring(unit or ""), "^party(%d+)$") or string.match(tostring(unit or ""), "^raid(%d+)$"))
+                    if idx and groupMembers[idx] then
+                        local n, r = string.match(groupMembers[idx], "^([^%-]+)%-(.+)$")
+                        return n, r
+                    end
+                    return nil
+                end
+                _G.GetNumGroupMembers = function()
+                    if not inGroup and not inRaid then return 0 end
+                    return #groupMembers + 1
+                end
                 _G.C_ChatInfo = {
                     RegisterAddonMessagePrefix = function(prefix)
                         registeredPrefixes[#registeredPrefixes + 1] = prefix
-                        return 0
+                        return regResult
+                    end,
+                    IsAddonMessagePrefixRegistered = function()
+                        return regResult == 0
                     end,
                     SendAddonMessage = function(prefix, msg, channel, target)
                         sentMessages[#sentMessages + 1] = {
@@ -4782,10 +4805,11 @@ return function(T)
                             channel = channel,
                             target = target,
                         }
-                        return 0
+                        return sendResult
                     end,
                     InChatMessagingLockdown = function() return chatLockdown end,
-                    AreOutgoingAddonChatMessagesRestricted = function() return false end,
+                    -- Live Forever can return true here even when addon messages succeed; must not pre-block.
+                    AreOutgoingAddonChatMessagesRestricted = function() return true end,
                 }
                 _G.InCombatLockdown = function() return combatLockdown end
                 _G.IsEncounterInProgress = function() return inEncounter end
@@ -4793,10 +4817,18 @@ return function(T)
                 _G.IsInRaid = function() return inRaid end
                 _G.IsInGuild = function() return inGuild end
 
-                -- 1. Init registers AZEROTCHI1 and broadcasts initial presence to PARTY + GUILD
-                ns.Comm.Init()
+                -- 1. Init checks RegisterAddonMessagePrefix result (retries on failure) and does NOT broadcast prematurely
+                regResult = 3
+                T.assertFalse(ns.Comm.Init(), "Init returns false when prefix registration fails")
+                T.assertFalse(ns.Comm.IsPrefixRegistered(), "prefix not marked registered on non-zero result")
+                T.assertEqual(#sentMessages, 0, "Init does not broadcast before login tick")
+                regResult = 0
+                T.assertTrue(ns.Comm.Init(), "Init retries prefix registration without rewiring frame")
                 T.assertEqual(registeredPrefixes[1], "AZEROTCHI1", "registers AZEROTCHI1 prefix")
-                T.assertEqual(#sentMessages, 2, "initial BroadcastAll sends to PARTY and GUILD")
+
+                -- Initial BroadcastAll sends to PARTY and GUILD (ignoring AreOutgoingAddonChatMessagesRestricted)
+                T.assertEqual(ns.Comm.BroadcastAll(300000, false, 100.0), 2, "BroadcastAll sends to PARTY and GUILD")
+                T.assertEqual(#sentMessages, 2, "initial BroadcastAll sends 2 packets")
                 T.assertEqual(sentMessages[1].channel, "PARTY", "first broadcast targets PARTY")
                 T.assertEqual(sentMessages[2].channel, "GUILD", "second broadcast targets GUILD")
 
@@ -4813,101 +4845,149 @@ return function(T)
                 local oversize = ns.Comm.EncodePacket("HELLO", { string.rep("x", 300) })
                 T.assertEqual(oversize, nil, "rejects packets exceeding MAX_MESSAGE_BYTES")
 
-                -- 3. Outbound throttling & combat/lockdown suppression
-                T.assertFalse(ns.Comm.BroadcastPresence("PARTY", 300005), "per-channel broadcast throttle blocks rapid resend")
+                -- 3. Outbound throttling, rejected sendResult retry, and combat/lockdown suppression
+                T.assertFalse(ns.Comm.BroadcastPresence("PARTY", 300005, false, 105.0), "per-channel broadcast throttle blocks rapid resend")
+                sendResult = 4 -- client rejection must NOT start cooldown
+                T.assertFalse(ns.Comm.BroadcastPresence("PARTY", 300050, false, 150.0), "rejected SendAddonMessage returns false")
+                sendResult = 0
+                T.assertTrue(ns.Comm.BroadcastPresence("PARTY", 300051, false, 151.0), "retry succeeds immediately after rejected send")
+
                 combatLockdown = true
-                T.assertFalse(ns.Comm.BroadcastPresence("PARTY", 300050, true), "InCombatLockdown suppresses outbound send")
+                T.assertFalse(ns.Comm.BroadcastPresence("PARTY", 300090, true, 190.0), "InCombatLockdown suppresses outbound send")
                 combatLockdown = false
                 inEncounter = true
-                T.assertFalse(ns.Comm.BroadcastPresence("PARTY", 300050, true), "IsEncounterInProgress suppresses outbound send")
+                T.assertFalse(ns.Comm.BroadcastPresence("PARTY", 300090, true, 190.0), "IsEncounterInProgress suppresses outbound send")
                 inEncounter = false
                 chatLockdown = true
-                T.assertFalse(ns.Comm.BroadcastPresence("PARTY", 300050, true), "InChatMessagingLockdown suppresses outbound send")
+                T.assertFalse(ns.Comm.BroadcastPresence("PARTY", 300090, true, 190.0), "InChatMessagingLockdown suppresses outbound send")
                 chatLockdown = false
-                T.assertTrue(ns.Comm.BroadcastPresence("PARTY", 300050), "outbound send succeeds after cooldown and out of combat")
 
                 -- 4. Secret-value guards on CHAT_MSG_ADDON arguments
                 local secretToken = {}
                 _G.issecretvalue = function(v) return v == secretToken end
-                T.assertFalse(ns.Comm.HandleAddonMessage(secretToken, encoded, "PARTY", "Thrall-Forever", 300060), "ignores secret prefix")
-                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", secretToken, "PARTY", "Thrall-Forever", 300060), "ignores secret payload")
-                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", encoded, secretToken, "Thrall-Forever", 300060), "ignores secret channel")
-                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", encoded, "PARTY", secretToken, 300060), "ignores secret sender")
+                T.assertFalse(ns.Comm.HandleAddonMessage(secretToken, encoded, "PARTY", "Thrall-Forever", 300060, 160.0), "ignores secret prefix")
+                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", secretToken, "PARTY", "Thrall-Forever", 300060, 160.0), "ignores secret payload")
+                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", encoded, secretToken, "Thrall-Forever", 300060, 160.0), "ignores secret channel")
+                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", encoded, "PARTY", secretToken, 300060, 160.0), "ignores secret sender")
                 _G.issecretvalue = nil
 
-                -- 5. Self-echo ignored; valid peer HELLO sanitized & cached; bad name falls back to species name
+                -- 5. Forever First-Last surname self-echo ignored; WHISPER HELLO rejected; valid peer sanitized & dual-scoped
                 local presenceEvents = {}
                 ns.Events.On(ns.C.EVENT.ON_PEER_PRESENCE, function(ownerKey, peerCopy, isNew)
                     presenceEvents[#presenceEvents + 1] = { key = ownerKey, peer = peerCopy, isNew = isNew }
                 end)
-                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", encoded, "PARTY", "Aeloria-Forever", 300060), "ignores own echo")
+                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", encoded, "PARTY", "Aeloria-Sunstrider", 300060, 160.0), "ignores Forever First-Last self-echo")
+                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", encoded, "Aeloria-Forever" and "PARTY", "Aeloria-Forever", 300060, 160.0), "ignores Name-Realm self-echo")
 
                 local thrallPayload = ns.Comm.EncodePacket("HELLO", { "murloc", "baby", "|cffff0000Murky|r", "invalid_hat", "bad_shell", "happy", "1" })
-                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "PARTY", "Thrall-Forever", 300060), "accepts valid peer HELLO")
+                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "WHISPER", "Thrall-Forever", 300060, 160.0), "ignores HELLO over WHISPER")
+                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "PARTY", "Thrall-Forever", 300060, 160.0), "accepts valid peer HELLO on PARTY")
+                -- Back-to-back GUILD HELLO records second scope without firing duplicate ON_PEER_PRESENCE
+                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "GUILD", "Thrall-Forever", 300060, 160.2), "records back-to-back GUILD scope alongside PARTY")
+                T.assertEqual(#presenceEvents, 1, "back-to-back dual-scope HELLO does not fire duplicate ON_PEER_PRESENCE")
+
                 local thrallPeer = ns.Comm.GetPeer("Thrall-Forever", 300060)
                 T.assertNotNil(thrallPeer, "caches peer in presence registry")
                 T.assertEqual(thrallPeer.petName, "Murky", "strips WoW escape codes from peer pet name")
                 T.assertEqual(thrallPeer.cosmetic, nil, "clears unknown cosmetic ID")
                 T.assertEqual(thrallPeer.shellFinish, "bronze", "falls back to bronze for unknown shellFinish")
                 T.assertTrue(thrallPeer.atCampfire, "tracks peer campfire state")
-                T.assertEqual(#presenceEvents, 1, "emits ON_PEER_PRESENCE for new peer")
-                T.assertTrue(presenceEvents[1].isNew, "marks first sighting as isNew")
 
-                -- Bad/empty name falls back to canonical species name; unknown species is rejected
+                -- Bad/empty name falls back to canonical species name; unknown future species degrades to mystery
                 local badNamePayload = ns.Comm.EncodePacket("HELLO", { "wolf", "adult", "   |cffff0000|r  ", "", "bronze", "badmood", "0" })
-                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", badNamePayload, "GUILD", "Jaina-Forever", 300061), "accepts peer with fallback name")
+                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", badNamePayload, "GUILD", "Jaina-Forever", 300061, 161.0), "accepts peer with fallback name")
                 local jainaPeer = ns.Comm.GetPeer("Jaina-Forever", 300061)
                 T.assertEqual(jainaPeer.petName, "Frostwolf Pup", "falls back to canonical species name when petName fails validation")
                 T.assertEqual(jainaPeer.mood, "content", "falls back to content for unknown mood")
 
-                -- Unknown future species degrades gracefully to mystery + unknownSpecies=true for forward compatibility
                 local futureSpecies = ns.Comm.EncodePacket("HELLO", { "future_pug_v2", "adult", "Biscuit", "future_hat", "future_shell", "happy", "0" })
-                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", futureSpecies, "PARTY", "Khadgar-Forever", 300062), "accepts peer with unknown future species")
+                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", futureSpecies, "PARTY", "Khadgar-Forever", 300062, 162.0), "accepts peer with unknown future species")
                 local khadgarPeer = ns.Comm.GetPeer("Khadgar-Forever", 300062)
                 T.assertNotNil(khadgarPeer, "caches peer with unknown future species instead of dropping them")
                 T.assertEqual(khadgarPeer.species, "mystery", "unknown future species falls back to mystery")
                 T.assertTrue(khadgarPeer.unknownSpecies, "marks peer as unknownSpecies for future UI hint")
                 T.assertEqual(khadgarPeer.petName, "Biscuit", "preserves sanitized pet name on unknown future species")
-                T.assertEqual(khadgarPeer.cosmetic, nil, "clears unknown future cosmetic")
-                T.assertEqual(khadgarPeer.shellFinish, "bronze", "falls back to bronze for unknown future shell")
 
-                -- 6. Inbound per-sender rate limit
-                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "PARTY", "Thrall-Forever", 300060.5), "throttles rapid inbound spam from same peer")
+                -- 6. Sub-second GetTime() inbound throttle & unknown msgType does NOT consume cooldown or emit
+                local peerMsgEvents = 0
+                ns.Events.On(ns.C.EVENT.ON_PEER_MESSAGE, function() peerMsgEvents = peerMsgEvents + 1 end)
+                local unknownFuture = ns.Comm.EncodePacket("FUTURE_DUEL_V9", { "rock" })
+                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", unknownFuture, "PARTY", "Anduin-Forever", 300065, 165.0), "ignores unknown future msgType")
+                T.assertEqual(peerMsgEvents, 0, "unknown msgType does not emit ON_PEER_MESSAGE")
+                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "PARTY", "Anduin-Forever", 300065, 165.2), "unknown msgType did not consume sender cooldown")
+                -- Whole-second server timestamps 2s apart (300065 vs 300067) still throttled when monotonic delta is 1.02s
+                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "PARTY", "Anduin-Forever", 300067, 166.22), "uses monotonic GetTime for 1.5s inbound throttle")
 
-                -- 7. Custom message handler + ON_PEER_MESSAGE dispatch + WHISPER throttle
+                -- 7. Custom message handler gated on combat, + WHISPER throttle
                 local gotWave = nil
                 ns.Comm.RegisterMessageHandler("WAVE", function(ownerKey, f)
                     gotWave = { owner = ownerKey, emote = f[1] }
                 end)
                 local wavePayload = ns.Comm.EncodePacket("WAVE", { "heart" })
-                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", wavePayload, "WHISPER", "Thrall-Forever", 300065), "dispatches custom WHISPER message")
+                combatLockdown = true
+                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", wavePayload, "WHISPER", "Thrall-Forever", 300070, 170.0), "accepts packet cleanly in combat")
+                T.assertEqual(gotWave, nil, "suppresses custom social handler during combat")
+                combatLockdown = false
+                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", wavePayload, "WHISPER", "Thrall-Forever", 300072, 172.0), "dispatches custom WHISPER message out of combat")
                 T.assertEqual(gotWave and gotWave.emote, "heart", "custom message handler receives decoded fields")
-                T.assertTrue(ns.Comm.SendPacket("WHISPER", "WAVE", { "heart" }, "Thrall-Forever", 300065), "sends WHISPER packet")
-                T.assertFalse(ns.Comm.SendPacket("WHISPER", "WAVE", { "heart" }, "Thrall-Forever", 300066), "throttles rapid WHISPER to same target")
+                T.assertTrue(ns.Comm.SendPacket("WHISPER", "WAVE", { "heart" }, "Thrall-Forever", 300072, { monoNow = 172.0 }), "sends WHISPER packet")
+                T.assertFalse(ns.Comm.SendPacket("WHISPER", "WAVE", { "heart" }, "Thrall-Forever", 300073, { monoNow = 173.0 }), "throttles rapid WHISPER to same target")
 
-                -- 8. Privacy scopes: party prunes GUILD peers and blocks GUILD; off clears cache and blocks all
+                -- 8. Privacy scopes: Party Only keeps dual-scoped Thrall, drops guild-only Jaina, blocks non-group whispers
                 ns.Store.GetSettings().socialMode = "party"
                 ns.Comm.OnSocialModeChanged()
-                T.assertEqual(ns.Comm.GetPeer("Jaina-Forever", 300070), nil, "party scope prunes cached GUILD peers")
-                T.assertNotNil(ns.Comm.GetPeer("Thrall-Forever", 300070), "party scope keeps cached PARTY peers")
-                T.assertFalse(ns.Comm.SendPacket("GUILD", "HELLO", { "gryphon", "baby", "Sir Poopsalot" }, nil, 300100, { force = true }), "party scope blocks GUILD sends")
-                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", badNamePayload, "GUILD", "Jaina-Forever", 300100), "party scope ignores GUILD receives")
+                T.assertEqual(ns.Comm.GetPeer("Jaina-Forever", 300075), nil, "party scope prunes guild-only peers")
+                T.assertNotNil(ns.Comm.GetPeer("Thrall-Forever", 300075), "party scope keeps dual-scoped party peer")
+                T.assertFalse(ns.Comm.SendPacket("WHISPER", "WAVE", { "heart" }, "Jaina-Forever", 300080, { force = true, monoNow = 180.0 }), "party scope blocks whispers to non-group player")
+                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", wavePayload, "WHISPER", "Jaina-Forever", 300080, 180.0), "party scope ignores whispers from non-group player")
+                T.assertTrue(ns.Comm.SendPacket("WHISPER", "WAVE", { "heart" }, "Thrall-Forever", 300080, { force = true, monoNow = 180.0 }), "party scope allows whispers to current group member")
 
+                -- 9. Leaving group keeps guild sighting on dual-scoped peer; roster reconciliation announces newcomers
+                ns.Store.GetSettings().socialMode = "all"
+                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "GUILD", "Thrall-Forever", 300082, 182.0), "refreshes Thrall GUILD scope")
+                inGroup = false
+                groupMembers = {}
+                ns.Comm.HandleEvent("GROUP_ROSTER_UPDATE")
+                T.assertNotNil(ns.Comm.GetPeer("Thrall-Forever", 300085), "leaving party keeps fresh GUILD sighting for guildmate")
+                T.assertEqual(ns.Comm.GetPeer("Khadgar-Forever", 300085), nil, "leaving party prunes party-only peer")
+
+                -- Rejoining group & adding a newcomer triggers throttled PARTY HELLO
+                inGroup = true
+                groupMembers = { "Thrall-Forever" }
+                monoTime = 220.0
+                local beforeRosterSends = #sentMessages
+                ns.Comm.HandleEvent("GROUP_ROSTER_UPDATE")
+                T.assertTrue(#sentMessages > beforeRosterSends, "joining group broadcasts PARTY HELLO")
+                groupMembers = { "Thrall-Forever", "Uther-Forever" }
+                monoTime = 240.0
+                beforeRosterSends = #sentMessages
+                ns.Comm.HandleEvent("GROUP_ROSTER_UPDATE")
+                T.assertTrue(#sentMessages > beforeRosterSends, "newcomer joining group triggers PARTY HELLO")
+
+                -- 10. Active pet switch emits ON_ACTIVE_PET_CHANGED and broadcasts HELLO; SendBye sends BYE
+                monoTime = 270.0
+                beforeRosterSends = #sentMessages
+                ns.Store.AdoptEgg("wolf", "Fang", 300270)
+                T.assertTrue(#sentMessages > beforeRosterSends, "adopting/switching active pet broadcasts updated HELLO")
+                beforeRosterSends = #sentMessages
+                T.assertEqual(ns.Comm.SendBye(300280), 2, "SendBye sends BYE on PARTY and GUILD")
+                T.assertEqual(#sentMessages, beforeRosterSends + 2, "SendBye dispatches 2 BYE packets")
+
+                -- 11. Off scope clears cache & blocks; TTL expiry & BYE removal
                 ns.Store.GetSettings().socialMode = "off"
                 ns.Comm.OnSocialModeChanged()
-                T.assertEqual(ns.Comm.GetPeerCount(300100), 0, "off scope clears peer presence cache")
-                T.assertFalse(ns.Comm.BroadcastPresence("PARTY", 300200, true), "off scope blocks outbound sends")
-                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "PARTY", "Thrall-Forever", 300200), "off scope ignores inbound messages")
+                T.assertEqual(ns.Comm.GetPeerCount(300285), 0, "off scope clears peer presence cache")
+                T.assertFalse(ns.Comm.BroadcastPresence("PARTY", 300290, true, 290.0), "off scope blocks outbound sends")
+                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "PARTY", "Thrall-Forever", 300290, 290.0), "off scope ignores inbound messages")
 
-                -- 9. Peer TTL expiry & BYE removal
                 ns.Store.GetSettings().socialMode = "all"
-                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "PARTY", "Thrall-Forever", 300300), "re-adds peer when re-enabled")
+                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "PARTY", "Thrall-Forever", 300300, 300.0), "re-adds peer when re-enabled")
                 T.assertEqual(ns.Comm.GetPeerCount(300599), 1, "peer remains cached within 300s TTL")
                 T.assertEqual(ns.Comm.GetPeerCount(300605), 0, "peer expires after 300s TTL")
 
-                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "PARTY", "Thrall-Forever", 300700), "re-adds peer before BYE")
+                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "PARTY", "Thrall-Forever", 300700, 700.0), "re-adds peer before BYE")
                 local byePayload = ns.Comm.EncodePacket("BYE", {})
-                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", byePayload, "PARTY", "Thrall-Forever", 300705), "handles BYE packet")
+                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", byePayload, "PARTY", "Thrall-Forever", 300705, 705.0), "handles BYE packet")
                 T.assertEqual(ns.Comm.GetPeerCount(300705), 0, "BYE removes peer immediately")
 
                 _G.C_ChatInfo = nil
@@ -4916,6 +4996,7 @@ return function(T)
                 _G.IsInGroup = nil
                 _G.IsInRaid = nil
                 _G.IsInGuild = nil
+                _G.GetNumGroupMembers = nil
             end,
         },
     })

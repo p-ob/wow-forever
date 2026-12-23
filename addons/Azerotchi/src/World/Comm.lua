@@ -15,6 +15,7 @@ ns.Comm = Comm
 Comm.PREFIX = "AZEROTCHI1"
 Comm.PROTOCOL_VERSION = 1
 Comm.PEER_TTL_SECONDS = 300
+Comm.HEARTBEAT_INTERVAL_SECONDS = 180
 Comm.BROADCAST_COOLDOWN_SECONDS = 15
 Comm.WHISPER_COOLDOWN_SECONDS = 3
 Comm.INBOUND_PEER_COOLDOWN_SECONDS = 1.5
@@ -41,22 +42,42 @@ local ALLOWED_CHANNELS = {
     WHISPER = true,
 }
 
+local PRESENCE_CHANNELS = {
+    PARTY = "group",
+    RAID = "group",
+    GUILD = "guild",
+}
+
 local state = {
-    initialized = false,
+    frameWired = false,
     registered = false,
     frame = nil,
+    heartbeatTicker = nil,
     peers = {},
     lastBroadcastByChannel = {},
     lastWhisperByTarget = {},
     lastInboundBySender = {},
     handlers = {},
-    wasInGroup = false,
+    groupChannel = nil,
+    groupRoster = {},
 }
 
 ---@param v any
 ---@return boolean
 local function isSecret(v)
     return Safe.IsSecret(v)
+end
+
+---@param now? number
+---@return number
+local function getMonoNow(now)
+    if type(now) == "number" then
+        return now
+    end
+    if type(GetTime) == "function" then
+        return GetTime()
+    end
+    return (ns.Store and ns.Store.Now and ns.Store.Now()) or 0
 end
 
 ---@return AzerotchiSocialMode
@@ -69,24 +90,8 @@ function Comm.GetSocialMode()
     return "all"
 end
 
----@param channel string
 ---@return boolean
-local function isChannelAllowedByPrivacy(channel)
-    if not ALLOWED_CHANNELS[channel] then
-        return false
-    end
-    local mode = Comm.GetSocialMode()
-    if mode == "off" then
-        return false
-    end
-    if mode == "party" and channel == "GUILD" then
-        return false
-    end
-    return true
-end
-
----@return boolean
-local function isCombatOrLockdownSuppressed()
+local function isInActiveCombat()
     if type(InCombatLockdown) == "function" and InCombatLockdown() == true then
         return true
     end
@@ -96,17 +101,32 @@ local function isCombatOrLockdownSuppressed()
     if ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat() then
         return true
     end
-    if type(C_ChatInfo) == "table" then
-        if type(C_ChatInfo.InChatMessagingLockdown) == "function" and C_ChatInfo.InChatMessagingLockdown() == true then
-            return true
-        end
-        if type(C_ChatInfo.AreOutgoingAddonChatMessagesRestricted) == "function"
-            and C_ChatInfo.AreOutgoingAddonChatMessagesRestricted() == true
-        then
-            return true
-        end
+    return false
+end
+
+---@return boolean
+local function isOutboundSuppressed()
+    if isInActiveCombat() then
+        return true
+    end
+    if type(C_ChatInfo) == "table"
+        and type(C_ChatInfo.InChatMessagingLockdown) == "function"
+        and C_ChatInfo.InChatMessagingLockdown() == true
+    then
+        return true
     end
     return false
+end
+
+---@return string?
+local function getCurrentGroupChannel()
+    if type(IsInRaid) == "function" and IsInRaid() == true then
+        return "RAID"
+    end
+    if type(IsInGroup) == "function" and IsInGroup() == true then
+        return "PARTY"
+    end
+    return nil
 end
 
 ---@param raw any
@@ -129,30 +149,154 @@ local function normalizeOwnerKey(raw)
     return trimmed
 end
 
+---Normalizes a unit's full chat identity from non-secret `UnitName(unit)` values
+---(handling WoW: Forever's `First-Last` surname form as well as `Name-Realm`).
+---@param unit string
+---@return string[]
+local function getUnitChatKeys(unit)
+    local keys = {}
+    if type(UnitName) ~= "function" then
+        return keys
+    end
+    local n, r = UnitName(unit)
+    if isSecret(n) or type(n) ~= "string" or n == "" then
+        return keys
+    end
+    if isSecret(r) or type(r) ~= "string" then
+        r = nil
+    end
+    if r and r ~= "" then
+        keys[#keys + 1] = string.lower(n .. "-" .. r)
+    end
+    local realm = (type(GetRealmName) == "function") and GetRealmName() or nil
+    if not isSecret(realm) and type(realm) == "string" and realm ~= "" then
+        local realmKey = string.lower(n .. "-" .. realm)
+        if keys[1] ~= realmKey then
+            keys[#keys + 1] = realmKey
+        end
+    end
+    if #keys == 0 then
+        keys[1] = string.lower(n)
+    end
+    return keys
+end
+
 ---@param ownerKey string
 ---@return boolean
 local function isSelfSender(ownerKey)
     if not ownerKey or ownerKey == "" then
         return true
     end
-    local selfKey = ns.Store and ns.Store.GetCharKey and ns.Store.GetCharKey() or nil
-    if selfKey and string.lower(ownerKey) == string.lower(selfKey) then
+    local lowerOwner = string.lower(ownerKey)
+    local selfKeys = getUnitChatKeys("player")
+    for i = 1, #selfKeys do
+        if lowerOwner == selfKeys[i] then
+            return true
+        end
+    end
+    return false
+end
+
+---Builds a set of lowercase normalized chat keys for all current party/raid members (excluding self).
+---@return table<string, boolean>
+local function buildCurrentGroupRoster()
+    local roster = {}
+    local groupChan = getCurrentGroupChannel()
+    if not groupChan then
+        return roster
+    end
+    local count = (type(GetNumGroupMembers) == "function" and GetNumGroupMembers()) or 0
+    if isSecret(count) or type(count) ~= "number" or count <= 0 then
+        return roster
+    end
+    local prefix = (groupChan == "RAID") and "raid" or "party"
+    local maxIdx = (groupChan == "RAID") and count or math.max(0, count - 1)
+    for i = 1, maxIdx do
+        local keys = getUnitChatKeys(prefix .. tostring(i))
+        for j = 1, #keys do
+            roster[keys[j]] = true
+        end
+    end
+    return roster
+end
+
+---@param ownerKey string
+---@return boolean
+local function isCurrentGroupMember(ownerKey)
+    if not getCurrentGroupChannel() then
+        return false
+    end
+    local lowerOwner = string.lower(ownerKey)
+    local roster = buildCurrentGroupRoster()
+    if roster[lowerOwner] then
         return true
     end
-    local selfName = (type(UnitName) == "function") and UnitName("player") or nil
-    if not isSecret(selfName) and type(selfName) == "string" and selfName ~= "" then
-        local shortSender = ownerKey:match("^([^%-]+)") or ownerKey
-        if string.lower(shortSender) == string.lower(selfName) then
-            local selfRealm = (type(GetRealmName) == "function") and GetRealmName() or nil
-            local senderRealm = ownerKey:match("^[^%-]+%-(.+)$")
-            if not senderRealm or isSecret(selfRealm) or type(selfRealm) ~= "string" or selfRealm == ""
-                or string.lower(senderRealm) == string.lower(selfRealm)
-            then
+    local peer = state.peers[ownerKey]
+    if peer and peer.scopes and peer.scopes.group ~= nil then
+        return true
+    end
+    return false
+end
+
+---@param channel string
+---@param ownerKey? string
+---@return boolean
+local function isChannelAllowedByPrivacy(channel, ownerKey)
+    if not ALLOWED_CHANNELS[channel] then
+        return false
+    end
+    local mode = Comm.GetSocialMode()
+    if mode == "off" then
+        return false
+    end
+    if mode == "party" then
+        if channel == "GUILD" then
+            return false
+        end
+        if channel == "WHISPER" then
+            if not ownerKey or not isCurrentGroupMember(ownerKey) then
+                return false
+            end
+        end
+    end
+    return true
+end
+
+---@return boolean
+local function ensurePrefixRegistered()
+    if state.registered then
+        return true
+    end
+    if type(C_ChatInfo) ~= "table" then
+        return false
+    end
+    if type(C_ChatInfo.IsAddonMessagePrefixRegistered) == "function" then
+        local okCheck, already = pcall(C_ChatInfo.IsAddonMessagePrefixRegistered, Comm.PREFIX)
+        if okCheck and already == true then
+            state.registered = true
+            return true
+        end
+    end
+    if type(C_ChatInfo.RegisterAddonMessagePrefix) == "function" then
+        local ok, res = pcall(C_ChatInfo.RegisterAddonMessagePrefix, Comm.PREFIX)
+        if ok and (res == true or res == 0) then
+            state.registered = true
+            return true
+        end
+        if type(C_ChatInfo.IsAddonMessagePrefixRegistered) == "function" then
+            local okCheck, nowReg = pcall(C_ChatInfo.IsAddonMessagePrefixRegistered, Comm.PREFIX)
+            if okCheck and nowReg == true then
+                state.registered = true
                 return true
             end
         end
     end
     return false
+end
+
+---@return boolean
+function Comm.IsPrefixRegistered()
+    return state.registered == true
 end
 
 ---@param s any
@@ -165,7 +309,8 @@ local function cleanWireField(s)
     return cleaned
 end
 
----@param fields string[]
+---@param msgType string
+---@param fields? string[]
 ---@return string?
 function Comm.EncodePacket(msgType, fields)
     if type(msgType) ~= "string" or msgType == "" then
@@ -245,7 +390,25 @@ local function validateShellFinish(rawShell)
     return "bronze"
 end
 
----@param peer AzerotchiPeerInfo
+---@param peer table
+local function refreshPeerDerivedFields(peer)
+    local gTs = peer.scopes and peer.scopes.group or nil
+    local uTs = peer.scopes and peer.scopes.guild or nil
+    if gTs and uTs then
+        peer.lastSeenAt = math.max(gTs, uTs)
+        peer.channel = (gTs >= uTs) and (peer.groupChannel or "PARTY") or "GUILD"
+    elseif gTs then
+        peer.lastSeenAt = gTs
+        peer.channel = peer.groupChannel or "PARTY"
+    elseif uTs then
+        peer.lastSeenAt = uTs
+        peer.channel = "GUILD"
+    else
+        peer.lastSeenAt = 0
+    end
+end
+
+---@param peer table
 ---@return AzerotchiPeerInfo
 local function copyPeer(peer)
     return {
@@ -270,7 +433,21 @@ function Comm.PruneExpiredPeers(now)
     local ts = now or (ns.Store and ns.Store.Now and ns.Store.Now()) or 0
     local removed = 0
     for key, peer in pairs(state.peers) do
-        if (ts - (peer.lastSeenAt or 0)) > Comm.PEER_TTL_SECONDS then
+        local scopes = peer.scopes
+        if scopes then
+            if scopes.group and (ts - scopes.group) > Comm.PEER_TTL_SECONDS then
+                scopes.group = nil
+            end
+            if scopes.guild and (ts - scopes.guild) > Comm.PEER_TTL_SECONDS then
+                scopes.guild = nil
+            end
+            if not scopes.group and not scopes.guild then
+                state.peers[key] = nil
+                removed = removed + 1
+            else
+                refreshPeerDerivedFields(peer)
+            end
+        elseif (ts - (peer.lastSeenAt or 0)) > Comm.PEER_TTL_SECONDS then
             state.peers[key] = nil
             removed = removed + 1
         end
@@ -327,35 +504,48 @@ function Comm.RegisterMessageHandler(msgType, fn)
     end
 end
 
+---@param ok boolean
+---@param res any
+---@return boolean
+local function isSendSuccess(ok, res)
+    if not ok then
+        return false
+    end
+    return (res == true) or (res == 0)
+end
+
 ---@param channel "PARTY"|"RAID"|"GUILD"|"WHISPER"
 ---@param msgType string
 ---@param fields? string[]
 ---@param target? string
 ---@param now? number
----@param opts? { force?: boolean }
+---@param opts? { force?: boolean, monoNow?: number }
 ---@return boolean sent
 function Comm.SendPacket(channel, msgType, fields, target, now, opts)
-    if not isChannelAllowedByPrivacy(channel) then
+    local normTarget = (channel == "WHISPER") and normalizeOwnerKey(target) or nil
+    if not isChannelAllowedByPrivacy(channel, normTarget) then
         return false
     end
-    if isCombatOrLockdownSuppressed() then
+    if isOutboundSuppressed() then
+        return false
+    end
+    if not ensurePrefixRegistered() then
         return false
     end
     if type(C_ChatInfo) ~= "table" or type(C_ChatInfo.SendAddonMessage) ~= "function" then
         return false
     end
 
-    local ts = now or (ns.Store and ns.Store.Now and ns.Store.Now()) or 0
+    local mono = getMonoNow((type(opts) == "table" and opts.monoNow) or now)
     local force = type(opts) == "table" and opts.force == true
 
     if channel == "WHISPER" then
-        local normTarget = normalizeOwnerKey(target)
         if not normTarget or isSelfSender(normTarget) then
             return false
         end
         if not force then
             local lastW = state.lastWhisperByTarget[normTarget] or -9999
-            if (ts - lastW) < Comm.WHISPER_COOLDOWN_SECONDS then
+            if (mono - lastW) < Comm.WHISPER_COOLDOWN_SECONDS then
                 return false
             end
         end
@@ -363,9 +553,9 @@ function Comm.SendPacket(channel, msgType, fields, target, now, opts)
         if not payload then
             return false
         end
-        local ok = pcall(C_ChatInfo.SendAddonMessage, Comm.PREFIX, payload, "WHISPER", target)
-        if ok then
-            state.lastWhisperByTarget[normTarget] = ts
+        local ok, res = pcall(C_ChatInfo.SendAddonMessage, Comm.PREFIX, payload, "WHISPER", target)
+        if isSendSuccess(ok, res) then
+            state.lastWhisperByTarget[normTarget] = mono
             return true
         end
         return false
@@ -373,7 +563,7 @@ function Comm.SendPacket(channel, msgType, fields, target, now, opts)
 
     if not force then
         local lastB = state.lastBroadcastByChannel[channel] or -9999
-        if (ts - lastB) < Comm.BROADCAST_COOLDOWN_SECONDS then
+        if (mono - lastB) < Comm.BROADCAST_COOLDOWN_SECONDS then
             return false
         end
     end
@@ -382,9 +572,9 @@ function Comm.SendPacket(channel, msgType, fields, target, now, opts)
     if not payload then
         return false
     end
-    local ok = pcall(C_ChatInfo.SendAddonMessage, Comm.PREFIX, payload, channel)
-    if ok then
-        state.lastBroadcastByChannel[channel] = ts
+    local ok, res = pcall(C_ChatInfo.SendAddonMessage, Comm.PREFIX, payload, channel)
+    if isSendSuccess(ok, res) then
+        state.lastBroadcastByChannel[channel] = mono
         return true
     end
     return false
@@ -422,37 +612,57 @@ end
 ---@param channel "PARTY"|"RAID"|"GUILD"
 ---@param now? number
 ---@param force? boolean
+---@param monoNow? number
 ---@return boolean sent
-function Comm.BroadcastPresence(channel, now, force)
+function Comm.BroadcastPresence(channel, now, force, monoNow)
     local fields = Comm.BuildPresenceFields()
     if not fields then
         return false
     end
-    return Comm.SendPacket(channel, "HELLO", fields, nil, now, { force = force == true })
+    return Comm.SendPacket(channel, "HELLO", fields, nil, now, { force = force == true, monoNow = monoNow })
 end
 
 ---@param now? number
 ---@param force? boolean
+---@param monoNow? number
 ---@return integer sentCount
-function Comm.BroadcastAll(now, force)
-    if Comm.GetSocialMode() == "off" or isCombatOrLockdownSuppressed() then
+function Comm.BroadcastAll(now, force, monoNow)
+    if Comm.GetSocialMode() == "off" or isOutboundSuppressed() then
         return 0
     end
     local sent = 0
-    local inRaid = (type(IsInRaid) == "function" and IsInRaid() == true)
-    local inGroup = (type(IsInGroup) == "function" and IsInGroup() == true)
-    if inRaid then
-        if Comm.BroadcastPresence("RAID", now, force) then
-            sent = sent + 1
-        end
-    elseif inGroup then
-        if Comm.BroadcastPresence("PARTY", now, force) then
+    local groupChan = getCurrentGroupChannel()
+    if groupChan then
+        if Comm.BroadcastPresence(groupChan, now, force, monoNow) then
             sent = sent + 1
         end
     end
     local inGuild = (type(IsInGuild) == "function" and IsInGuild() == true)
     if inGuild and Comm.GetSocialMode() == "all" then
-        if Comm.BroadcastPresence("GUILD", now, force) then
+        if Comm.BroadcastPresence("GUILD", now, force, monoNow) then
+            sent = sent + 1
+        end
+    end
+    return sent
+end
+
+---Best-effort departure notice on logout for permitted presence channels (TTL remains the fallback).
+---@param now? number
+---@return integer sentCount
+function Comm.SendBye(now)
+    if Comm.GetSocialMode() == "off" or isOutboundSuppressed() then
+        return 0
+    end
+    local sent = 0
+    local groupChan = getCurrentGroupChannel()
+    if groupChan then
+        if Comm.SendPacket(groupChan, "BYE", {}, nil, now, { force = true }) then
+            sent = sent + 1
+        end
+    end
+    local inGuild = (type(IsInGuild) == "function" and IsInGuild() == true)
+    if inGuild and Comm.GetSocialMode() == "all" then
+        if Comm.SendPacket("GUILD", "BYE", {}, nil, now, { force = true }) then
             sent = sent + 1
         end
     end
@@ -463,7 +673,12 @@ end
 ---@param fields string[]
 ---@param channel string
 ---@param ts number
-local function handleHello(ownerKey, fields, channel, ts)
+---@param suppressEmit boolean
+local function handleHello(ownerKey, fields, channel, ts, suppressEmit)
+    local scope = PRESENCE_CHANNELS[channel]
+    if not scope then
+        return
+    end
     local rawSpecies = fields[1]
     local rawStage = fields[2]
     local rawName = fields[3]
@@ -492,12 +707,18 @@ local function handleHello(ownerKey, fields, channel, ts)
     end
 
     local mood = VALID_MOODS[rawMood] and rawMood or MOOD.CONTENT
-    local isNew = (state.peers[ownerKey] == nil)
+    local existing = state.peers[ownerKey]
+    local isNew = (existing == nil)
+    local scopes = existing and existing.scopes or {}
+    scopes[scope] = ts
+
     local shortOwner = ownerKey:match("^([^%-]+)") or ownerKey
     local peer = {
         ownerKey = ownerKey,
         ownerName = shortOwner,
         channel = channel,
+        groupChannel = (scope == "group") and channel or (existing and existing.groupChannel or nil),
+        scopes = scopes,
         species = resolvedSpecies,
         unknownSpecies = unknownSpecies,
         stage = rawStage,
@@ -508,9 +729,30 @@ local function handleHello(ownerKey, fields, channel, ts)
         atCampfire = (rawCampfire == "1"),
         lastSeenAt = ts,
     }
+    refreshPeerDerivedFields(peer)
     state.peers[ownerKey] = peer
-    if ns.Events then
+    if not suppressEmit and ns.Events then
         ns.Events.Emit(EV.ON_PEER_PRESENCE, ownerKey, copyPeer(peer), isNew, ts)
+    end
+end
+
+---@param ownerKey string
+---@param channel string
+local function handleBye(ownerKey, channel)
+    local peer = state.peers[ownerKey]
+    if not peer then
+        return
+    end
+    local scope = PRESENCE_CHANNELS[channel]
+    if scope and peer.scopes then
+        peer.scopes[scope] = nil
+        if not peer.scopes.group and not peer.scopes.guild then
+            state.peers[ownerKey] = nil
+        else
+            refreshPeerDerivedFields(peer)
+        end
+    else
+        state.peers[ownerKey] = nil
     end
 end
 
@@ -519,25 +761,20 @@ end
 ---@param channel any
 ---@param sender any
 ---@param now? number
+---@param monoNow? number
 ---@return boolean handled
-function Comm.HandleAddonMessage(prefix, text, channel, sender, now)
+function Comm.HandleAddonMessage(prefix, text, channel, sender, now, monoNow)
     if isSecret(prefix) or isSecret(text) or isSecret(channel) or isSecret(sender) then
         return false
     end
     if prefix ~= Comm.PREFIX then
         return false
     end
-    if type(channel) ~= "string" or not isChannelAllowedByPrivacy(channel) then
-        return false
-    end
     local ownerKey = normalizeOwnerKey(sender)
     if not ownerKey or isSelfSender(ownerKey) then
         return false
     end
-
-    local ts = now or (ns.Store and ns.Store.Now and ns.Store.Now()) or 0
-    local lastIn = state.lastInboundBySender[ownerKey] or -9999
-    if (ts - lastIn) < Comm.INBOUND_PEER_COOLDOWN_SECONDS then
+    if type(channel) ~= "string" or not isChannelAllowedByPrivacy(channel, ownerKey) then
         return false
     end
 
@@ -546,17 +783,53 @@ function Comm.HandleAddonMessage(prefix, text, channel, sender, now)
         return false
     end
 
-    state.lastInboundBySender[ownerKey] = ts
+    local isHello = (msgType == "HELLO")
+    local isBye = (msgType == "BYE")
+    local handler = (not isHello and not isBye) and state.handlers[msgType] or nil
+    if not isHello and not isBye and not handler then
+        -- Unrecognized future message types are silently ignored without consuming sender cooldown.
+        return false
+    end
 
-    if msgType == "HELLO" then
-        handleHello(ownerKey, fields, channel, ts)
+    -- Reserve HELLO/BYE presence updates strictly for PARTY, RAID, and permitted GUILD broadcasts.
+    if (isHello or isBye) and not PRESENCE_CHANNELS[channel] then
+        return false
+    end
+
+    local ts = now or (ns.Store and ns.Store.Now and ns.Store.Now()) or 0
+    local mono = getMonoNow(monoNow or now)
+    local lastIn = state.lastInboundBySender[ownerKey] or -9999
+    local withinCooldown = (mono - lastIn) < Comm.INBOUND_PEER_COOLDOWN_SECONDS
+
+    if isHello then
+        local scope = PRESENCE_CHANNELS[channel]
+        local existing = state.peers[ownerKey]
+        -- Allow back-to-back HELLOs across group + guild scopes to record both scopes without duplicate events.
+        if withinCooldown then
+            if existing and existing.scopes and existing.scopes[scope] == nil then
+                handleHello(ownerKey, fields, channel, ts, true)
+                return true
+            end
+            return false
+        end
+        state.lastInboundBySender[ownerKey] = mono
+        handleHello(ownerKey, fields, channel, ts, false)
         return true
-    elseif msgType == "BYE" then
-        state.peers[ownerKey] = nil
+    elseif isBye then
+        handleBye(ownerKey, channel)
         return true
     end
 
-    local handler = state.handlers[msgType]
+    if withinCooldown then
+        return false
+    end
+    state.lastInboundBySender[ownerKey] = mono
+
+    -- Suppress non-essential custom social reactions during combat or boss encounters.
+    if isInActiveCombat() then
+        return true
+    end
+
     if handler then
         handler(ownerKey, fields, channel, ts)
     end
@@ -574,12 +847,61 @@ function Comm.OnSocialModeChanged()
     end
     if mode == "party" then
         for key, peer in pairs(state.peers) do
-            if peer.channel == "GUILD" then
+            if peer.scopes then
+                peer.scopes.guild = nil
+                if not peer.scopes.group then
+                    state.peers[key] = nil
+                else
+                    refreshPeerDerivedFields(peer)
+                end
+            elseif peer.channel == "GUILD" then
                 state.peers[key] = nil
             end
         end
     end
     Comm.BroadcastAll(nil, false)
+end
+
+---@param now? number
+local function reconcileGroupRoster(now)
+    local prevChan = state.groupChannel
+    local prevRoster = state.groupRoster
+    local nextChan = getCurrentGroupChannel()
+    local nextRoster = buildCurrentGroupRoster()
+
+    state.groupChannel = nextChan
+    state.groupRoster = nextRoster
+
+    -- Prune group sightings for members no longer in the current group (keeping fresh guild sightings).
+    for key, peer in pairs(state.peers) do
+        if peer.scopes and peer.scopes.group ~= nil then
+            local lowerKey = string.lower(key)
+            if not nextChan or not nextRoster[lowerKey] then
+                peer.scopes.group = nil
+                if not peer.scopes.guild then
+                    state.peers[key] = nil
+                else
+                    refreshPeerDerivedFields(peer)
+                end
+            end
+        end
+    end
+
+    if not nextChan then
+        return
+    end
+
+    local channelChanged = (nextChan ~= prevChan)
+    local memberAdded = false
+    for memberKey in pairs(nextRoster) do
+        if not prevRoster[memberKey] then
+            memberAdded = true
+            break
+        end
+    end
+    if channelChanged or memberAdded then
+        Comm.BroadcastPresence(nextChan, now, false)
+    end
 end
 
 ---@param event string
@@ -589,58 +911,51 @@ function Comm.HandleEvent(event, ...)
         local prefix, text, channel, sender = ...
         Comm.HandleAddonMessage(prefix, text, channel, sender)
     elseif event == "GROUP_ROSTER_UPDATE" then
-        local inGroup = (type(IsInGroup) == "function" and IsInGroup() == true)
-            or (type(IsInRaid) == "function" and IsInRaid() == true)
-        if inGroup and not state.wasInGroup then
-            state.wasInGroup = true
-            Comm.BroadcastAll(nil, false)
-        elseif not inGroup and state.wasInGroup then
-            state.wasInGroup = false
-            for key, peer in pairs(state.peers) do
-                if peer.channel == "PARTY" or peer.channel == "RAID" then
-                    state.peers[key] = nil
-                end
-            end
-        end
+        reconcileGroupRoster()
     end
 end
 
+---@return boolean registered
 function Comm.Init()
-    if state.initialized then
-        return
+    local reg = ensurePrefixRegistered()
+
+    if not state.frameWired then
+        state.frameWired = true
+        local f = CreateFrame("Frame")
+        f:RegisterEvent("CHAT_MSG_ADDON")
+        f:RegisterEvent("GROUP_ROSTER_UPDATE")
+        f:SetScript("OnEvent", function(_, event, ...)
+            Comm.HandleEvent(event, ...)
+        end)
+        state.frame = f
+
+        state.groupChannel = getCurrentGroupChannel()
+        state.groupRoster = buildCurrentGroupRoster()
+
+        if ns.Events then
+            ns.Events.On(EV.ON_PET_HATCHED, function() Comm.BroadcastAll() end)
+            ns.Events.On(EV.ON_PET_EVOLVED, function() Comm.BroadcastAll() end)
+            ns.Events.On(EV.ON_COSMETIC_CHANGED, function() Comm.BroadcastAll() end)
+            ns.Events.On(EV.ON_ACTIVE_PET_CHANGED, function() Comm.BroadcastAll() end)
+        end
+
+        if type(C_Timer) == "table" and type(C_Timer.NewTicker) == "function" then
+            state.heartbeatTicker = C_Timer.NewTicker(Comm.HEARTBEAT_INTERVAL_SECONDS, function()
+                Comm.BroadcastAll()
+            end)
+        end
     end
-    state.initialized = true
 
-    if type(C_ChatInfo) == "table" and type(C_ChatInfo.RegisterAddonMessagePrefix) == "function" then
-        local ok = pcall(C_ChatInfo.RegisterAddonMessagePrefix, Comm.PREFIX)
-        state.registered = ok == true
-    end
-
-    local f = CreateFrame("Frame")
-    f:RegisterEvent("CHAT_MSG_ADDON")
-    f:RegisterEvent("GROUP_ROSTER_UPDATE")
-    f:SetScript("OnEvent", function(_, event, ...)
-        Comm.HandleEvent(event, ...)
-    end)
-    state.frame = f
-
-    state.wasInGroup = (type(IsInGroup) == "function" and IsInGroup() == true)
-        or (type(IsInRaid) == "function" and IsInRaid() == true)
-
-    if ns.Events then
-        ns.Events.On(EV.ON_PET_HATCHED, function() Comm.BroadcastAll() end)
-        ns.Events.On(EV.ON_PET_EVOLVED, function() Comm.BroadcastAll() end)
-        ns.Events.On(EV.ON_COSMETIC_CHANGED, function() Comm.BroadcastAll() end)
-    end
-
-    Comm.BroadcastAll(nil, false)
+    return reg
 end
 
 function Comm.ResetStateForTest()
+    state.registered = false
     state.peers = {}
     state.lastBroadcastByChannel = {}
     state.lastWhisperByTarget = {}
     state.lastInboundBySender = {}
     state.handlers = {}
-    state.wasInGroup = false
+    state.groupChannel = nil
+    state.groupRoster = {}
 end

@@ -12,6 +12,7 @@ ns.C = C
 ---Internal Events bus names (`ns.Events.On` / `ns.Events.Emit`).
 ---@enum AzerotchiEventConst
 C.EVENT = {
+    ON_ACTIVE_PET_CHANGED = "OnActivePetChanged",
     ON_ANNOYED = "OnAnnoyed",
     ON_BACKDROP_DISCOVERED = "OnBackdropDiscovered",
     ON_BOSS_KILL = "OnBossKill",

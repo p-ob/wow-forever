@@ -682,6 +682,9 @@ function Store.AdoptEgg(speciesChoice, name, now, charKey)
     if ns.Hooks and ns.Hooks.CheckCurrentBiomeDiscovery then
         ns.Hooks.CheckCurrentBiomeDiscovery(ts)
     end
+    if ns.Events then
+        ns.Events.Emit(EV.ON_ACTIVE_PET_CHANGED, pet, ts)
+    end
 
     return pet, nil, nil
 end
@@ -860,6 +863,9 @@ function Store.SetActivePet(petId, now, charKey)
     end
     if ns.MinimapButton and ns.MinimapButton.Refresh then
         ns.MinimapButton.Refresh()
+    end
+    if ns.Events then
+        ns.Events.Emit(EV.ON_ACTIVE_PET_CHANGED, target, ts)
     end
     return true
 end

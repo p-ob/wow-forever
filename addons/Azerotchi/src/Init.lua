@@ -449,7 +449,13 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
             end
         end
         startTicker()
+        if ns.Comm and ns.Comm.BroadcastAll then
+            ns.Comm.BroadcastAll(loginNow, false)
+        end
     elseif event == "PLAYER_LOGOUT" then
+        if ns.Comm and ns.Comm.SendBye then
+            ns.Comm.SendBye()
+        end
         if ns.Store and ns.Store.TouchLastSeen then
             ns.Store.TouchLastSeen()
         end

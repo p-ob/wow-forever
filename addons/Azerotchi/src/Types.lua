@@ -50,7 +50,7 @@
 ---@alias AzerotchiStarterCombatId "gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"
 ---@alias AzerotchiCosmeticId "winter_hat"|"laurel_wreath"|"champion_halo"|"explorer_goggles"|"adventurer_cap"|"dungeon_crown"|"angler_hat"|"artisan_loupe"|"kobold_candle"|"tavern_scarf"|"elder_starlight"|"legend_solar_crown"|"shell_stormwind"|"shell_orgrimmar"|"shell_dalaran"|"shell_emerald"|AzerotchiStarterCombatId
 ---@alias AzerotchiCombatCosmeticChoice "auto"|"none"|AzerotchiCosmeticId
----@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnHearthstone"|"OnCrafting"|"OnCraftComplete"|"OnGathering"|"OnGatherComplete"|"OnFishCaught"|"OnQuestComplete"|"OnPetHatched"|"OnPetEvolved"|"OnHolidayActive"|"OnMilestoneUnlocked"|"OnCosmeticChanged"|"OnBackdropDiscovered"|"OnPetReleased"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnCareBlocked"|"OnRoamStart"|"OnWeatherObserved"|"OnAnnoyed"|"OnDance"|"OnSleep"|"OnSwimStart"|"OnPeerPresence"|"OnPeerMessage"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
+---@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnHearthstone"|"OnCrafting"|"OnCraftComplete"|"OnGathering"|"OnGatherComplete"|"OnFishCaught"|"OnQuestComplete"|"OnPetHatched"|"OnPetEvolved"|"OnActivePetChanged"|"OnHolidayActive"|"OnMilestoneUnlocked"|"OnCosmeticChanged"|"OnBackdropDiscovered"|"OnPetReleased"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnCareBlocked"|"OnRoamStart"|"OnWeatherObserved"|"OnAnnoyed"|"OnDance"|"OnSleep"|"OnSwimStart"|"OnPeerPresence"|"OnPeerMessage"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
 
 ---@class AzerotchiEventsModule
 ---@field On fun(eventName: AzerotchiEventName, handler: fun(...: any)): fun()
@@ -888,11 +888,13 @@ AzerotchiDB = nil
 ---@field PREFIX string
 ---@field PROTOCOL_VERSION integer
 ---@field PEER_TTL_SECONDS number
+---@field HEARTBEAT_INTERVAL_SECONDS number
 ---@field BROADCAST_COOLDOWN_SECONDS number
 ---@field WHISPER_COOLDOWN_SECONDS number
 ---@field INBOUND_PEER_COOLDOWN_SECONDS number
 ---@field MAX_MESSAGE_BYTES integer
 ---@field GetSocialMode fun(): AzerotchiSocialMode
+---@field IsPrefixRegistered fun(): boolean
 ---@field EncodePacket fun(msgType: string, fields?: string[]): string?
 ---@field DecodePacket fun(payload: any): integer?, string?, string[]?
 ---@field PruneExpiredPeers fun(now?: number): integer
@@ -900,14 +902,15 @@ AzerotchiDB = nil
 ---@field ListPeers fun(now?: number): AzerotchiPeerInfo[]
 ---@field GetPeerCount fun(now?: number): integer
 ---@field RegisterMessageHandler fun(msgType: string, fn: fun(ownerKey: string, fields: string[], channel: string, ts: number))
----@field SendPacket fun(channel: "PARTY"|"RAID"|"GUILD"|"WHISPER", msgType: string, fields?: string[], target?: string, now?: number, opts?: { force?: boolean }): boolean
+---@field SendPacket fun(channel: "PARTY"|"RAID"|"GUILD"|"WHISPER", msgType: string, fields?: string[], target?: string, now?: number, opts?: { force?: boolean, monoNow?: number }): boolean
 ---@field BuildPresenceFields fun(pet?: AzerotchiPet): string[]?
----@field BroadcastPresence fun(channel: "PARTY"|"RAID"|"GUILD", now?: number, force?: boolean): boolean
----@field BroadcastAll fun(now?: number, force?: boolean): integer
----@field HandleAddonMessage fun(prefix: any, text: any, channel: any, sender: any, now?: number): boolean
+---@field BroadcastPresence fun(channel: "PARTY"|"RAID"|"GUILD", now?: number, force?: boolean, monoNow?: number): boolean
+---@field BroadcastAll fun(now?: number, force?: boolean, monoNow?: number): integer
+---@field SendBye fun(now?: number): integer
+---@field HandleAddonMessage fun(prefix: any, text: any, channel: any, sender: any, now?: number, monoNow?: number): boolean
 ---@field OnSocialModeChanged fun()
 ---@field HandleEvent fun(event: string, ...: any)
----@field Init fun()
+---@field Init fun(): boolean
 ---@field ResetStateForTest fun()
 
 ---@class AzerotchiNS
