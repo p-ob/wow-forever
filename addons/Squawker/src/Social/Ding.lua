@@ -13,6 +13,7 @@ ns.Ding = Ding
 local MSG_TYPE_DING = "DING"
 local MAX_SEEN_DINGS = 200
 local MAX_ZONE_LEN = 64
+local ECHO_DEDUPE_WINDOW_SECS = 15
 
 ---@type integer?
 local lastAnnouncedLevel = nil
@@ -100,6 +101,118 @@ function Ding.BuildNormalChatText(level, zone)
         return string.format("Ding! Level %d in %s!", level, zone)
     end
     return string.format("Ding! Level %d!", level)
+end
+
+---@param rawKey any
+---@return string?
+local function normalizeEchoSender(rawKey)
+    if type(rawKey) ~= "string" or rawKey == "" then
+        return nil
+    end
+    local stripped = Util.StripRealm and Util.StripRealm(rawKey) or rawKey
+    stripped = Util.Trim and Util.Trim(stripped) or stripped
+    if stripped == "" then
+        return nil
+    end
+    return stripped:lower()
+end
+
+---@param text any
+---@return integer? level
+function Ding.ParseNormalChatLevel(text)
+    if type(text) ~= "string" or text == "" then
+        return nil
+    end
+    local lvl = text:match("^Ding! Level (%d+)!$") or text:match("^Ding! Level (%d+) in .+!$")
+    if not lvl then
+        return nil
+    end
+    local n = tonumber(lvl)
+    if not n or n < 2 or n > 200 then
+        return nil
+    end
+    return math.floor(n)
+end
+
+---@param entry table
+---@return integer? level
+local function extractCardLevel(entry)
+    if type(entry.level) == "number" then
+        local n = math.floor(entry.level)
+        if n >= 2 and n <= 200 then
+            return n
+        end
+    end
+    if type(entry.dingId) == "string" then
+        local lvl = entry.dingId:match("^ding:[^:]+:(%d+):")
+        if lvl then
+            local n = tonumber(lvl)
+            if n and n >= 2 and n <= 200 then
+                return math.floor(n)
+            end
+        end
+    end
+    return nil
+end
+
+---@param entries table[]?
+---@param predicate? fun(entry: table): boolean
+---@return table<string, integer[]>? dingIndex
+function Ding.BuildEchoIndex(entries, predicate)
+    if type(entries) ~= "table" or #entries == 0 then
+        return nil
+    end
+    ---@type table<string, integer[]>?
+    local index = nil
+    for i = 1, #entries do
+        local entry = entries[i]
+        if type(entry) == "table" and (not predicate or predicate(entry)) then
+            local sender = normalizeEchoSender(entry.senderKey or entry.senderName)
+            local level = extractCardLevel(entry)
+            local ts = tonumber(entry.t)
+            if sender and level and ts then
+                index = index or {}
+                local key = sender .. ":" .. tostring(level)
+                local list = index[key]
+                if not list then
+                    list = {}
+                    index[key] = list
+                end
+                table.insert(list, ts)
+            end
+        end
+    end
+    return index
+end
+
+---@param dingIndex table<string, integer[]>?
+---@param senderKey any
+---@param timestamp any
+---@param text any
+---@return boolean
+function Ding.IsDuplicateNormalChat(dingIndex, senderKey, timestamp, text)
+    if not dingIndex then
+        return false
+    end
+    local level = Ding.ParseNormalChatLevel(text)
+    if not level then
+        return false
+    end
+    local sender = normalizeEchoSender(senderKey)
+    local ts = tonumber(timestamp)
+    if not sender or not ts then
+        return false
+    end
+    local timestamps = dingIndex[sender .. ":" .. tostring(level)]
+    if not timestamps then
+        return false
+    end
+    for i = 1, #timestamps do
+        if math.abs(ts - timestamps[i]) <= ECHO_DEDUPE_WINDOW_SECS then
+            return true
+        end
+    end
+    return false
 end
 
 ---@param threadId? string

@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 - **Native Custom Addon Hyperlink Tooltips:** `Widgets.AttachChatHyperlinks` now delegates hover (`OnHyperlinkEnter` / `OnHyperlinkLeave`) for custom/addon chat hyperlinks (such as `|Haddon:...|h`) directly to `DEFAULT_CHAT_FRAME`'s hooked handlers and routes clicks straight to `SetItemRef`, so any addon's interactive chat tooltips work natively in Squawker without addon-specific glue.
 
+### Fixed
+- **Ding Card Echo Deduplication:** Suppressed duplicate plain-chat `"Ding! Level N..."` lines in Squawker's Guild, Guild Chat tab, and Party/Raid views whenever a matching `[Ding!]` milestone card is already present for the same player and level within 15 seconds (regardless of arrival order), while still sending normal Guild/Party chat announcements for non-Squawker players when enabled.
+
 ## [1.7.0] - 2026-12-20
 
 ### Changed

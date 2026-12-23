@@ -2249,11 +2249,21 @@ function ChatUI.RenderActiveConversation()
         local hasPartyFilter = (partyNeedle ~= "") or (#excludePartyTerms > 0)
         local msgs = party.messages or {}
         local startIdx = hasPartyFilter and 1 or math.max(1, #msgs - MAX_RENDERED_MESSAGES + 1)
+        local Ding = ns.Ding
+        local partyDingIndex = (Ding and Ding.BuildEchoIndex)
+            and Ding.BuildEchoIndex(msgs, function(entry) return entry.chatType == "Ding" end)
+            or nil
         for i = startIdx, #msgs do
             local m = msgs[i]
             local body = tostring(m.m or "")
-            local matchesSearch = (not hasPartyFilter)
-                or Util.MatchesSearchQuery((body .. " " .. (m.senderName or "")):lower(), partyNeedle, excludePartyTerms)
+            local isDuplicateDingEcho = (m.chatType ~= "Ding")
+                and partyDingIndex
+                and Ding
+                and Ding.IsDuplicateNormalChat
+                and Ding.IsDuplicateNormalChat(partyDingIndex, m.senderKey, m.t, body)
+            local matchesSearch = (not isDuplicateDingEcho)
+                and ((not hasPartyFilter)
+                    or Util.MatchesSearchQuery((body .. " " .. (m.senderName or "")):lower(), partyNeedle, excludePartyTerms))
             if matchesSearch then
                 local tsPrefix = Util.FormatChatTimestampPrefix(m.t)
                 local sp = Store.GetPlayer(m.senderKey)
@@ -2901,6 +2911,20 @@ function ChatUI.RenderActiveConversation()
     elseif kind == "channel" and val == "Guild" and Store.GetGuildNotices then
         local notices = Store.GetGuildNotices(state.threadSearchQuery)
         if #notices > 0 then
+            local Ding = ns.Ding
+            local guildDingIndex = (Ding and Ding.BuildEchoIndex)
+                and Ding.BuildEchoIndex(notices, function(n) return n.kind == "ding" end)
+                or nil
+            local visibleFeedItems = feedItems
+            if guildDingIndex and Ding and Ding.IsDuplicateNormalChat then
+                visibleFeedItems = {}
+                for i = 1, #feedItems do
+                    local fi = feedItems[i]
+                    if not Ding.IsDuplicateNormalChat(guildDingIndex, fi.playerKey, fi.t, fi.m) then
+                        table.insert(visibleFeedItems, fi)
+                    end
+                end
+            end
             local function formatGuildNotice(n)
                 local tsPrefix = Util.FormatChatTimestampPrefix(n.t)
                 local rawBody = tostring(n.m or "")
@@ -2926,7 +2950,7 @@ function ChatUI.RenderActiveConversation()
                     dingId = isDing and n.dingId or nil,
                 }
             end
-            tailMergeFormatted(feedItems, notices, MAX_RENDERED_MESSAGES, formatFeedEntry, formatGuildNotice, rendered)
+            tailMergeFormatted(visibleFeedItems, notices, MAX_RENDERED_MESSAGES, formatFeedEntry, formatGuildNotice, rendered)
         else
             local feedStart = math.max(1, #feedItems - MAX_RENDERED_MESSAGES + 1)
             for i = feedStart, #feedItems do
