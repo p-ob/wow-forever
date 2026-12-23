@@ -454,8 +454,8 @@ function SettingsUI.Init()
             end
             state.registered = true
         end
-    elseif type(_G.InterfaceOptions_AddCategory) == "function" then
-        pcall(_G.InterfaceOptions_AddCategory, panel)
+    elseif type(_G["InterfaceOptions_AddCategory"]) == "function" then
+        pcall(_G["InterfaceOptions_AddCategory"], panel)
         state.registered = true
     end
 
@@ -526,8 +526,8 @@ function SettingsUI.Open()
         pcall(settingsApi.OpenToCategory, state.categoryID)
         return
     end
-    if state.panel and type(_G.InterfaceOptionsFrame_OpenToCategory) == "function" then
-        pcall(_G.InterfaceOptionsFrame_OpenToCategory, state.panel)
+    if state.panel and type(_G["InterfaceOptionsFrame_OpenToCategory"]) == "function" then
+        pcall(_G["InterfaceOptionsFrame_OpenToCategory"], state.panel)
         return
     end
     ns.Print("Open Esc -> Options -> AddOns -> Azerotchi to configure settings.")

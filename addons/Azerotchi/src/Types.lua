@@ -809,7 +809,11 @@ AzerotchiDB = nil
 ---@field GetRarityFilter fun(): "all"|AzerotchiMilestoneRarity
 ---@field SetScrollOffset fun(offset: integer)
 ---@field GetScrollOffset fun(): integer
+---@field SelectMilestone fun(milestoneId?: string)
+---@field GetSelectedMilestoneId fun(): string?
 ---@field Refresh fun()
+---@field GetHighlightedMilestoneId fun(): string?
+---@field FocusMilestone fun(milestoneId: string): boolean
 ---@field Show fun()
 ---@field Hide fun()
 ---@field Toggle fun()

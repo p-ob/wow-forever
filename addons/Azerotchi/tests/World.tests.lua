@@ -5620,7 +5620,70 @@ return function(T)
                 hookedSetItemRef("addon:Azerotchi:milestone:hitchhiker")
                 T.assertEqual(openedMilestones, 1, "clicking milestone link opens MilestonesUI")
 
+                -- Deep-link resets incompatible filters, scrolls directly to the milestone, and highlights its row
+                -- Deep-link resets incompatible filters, scrolls directly to the milestone, highlights its row,
+                -- and schedules highlight expiry without dropping selection or letting stale timers clear a newer focus
+                local origCTimer = _G.C_Timer
+                local afterCalls = {}
+                _G.C_Timer = {
+                    After = function(delay, fn)
+                        afterCalls[#afterCalls + 1] = { delay = delay, fn = fn }
+                    end,
+                }
+
                 ns.MilestonesUI.Show = origShow
+                ns.MilestonesUI.Init()
+                ns.MilestonesUI.SetStatusFilter("in_progress")
+                ns.MilestonesUI.SetRarityFilter("legendary")
+                hookedSetItemRef("addon:Azerotchi:milestone:hitchhiker")
+                T.assertEqual(ns.MilestonesUI.GetStatusFilter(), "all", "deep-link resets incompatible status filter")
+                T.assertEqual(ns.MilestonesUI.GetRarityFilter(), "all", "deep-link resets incompatible rarity filter")
+                T.assertEqual(ns.MilestonesUI.GetSelectedMilestoneId(), "hitchhiker", "deep-link selects target milestone in right pane")
+                T.assertEqual(ns.MilestonesUI.GetHighlightedMilestoneId(), "hitchhiker", "deep-link highlights target milestone")
+                T.assertEqual(#afterCalls, 1, "deep-link schedules C_Timer.After highlight expiry")
+                T.assertEqual(afterCalls[1].delay, 3.5, "highlight expiry uses 3.5s delay")
+                local mf = _G.AzerotchiMilestonesFrame
+                local foundVisibleRow = false
+                for i = 1, #mf._rows do
+                    local row = mf._rows[i]
+                    if row.def and row.def.id == "hitchhiker" and row.btn:IsShown() then
+                        foundVisibleRow = true
+                        T.assertTrue(row.focusGlow:IsShown(), "highlighted milestone row shows focusGlow")
+                    else
+                        T.assertFalse(row.focusGlow:IsShown(), "non-target rows keep focusGlow hidden")
+                    end
+                end
+                T.assertTrue(foundVisibleRow, "deep-link scrolls target milestone into the visible viewport")
+                T.assertNotNil(mf._detailPane, "two-pane MilestonesUI exposes right-hand detail pane")
+                T.assertTrue(string.find(mf._detailPane.titleFS.text or "", def.name, 1, true) ~= nil, "detail pane shows focused milestone title")
+                T.assertTrue(string.find(mf._detailPane.descFS.text or "", def.desc, 1, true) ~= nil, "detail pane shows focused milestone description")
+                T.assertTrue(mf._detailPane.earnedDateFS:IsShown(), "detail pane shows earned date for unlocked milestone")
+
+                -- Focusing a second milestone invalidates the older expiry timer, and the latest timer clears highlight while preserving selection
+                hookedSetItemRef("addon:Azerotchi:milestone:all_grown_up")
+                T.assertEqual(#afterCalls, 2, "second deep-link schedules its own expiry callback")
+                T.assertEqual(ns.MilestonesUI.GetHighlightedMilestoneId(), "all_grown_up", "second deep-link highlights new milestone")
+                afterCalls[1].fn()
+                T.assertEqual(ns.MilestonesUI.GetHighlightedMilestoneId(), "all_grown_up", "stale expiry callback does not clear newer highlight")
+                afterCalls[2].fn()
+                T.assertEqual(ns.MilestonesUI.GetHighlightedMilestoneId(), nil, "latest expiry callback clears highlight")
+                T.assertEqual(ns.MilestonesUI.GetSelectedMilestoneId(), "all_grown_up", "highlight expiry preserves selected milestone in detail pane")
+
+                -- Earners preview bounds overflow on multi-earner dual-reward milestones with (+N more)
+                for idx = 1, 5 do
+                    ns.Store.UnlockMilestone("all_grown_up", { id = "alt-pet-" .. idx, name = "Buddy" .. idx, species = "gryphon", ownerChar = "Alt" .. idx .. "-Forever" }, 610020 + idx)
+                end
+                ns.MilestonesUI.SelectMilestone("all_grown_up")
+                T.assertTrue(string.find(mf._detailPane.earnersFS.text or "", "+3 more", 1, true) ~= nil, "detail pane truncates long earner lists with +N more")
+
+                -- Clicking another row updates the right-hand detail pane
+                if mf._rows[1] and mf._rows[1].def and mf._rows[1].def.id ~= "all_grown_up" then
+                    local clickedId = mf._rows[1].def.id
+                    mf._rows[1].btn.scripts.OnClick(mf._rows[1].btn, "LeftButton")
+                    T.assertEqual(ns.MilestonesUI.GetSelectedMilestoneId(), clickedId, "clicking a row selects it in the detail pane")
+                end
+
+                _G.C_Timer = origCTimer
                 _G.DEFAULT_CHAT_FRAME = origDCF
                 _G.SetItemRef = origSetItemRef
                 _G.hooksecurefunc = origHookSecure
