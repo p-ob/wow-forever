@@ -5361,6 +5361,13 @@ return function(T)
                 T.assertEqual(pet.mood, 67, "remote treat adds +3 mood")
                 T.assertEqual(reactions[#reactions], "eat", "remote treat triggers eat reaction")
 
+                -- Grumpy pet at 38/38 recovers from isGrumpy immediately when a remote treat lifts stats >= 40
+                pet.fullness = 38
+                pet.mood = 38
+                pet.isGrumpy = true
+                ns.Comm.HandleAddonMessage("AZEROTCHI1", treatPkt, "WHISPER", "Jaina-Forever", 500110, 210.0)
+                T.assertFalse(pet.isGrumpy, "remote treat recomputes simulation state and clears isGrumpy when >= 40")
+
                 -- Journal notes recorded
                 local hasBoopLog, hasTreatLog = false, false
                 for i = 1, #pet.log do
@@ -5370,11 +5377,11 @@ return function(T)
                 T.assertTrue(hasBoopLog, "inbound boop logged in Pet Journal")
                 T.assertTrue(hasTreatLog, "inbound treat logged in Pet Journal")
 
-                -- 3. Social Milestones & Rewards (Perky Pug, Festival Flower Crown, Friendship Ribbon, hidden surprises)
+                -- 3. Social Milestones & Rewards (Perky Pug, Blue Paper Partyhat, Brewfest Tavern Hat, hidden surprises)
                 local peer = ns.Comm.GetPeer("Jaina-Forever", 500070)
                 T.assertFalse(ns.Store.IsSpeciesUnlocked("pug"), "Perky Pug starts locked")
-                T.assertFalse(ns.Store.IsCosmeticUnlocked("friendship_ribbon"), "Friendship Ribbon starts locked")
-                T.assertFalse(ns.Store.IsCosmeticUnlocked("festival_flower_crown"), "Festival Flower Crown starts locked")
+                T.assertFalse(ns.Store.IsCosmeticUnlocked("brewfest_hat"), "Brewfest Tavern Hat starts locked")
+                T.assertFalse(ns.Store.IsCosmeticUnlocked("paper_partyhat"), "Blue Paper Partyhat starts locked")
 
                 -- 1 cross-species campfire playdate unlocks first_playdate + hidden odd_couple
                 ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, peer, "campfire", 500100)
@@ -5382,40 +5389,40 @@ return function(T)
                 T.assertTrue(ns.Store.IsMilestoneUnlocked("odd_couple"), "cross-species playdate unlocks hidden Odd Couple")
                 T.assertFalse(ns.Store.IsMilestoneUnlocked("campfire_circle"), "1 campfire playdate not yet Campfire Circle")
 
-                -- 4 more playdates (total 5, including 2 more campfires) unlock campfire_circle + social_butterfly -> Perky Pug!
+                -- 4 more playdates (total 5, including 2 more campfires) unlock campfire_circle + playdate_buddy -> Perky Pug!
                 ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, peer, "campfire", 500200)
                 ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, peer, "campfire", 500300)
                 T.assertTrue(ns.Store.IsMilestoneUnlocked("campfire_circle"), "3 campfire playdates unlock hidden Campfire Circle")
                 ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, peer, "dance", 500400)
                 ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, peer, "wave", 500500)
-                T.assertTrue(ns.Store.IsMilestoneUnlocked("social_butterfly"), "5 playdates unlock Social Butterfly")
-                T.assertTrue(ns.Store.IsSpeciesUnlocked("pug"), "Social Butterfly unlocks Perky Pug species")
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("playdate_buddy"), "5 playdates unlock Playdate Pal")
+                T.assertTrue(ns.Store.IsSpeciesUnlocked("pug"), "Playdate Pal unlocks Perky Pug species")
 
-                -- 20 more playdates (total 25) unlock Life of the Party -> Festival Flower Crown
+                -- 20 more playdates (total 25) unlock Life of the Party -> Blue Paper Partyhat
                 for i = 1, 20 do
                     ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, peer, "wave", 500600 + i * 10)
                 end
                 T.assertTrue(ns.Store.IsMilestoneUnlocked("party_animal"), "25 playdates unlock Life of the Party")
-                T.assertTrue(ns.Store.IsCosmeticUnlocked("festival_flower_crown"), "Life of the Party unlocks Festival Flower Crown")
+                T.assertTrue(ns.Store.IsCosmeticUnlocked("paper_partyhat"), "Life of the Party unlocks Blue Paper Partyhat")
 
-                -- 4 more unique friends (total 5) unlock Friendly Circle -> Friendship Ribbon
+                -- 4 more unique friends (total 5) unlock Friendly Circle -> Brewfest Tavern Hat
                 local friends = { "Thrall-Forever", "Anduin-Forever", "Sylvanas-Forever", "Baine-Forever" }
                 for i = 1, #friends do
                     ns.Events.Emit(ns.C.EVENT.ON_SOCIAL_BOOP_SENT, pet, { ownerKey = friends[i], ownerName = friends[i] }, 501000 + i * 10)
                 end
                 T.assertEqual(ns.Store.GetUniquePlaymateCount(), 5, "tracks 5 unique playmates account-wide")
                 T.assertTrue(ns.Store.IsMilestoneUnlocked("friendly_circle"), "5 unique playmates unlock Friendly Circle")
-                T.assertTrue(ns.Store.IsCosmeticUnlocked("friendship_ribbon"), "Friendly Circle unlocks Friendship Ribbon")
+                T.assertTrue(ns.Store.IsCosmeticUnlocked("brewfest_hat"), "Friendly Circle unlocks Brewfest Tavern Hat")
 
                 -- Verify front, side, and back UVs for both new social cosmetics
-                local cTex, _, _, cv1, cv2 = ns.Assets.GetCosmeticTexCoords("festival_flower_crown", "front")
-                T.assertNotNil(cTex, "Festival Flower Crown front texture resolves")
-                T.assertEqual(cv1, 3 / 16, "Festival Flower Crown cell 12 is row 3")
-                T.assertEqual(cv2, 4 / 16, "Festival Flower Crown cell 12 v2")
-                local _, _, _, sv1, _ = ns.Assets.GetCosmeticTexCoords("festival_flower_crown", "side")
-                T.assertEqual(sv1, 14 / 16, "Festival Flower Crown sideCell 56 is row 14")
-                local _, _, _, bv1, _ = ns.Assets.GetCosmeticTexCoords("friendship_ribbon", "back")
-                T.assertEqual(bv1, 14 / 16, "Friendship Ribbon backCell 59 is row 14")
+                local cTex, _, _, cv1, cv2 = ns.Assets.GetCosmeticTexCoords("paper_partyhat", "front")
+                T.assertNotNil(cTex, "Blue Paper Partyhat front texture resolves")
+                T.assertEqual(cv1, 3 / 16, "Blue Paper Partyhat cell 12 is row 3")
+                T.assertEqual(cv2, 4 / 16, "Blue Paper Partyhat cell 12 v2")
+                local _, _, _, sv1, _ = ns.Assets.GetCosmeticTexCoords("paper_partyhat", "side")
+                T.assertEqual(sv1, 14 / 16, "Blue Paper Partyhat sideCell 56 is row 14")
+                local _, _, _, bv1, _ = ns.Assets.GetCosmeticTexCoords("brewfest_hat", "back")
+                T.assertEqual(bv1, 14 / 16, "Brewfest Tavern Hat backCell 59 is row 14")
 
                 -- Remaining boops (already 1 from BoopPeer + 4 above = 5) & treats (already 1 from TreatPeer)
                 for i = 1, 5 do

@@ -175,7 +175,7 @@ return function(T)
             end,
         },
         {
-            name = "locks Perky Pug until social_butterfly is unlocked and provides dance/egg UVs (#440)",
+            name = "locks Perky Pug until playdate_buddy is unlocked and provides dance/egg UVs (#440)",
             fn = function()
                 local ns = loadAzerotchi({ now = 15000 })
                 T.assertFalse(ns.Store.IsSpeciesUnlocked("pug"), "Perky Pug starts locked")
@@ -184,8 +184,12 @@ return function(T)
                 T.assertEqual(err, "species_locked", "Perky Pug rejection reason is species_locked")
 
                 local starter = ns.Store.AdoptEgg("gryphon", "Pip", 15005)
-                ns.Store.UnlockMilestone("social_butterfly", starter, 15010)
-                T.assertTrue(ns.Store.IsSpeciesUnlocked("pug"), "social_butterfly unlocks Perky Pug")
+                -- Existing solo dance milestone (social_butterfly) must NOT unlock Perky Pug
+                ns.Store.UnlockMilestone("social_butterfly", starter, 15008)
+                T.assertFalse(ns.Store.IsSpeciesUnlocked("pug"), "solo dance milestone social_butterfly does not unlock Perky Pug")
+
+                ns.Store.UnlockMilestone("playdate_buddy", starter, 15010)
+                T.assertTrue(ns.Store.IsSpeciesUnlocked("pug"), "playdate_buddy unlocks Perky Pug")
 
                 local pug = ns.Store.AdoptEgg("pug", "Biscuit", 15015)
                 T.assertNotNil(pug, "can adopt Perky Pug once unlocked")

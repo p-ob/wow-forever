@@ -543,16 +543,14 @@ local function handleInboundSocialInteraction(ownerKey, kind, ts)
         else
             pet.mood = math.min(100, math.max(0, (pet.mood or 0) + Playdate.REMOTE_BOOP_MOOD_GAIN))
         end
+        local res = (ns.Sim and ns.Sim.AddGrowthXP) and ns.Sim.AddGrowthXP(pet, 0, ts) or nil
         if ns.OnPetUpdated then
-            ns.OnPetUpdated(pet)
+            ns.OnPetUpdated(pet, res)
         end
         if Playdate.CanStartPlaydate() and not state.activeCameo then
             local reactId = (kind == "treat") and "eat" or "pet_boop"
             if ns.Events then
                 ns.Events.Emit(EV.ON_REACTION, reactId)
-            end
-            if ns.Sound and ns.Sound.PlayVoice then
-                ns.Sound.PlayVoice((kind == "treat") and "eat" or "happy", { pet = pet, now = ts })
             end
         end
     end

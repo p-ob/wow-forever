@@ -5098,79 +5098,47 @@ function buildCosmetics() {
     }
   });
 
-  // 12: festival_flower_crown (Social Milestone — Lush woven vine crown with vibrant blossoms, #435)
+  // 12: paper_partyhat (Social Milestone — Iconic OSRS-style Royal Blue Christmas-cracker paper crown, #435)
   cell(12, (t) => {
-    const LEAF_DK = hex("#1f6b3a");
-    const LEAF = hex("#38a856");
-    const LEAF_HI = hex("#7be082");
-    const PINK = hex("#ff6ea8");
-    const PINK_HI = hex("#ffc2dc");
-    const GOLD = hex("#ffd24d");
-    const SKY = hex("#6ed4ff");
-    const WHITE = hex("#fff7e8");
-
-    // Woven leafy circlet base
-    t.rect(6, 18, 20, 4, LEAF_DK);
-    t.rect(7, 17, 18, 3, LEAF);
-    t.rect(8, 17, 4, 2, LEAF_HI);
-    t.rect(20, 17, 4, 2, LEAF_HI);
-    // Tiny leaf tips peeking above and below
-    t.rect(5, 19, 2, 2, LEAF);
-    t.rect(25, 19, 2, 2, LEAF);
-    t.rect(12, 15, 2, 2, LEAF_HI);
-    t.rect(18, 15, 2, 2, LEAF_HI);
-
-    // 5 colorful festival blossoms across the crown
-    // Left pink rose
-    t.ellipse(8, 18, 2.5, 2.5, PINK);
-    t.set(8, 18, ...GOLD);
-    t.set(7, 17, ...PINK_HI);
-    // Mid-left sky daisy
-    t.ellipse(12, 16, 2.2, 2.2, SKY);
-    t.set(12, 16, ...WHITE);
-    // Center golden sunflower blossom
-    t.ellipse(16, 15, 2.8, 2.8, GOLD);
-    t.ellipse(16, 15, 1.3, 1.3, hex("#ff8826"));
-    t.set(15, 14, ...WHITE);
-    // Mid-right cream blossom
-    t.ellipse(20, 16, 2.2, 2.2, WHITE);
-    t.set(20, 16, ...PINK);
-    // Right pink rose
-    t.ellipse(24, 18, 2.5, 2.5, PINK);
-    t.set(24, 18, ...GOLD);
-    t.set(23, 17, ...PINK_HI);
+    const DK = hex("#1d54b8");
+    const MID = hex("#367ef5");
+    const HI = hex("#7ab4ff");
+    const CR = hex("#2664d4");
+    t.rect(7, 17, 18, 5, MID);
+    t.rect(7, 20, 18, 2, DK);
+    t.rect(11, 17, 1, 5, CR);
+    t.rect(20, 17, 1, 5, CR);
+    // 4 sharp zigzag paper peaks
+    t.rect(7, 14, 4, 3, MID); t.rect(7, 12, 2, 2, MID); t.set(7, 11, ...HI);
+    t.rect(12, 14, 4, 3, MID); t.rect(13, 12, 2, 2, HI); t.set(13, 11, ...HI);
+    t.rect(16, 14, 4, 3, MID); t.rect(17, 12, 2, 2, HI); t.set(18, 11, ...HI);
+    t.rect(21, 14, 4, 3, MID); t.rect(23, 12, 2, 2, DK); t.set(24, 11, ...MID);
+    t.rect(8, 17, 3, 2, HI);
+    t.rect(13, 16, 2, 2, HI);
   });
 
-  // 13: friendship_ribbon (Social Milestone — Warm crimson-rose satin bow with golden heart clasp, #435)
+  // 13: brewfest_hat (Social Milestone — Classic WoW green felt Brewfest Tyrolean hat with gold band & crimson feather, #435)
   cell(13, (t) => {
-    const RIB_DK = hex("#9e1c3b");
-    const RIB = hex("#e63963");
-    const RIB_HI = hex("#ff8fab");
-    const GOLD = hex("#ffd24d");
-    const GOLD_HI = hex("#fff5b8");
-
-    // Short flared satin ribbon tails tucked cleanly at the sides
-    t.rect(8, 19, 4, 3, RIB_DK);
-    t.rect(9, 19, 3, 2, RIB);
-    t.rect(20, 19, 4, 3, RIB_DK);
-    t.rect(20, 19, 3, 2, RIB);
-
-    // Left & right plump satin bow loops
-    t.ellipse(10, 16, 4.4, 3.3, RIB_DK);
-    t.ellipse(10, 15, 3.6, 2.5, RIB);
-    t.rect(8, 14, 3, 1, RIB_HI);
-
-    t.ellipse(22, 16, 4.4, 3.3, RIB_DK);
-    t.ellipse(22, 15, 3.6, 2.5, RIB);
-    t.rect(21, 14, 3, 1, RIB_HI);
-
-    // Center knot + gleaming gold heart clasp
-    t.rect(13, 14, 6, 5, RIB_DK);
-    t.rect(14, 15, 4, 3, GOLD);
-    t.set(14, 15, ...GOLD_HI);
-    t.set(17, 15, ...GOLD_HI);
-    t.set(15, 17, ...GOLD);
-    t.set(16, 17, ...GOLD);
+    const FELT_DK = hex("#1c4d2c");
+    const FELT = hex("#2e7844");
+    const FELT_HI = hex("#4ca362");
+    const GOLD = hex("#f0b83a");
+    const GOLD_HI = hex("#ffe88a");
+    const FEATH_DK = hex("#a31f2c");
+    const FEATH = hex("#e63946");
+    const FEATH_HI = hex("#ff858d");
+    t.rect(5, 19, 22, 3, FELT_DK);
+    t.rect(6, 19, 20, 2, FELT);
+    t.rect(9, 13, 14, 6, FELT);
+    t.rect(10, 11, 12, 3, FELT_HI);
+    t.rect(14, 11, 4, 2, FELT_DK);
+    t.rect(9, 17, 14, 2, GOLD);
+    t.rect(11, 17, 4, 1, GOLD_HI);
+    t.rect(21, 13, 2, 4, FEATH_DK);
+    t.rect(22, 10, 3, 4, FEATH);
+    t.rect(23, 8, 3, 3, FEATH);
+    t.set(24, 9, ...FEATH_HI);
+    t.set(23, 11, ...FEATH_HI);
   });
 
   // -------------------------------------------------------------------------
@@ -5568,74 +5536,68 @@ function buildCosmetics() {
     t.set(22, 10, ...FLAME);
   });
 
-  // 56: festival_flower_crown (Side — leafy circlet & side blossoms)
+  // 56: paper_partyhat (Side — 3 zigzag paper crown peaks)
   cell(56, (t) => {
-    const LEAF_DK = hex("#1f6b3a");
-    const LEAF = hex("#38a856");
-    const LEAF_HI = hex("#7be082");
-    const PINK = hex("#ff6ea8");
-    const GOLD = hex("#ffd24d");
-    const SKY = hex("#6ed4ff");
-    const WHITE = hex("#fff7e8");
-    t.rect(7, 18, 18, 4, LEAF_DK);
-    t.rect(8, 17, 16, 3, LEAF);
-    t.rect(11, 16, 3, 2, LEAF_HI);
-    t.ellipse(10, 18, 2.4, 2.4, PINK);
-    t.set(10, 18, ...GOLD);
-    t.ellipse(16, 16, 2.6, 2.6, GOLD);
-    t.set(16, 16, ...WHITE);
-    t.ellipse(22, 17, 2.4, 2.4, SKY);
-    t.set(22, 17, ...WHITE);
+    const DK = hex("#1d54b8");
+    const MID = hex("#367ef5");
+    const HI = hex("#7ab4ff");
+    t.rect(8, 17, 16, 5, MID);
+    t.rect(8, 20, 16, 2, DK);
+    t.rect(8, 14, 4, 3, DK); t.rect(9, 12, 2, 2, MID);
+    t.rect(14, 14, 4, 3, MID); t.rect(15, 11, 2, 3, HI);
+    t.rect(20, 14, 4, 3, MID); t.rect(21, 12, 2, 2, HI);
   });
 
-  // 57: friendship_ribbon (Side — satin bow perched on crown with fluttering back tail)
+  // 57: brewfest_hat (Side — green Tyrolean hat with swept-back red feather)
   cell(57, (t) => {
-    const RIB_DK = hex("#9e1c3b");
-    const RIB = hex("#e63963");
-    const RIB_HI = hex("#ff8fab");
-    const GOLD = hex("#ffd24d");
-    // Trailing ribbon tail fluttering left
-    t.rect(6, 19, 6, 3, RIB_DK);
-    t.rect(7, 19, 5, 2, RIB);
-    // Side bow loop & knot
-    t.ellipse(15, 16, 4.2, 3.2, RIB_DK);
-    t.ellipse(15, 15, 3.4, 2.4, RIB);
-    t.rect(14, 14, 3, 1, RIB_HI);
-    t.rect(17, 15, 3, 3, GOLD);
+    const FELT_DK = hex("#1c4d2c");
+    const FELT = hex("#2e7844");
+    const FELT_HI = hex("#4ca362");
+    const GOLD = hex("#f0b83a");
+    const FEATH_DK = hex("#a31f2c");
+    const FEATH = hex("#e63946");
+    const FEATH_HI = hex("#ff858d");
+    t.rect(6, 19, 20, 3, FELT_DK);
+    t.rect(7, 19, 18, 2, FELT);
+    t.rect(9, 13, 13, 6, FELT);
+    t.rect(10, 11, 10, 2, FELT_HI);
+    t.rect(9, 17, 13, 2, GOLD);
+    t.rect(11, 13, 2, 4, FEATH_DK);
+    t.rect(9, 10, 3, 4, FEATH);
+    t.rect(7, 8, 3, 3, FEATH);
+    t.set(8, 9, ...FEATH_HI);
   });
 
-  // 58: festival_flower_crown (Back — woven vine band & back blossoms)
+  // 58: paper_partyhat (Back — zigzag paper crown from behind)
   cell(58, (t) => {
-    const LEAF_DK = hex("#1f6b3a");
-    const LEAF = hex("#38a856");
-    const PINK = hex("#ff6ea8");
-    const GOLD = hex("#ffd24d");
-    const SKY = hex("#6ed4ff");
-    const WHITE = hex("#fff7e8");
-    t.rect(6, 18, 20, 4, LEAF_DK);
-    t.rect(7, 17, 18, 3, LEAF);
-    t.ellipse(10, 18, 2.2, 2.2, SKY);
-    t.set(10, 18, ...WHITE);
-    t.ellipse(16, 17, 2.4, 2.4, PINK);
-    t.set(16, 17, ...GOLD);
-    t.ellipse(22, 18, 2.2, 2.2, GOLD);
-    t.set(22, 18, ...WHITE);
+    const DK = hex("#1d54b8");
+    const MID = hex("#367ef5");
+    const HI = hex("#7ab4ff");
+    const CR = hex("#2664d4");
+    t.rect(7, 17, 18, 5, MID);
+    t.rect(7, 20, 18, 2, DK);
+    t.rect(11, 17, 1, 5, CR);
+    t.rect(20, 17, 1, 5, CR);
+    t.rect(7, 14, 4, 3, MID); t.rect(7, 12, 2, 2, MID); t.set(7, 11, ...HI);
+    t.rect(12, 14, 4, 3, MID); t.rect(13, 12, 2, 2, HI); t.set(13, 11, ...HI);
+    t.rect(16, 14, 4, 3, MID); t.rect(17, 12, 2, 2, HI); t.set(18, 11, ...HI);
+    t.rect(21, 14, 4, 3, MID); t.rect(23, 12, 2, 2, DK); t.set(24, 11, ...MID);
   });
 
-  // 59: friendship_ribbon (Back — satin bow & flared side tails)
+  // 59: brewfest_hat (Back — green Tyrolean hat with crimson feather on left)
   cell(59, (t) => {
-    const RIB_DK = hex("#9e1c3b");
-    const RIB = hex("#e63963");
-    const RIB_HI = hex("#ff8fab");
-    t.rect(8, 19, 4, 3, RIB_DK);
-    t.rect(9, 19, 3, 2, RIB);
-    t.rect(20, 19, 4, 3, RIB_DK);
-    t.rect(20, 19, 3, 2, RIB);
-    t.ellipse(10, 16, 4.2, 3.2, RIB_DK);
-    t.ellipse(10, 15, 3.4, 2.4, RIB);
-    t.ellipse(22, 16, 4.2, 3.2, RIB_DK);
-    t.ellipse(22, 15, 3.4, 2.4, RIB);
-    t.rect(14, 15, 4, 3, RIB_HI);
+    const FELT_DK = hex("#1c4d2c");
+    const FELT = hex("#2e7844");
+    const GOLD = hex("#f0b83a");
+    const FEATH_DK = hex("#a31f2c");
+    const FEATH = hex("#e63946");
+    t.rect(5, 19, 22, 3, FELT_DK);
+    t.rect(6, 19, 20, 2, FELT);
+    t.rect(9, 13, 14, 6, FELT);
+    t.rect(10, 11, 12, 2, FELT_DK);
+    t.rect(9, 17, 14, 2, GOLD);
+    t.rect(7, 10, 3, 5, FEATH);
+    t.rect(6, 8, 3, 3, FEATH_DK);
   });
 
   return sheet;
