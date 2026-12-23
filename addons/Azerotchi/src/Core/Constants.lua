@@ -49,6 +49,8 @@ C.EVENT = {
     ON_RESURRECT = "OnResurrect",
     ON_ROAM_START = "OnRoamStart",
     ON_SICK_CHANGED = "OnSickChanged",
+    ON_SLEEP = "OnSleep",
+    ON_SWIM_START = "OnSwimStart",
     ON_TRANSPORT_ZONE = "OnTransportZone",
     ON_WEATHER_OBSERVED = "OnWeatherObserved",
 }

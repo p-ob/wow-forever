@@ -1801,6 +1801,14 @@ function Milestones.RegisterSubscribers()
         bumpAndCheck(pet, STAT.DANCES, 1, ts)
     end)
 
+    E.On(EV.ON_SLEEP, function(pet, ts)
+        bumpAndCheck(pet, STAT.SLEEPS, 1, ts)
+    end)
+
+    E.On(EV.ON_SWIM_START, function(pet, ts)
+        bumpAndCheck(pet, STAT.SWIMS, 1, ts)
+    end)
+
     E.On(EV.ON_REACTION, function(reactionId, _, opts)
         local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
         if not pet then return end
@@ -1810,14 +1818,10 @@ function Milestones.RegisterSubscribers()
             bumpAndCheck(pet, STAT.DANCES, 1, ts)
         elseif reactionId == "jump_mimic" then
             bumpAndCheck(pet, STAT.JUMP_MIMICS, 1, ts)
-        elseif reactionId == "sleep_mirror" then
-            bumpAndCheck(pet, STAT.SLEEPS, 1, ts)
         elseif reactionId == "mail" then
             bumpAndCheck(pet, STAT.MAILS, 1, ts)
         elseif reactionId == "shopping" then
             bumpAndCheck(pet, STAT.SHOPS, 1, ts)
-        elseif reactionId == "swimming" then
-            bumpAndCheck(pet, STAT.SWIMS, 1, ts)
         end
     end)
 
@@ -1832,7 +1836,7 @@ function Milestones.RegisterSubscribers()
                 ns.Store.IncrementPetStat(pet, STAT.BOSS_ONYXIA, 1)
             elseif encounterId == 672 or string.find(lower, "ragnaros", 1, true) then
                 ns.Store.IncrementPetStat(pet, STAT.BOSS_RAGNAROS, 1)
-            elseif encounterId == 526 or string.find(lower, "vancleef", 1, true) then
+            elseif encounterId == 1081 or string.find(lower, "vancleef", 1, true) then
                 ns.Store.IncrementPetStat(pet, STAT.BOSS_VANCLEEF, 1)
             elseif encounterId == 449 or string.find(lower, "whitemane", 1, true) then
                 ns.Store.IncrementPetStat(pet, STAT.BOSS_WHITEMANE, 1)

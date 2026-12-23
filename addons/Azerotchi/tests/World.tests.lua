@@ -4646,10 +4646,10 @@ return function(T)
                 T.assertTrue(ns.Store.IsMilestoneUnlocked("craft_novice"), "10 crafts unlocks Apprentice Hands")
                 T.assertTrue(ns.Store.IsMilestoneUnlocked("craft_expert"), "25 crafts unlocks Make It So")
 
-                -- 3. Classic dungeon & raid bosses by encounterId
-                ns.Events.Emit(ns.C.EVENT.ON_BOSS_KILL, pet, "Edwin VanCleef", 250100, 526)
-                T.assertTrue(ns.Store.IsMilestoneUnlocked("boss_vancleef"), "encounter 526 unlocks Lapdogs, All of You!")
-                ns.Events.Emit(ns.C.EVENT.ON_BOSS_KILL, pet, "Nefarian", 250110, 617)
+                -- 3. Classic dungeon & raid bosses by encounterId (nil name so name fallback cannot hide bad IDs)
+                ns.Events.Emit(ns.C.EVENT.ON_BOSS_KILL, pet, nil, 250100, 1081)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("boss_vancleef"), "encounter 1081 unlocks Lapdogs, All of You!")
+                ns.Events.Emit(ns.C.EVENT.ON_BOSS_KILL, pet, nil, 250110, 617)
                 T.assertTrue(ns.Store.IsMilestoneUnlocked("boss_nefarian"), "encounter 617 unlocks Blackwing's Fall")
 
                 -- 4. Hidden 1-60 surprises (jump_mimic, Over 9,000, Don't Panic)
@@ -4665,6 +4665,36 @@ return function(T)
                     ns.Events.Emit(ns.C.EVENT.ON_COMBAT_END, 250200 + i)
                 end
                 T.assertTrue(ns.Store.IsMilestoneUnlocked("hitchhiker"), "42 combats discovers secret Don't Panic")
+
+                -- 5. Sleep emotes & swimming-entry transitions do not double-count on persistent visual restores
+                ns.Hooks.ResetStateForTest()
+                ns.Hooks.HandleEmoteToken("SLEEP", 250300)
+                T.assertEqual(pet.stats[ns.C.STAT.SLEEPS], 1, "first /sleep emote increments sleeps once")
+                ns.Events.Emit(ns.C.EVENT.ON_REACTION, "sleep_mirror", 0, { persistent = true, now = 250305 })
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED", 250306)
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED", 250307)
+                T.assertEqual(pet.stats[ns.C.STAT.SLEEPS], 1, "restoring sleep_mirror visual does not increment sleeps")
+
+                local swimming = false
+                _G.IsSwimming = function() return swimming end
+                _G.IsSubmerged = function() return false end
+                ns.Hooks.PollMovement(250310, 110)
+                T.assertEqual(pet.stats[ns.C.STAT.SWIMS] or 0, 0, "not swimming leaves swims at 0")
+                swimming = true
+                ns.Hooks.PollMovement(250312, 112)
+                T.assertEqual(pet.stats[ns.C.STAT.SWIMS], 1, "entering water increments swims once")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED", 250314)
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED", 250316)
+                ns.Hooks.PollMovement(250318, 118)
+                ns.Events.Emit(ns.C.EVENT.ON_REACTION, "swimming", 0, { persistent = true, now = 250319 })
+                T.assertEqual(pet.stats[ns.C.STAT.SWIMS], 1, "restoring swimming visual after combat does not increment swims")
+                swimming = false
+                ns.Hooks.PollMovement(250320, 120)
+                swimming = true
+                ns.Hooks.PollMovement(250322, 122)
+                T.assertEqual(pet.stats[ns.C.STAT.SWIMS], 2, "re-entering water increments swims to 2")
+                _G.IsSwimming = nil
+                _G.IsSubmerged = nil
             end,
         },
     })
