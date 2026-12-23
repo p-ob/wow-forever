@@ -5786,6 +5786,12 @@ return function(T)
                 T.assertTrue(ns.ShellUI.IsPowerOnActive(), "power-on sequence is active")
                 T.assertFalse(ns.RoamUI.CheckCalmTimer(futureNow), "CheckCalmTimer skips auto-roam during Shell LCD power-on")
 
+                -- Hidden/minimized shell with a frozen timed 'eat' reaction must NOT indefinitely block auto-roam
+                ns.ShellUI.TriggerReaction("eat", 3.5)
+                ns.ShellUI.Hide()
+                T.assertTrue(ns.RoamUI.CheckCalmTimer(futureNow), "hidden shell with frozen timed eat reaction does not block auto-roam")
+                ns.RoamUI.Contain("manual", futureNow + 10)
+
                 _G.UnitIsDeadOrGhost = origDead
                 _G.InCinematic = origCinematic
             end,

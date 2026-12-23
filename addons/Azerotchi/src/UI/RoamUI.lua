@@ -300,17 +300,19 @@ local AUTO_ROAM_BLOCKED_REACTIONS = {
 ---@return boolean blocked
 ---@return string? reason
 local function isAutoRoamBlocked()
-    if ns.ShellUI and ns.ShellUI.IsPowerOnActive and ns.ShellUI.IsPowerOnActive() then
-        return true, "power_on"
-    end
     local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
     if persistent and (AUTO_ROAM_BLOCKED_REACTIONS[persistent] or isShellOnlyReaction(persistent)) then
         return true, persistent
     end
-    local anim = ns.ShellUI and ns.ShellUI.GetAnimator and ns.ShellUI.GetAnimator() or nil
-    local active = anim and anim.activeReaction or nil
-    if active and (AUTO_ROAM_BLOCKED_REACTIONS[active] or isShellOnlyReaction(active)) then
-        return true, active
+    if ns.ShellUI and ns.ShellUI.IsShown and ns.ShellUI.IsShown() then
+        if ns.ShellUI.IsPowerOnActive and ns.ShellUI.IsPowerOnActive() then
+            return true, "power_on"
+        end
+        local anim = ns.ShellUI.GetAnimator and ns.ShellUI.GetAnimator() or nil
+        local active = anim and anim.activeReaction or nil
+        if active and (AUTO_ROAM_BLOCKED_REACTIONS[active] or isShellOnlyReaction(active)) then
+            return true, active
+        end
     end
     return false, nil
 end
