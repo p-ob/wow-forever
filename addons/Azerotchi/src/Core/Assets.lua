@@ -32,10 +32,13 @@ Assets.TEXTURES = {
         corehound = SPECIES_ROOT .. "corehound\\sprite.tga",
         onyxian = SPECIES_ROOT .. "onyxian\\sprite.tga",
         firelord = SPECIES_ROOT .. "firelord\\sprite.tga",
+        pug = SPECIES_ROOT .. "pug\\sprite.tga",
     },
 }
 
--- Row index (0-based) in eggs.tga (4 cols x 16 rows of 32x32).
+-- Row index (0-based) in eggs.tga (4 cols x 32 rows of 32x32).
+Assets.EGG_ROW_COUNT = 32
+
 ---@type table<AzerotchiEggChoice, integer>
 Assets.EGG_ROWS = {
     gryphon = 0,
@@ -54,6 +57,7 @@ Assets.EGG_ROWS = {
     corehound = 13,
     onyxian = 14,
     firelord = 15,
+    pug = 16,
 }
 
 -- Row index (0-based) in Species/<species>/sprite.tga (8 cols x 32 rows of 32x32).
@@ -606,8 +610,9 @@ function Assets.GetEggTexCoords(species, frameIndex)
     local col = ((frameIndex - 1) % 4)
     local u1 = col / 4
     local u2 = (col + 1) / 4
-    local v1 = row / 16
-    local v2 = (row + 1) / 16
+    local rowCount = Assets.EGG_ROW_COUNT or 32
+    local v1 = row / rowCount
+    local v2 = (row + 1) / rowCount
     return Assets.TEXTURES.eggs, u1, u2, v1, v2
 end
 
@@ -729,6 +734,7 @@ local DANCE_HEAD_OFFSETS = {
     corehound   = { { -2, 0 }, { 4, -2 }, { -2, 0 }, { 4, 2 } },
     onyxian     = { { 0, 0 },  { 4, -2 }, { 0, 0 },  { 4, 2 } },
     firelord    = { { 0, 0 },  { 4, 2 },  { 0, 0 },  { 4, -2 } },
+    pug         = { { 0, 0 },  { 6, -2 }, { 0, 0 },  { 6, 2 } },
 }
 
 ---Returns the per-frame baked head displacement (dy, dx in 64x64 shell px, Y-up)

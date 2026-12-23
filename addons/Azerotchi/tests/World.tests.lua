@@ -2264,7 +2264,7 @@ return function(T)
 
                 -- Scroll to bottom to verify Mystery Egg & clamping
                 ns.AdoptionUI.SetScrollOffset(99)
-                T.assertEqual(ns.AdoptionUI.GetScrollOffset(), 10, "scroll offset clamps to total - visible (16 - 6)")
+                T.assertEqual(ns.AdoptionUI.GetScrollOffset(), 11, "scroll offset clamps to total - visible (17 - 6)")
                 T.assertEqual(adoptFrame._speciesRows[6].choice, "mystery", "last scrolled row is Mystery Egg")
                 T.assertTrue(string.find(adoptFrame._speciesRows[6].badge.text or "", "Random", 1, true) ~= nil, "Mystery Egg shows Random badge")
 
@@ -3529,8 +3529,8 @@ return function(T)
                 T.assertEqual(ns.Assets.ANIM_ROWS.dance, 13, "dance occupies row 13 in species sprite sheets")
                 T.assertEqual(ns.Assets.REACTIONS.dance.anim, "dance", "dance reaction uses dedicated dance row")
 
-                -- Verify all 15 species have valid row 13 UVs (Baby & Adult) and danceMotion/danceFps metadata
-                T.assertEqual(#ns.Species.ORDER, 15, "all 15 species present")
+                -- Verify all 16 species have valid row 13 UVs (Baby & Adult) and danceMotion/danceFps metadata
+                T.assertEqual(#ns.Species.ORDER, 16, "all 16 species present")
                 for i = 1, #ns.Species.ORDER do
                     local spId = ns.Species.ORDER[i]
                     local info = ns.Species.Get(spId)

@@ -2162,13 +2162,15 @@ function buildOverlays() {
 }
 
 // ---------------------------------------------------------------------------
-// 4. Species Eggs Sheet (128x512 -> 4 cols x 16 rows of 32x32)
-//    Rows 0..5  = gryphon, wyvern, moonkin, whelpling, murloc, mystery
-//    Rows 6..11 = ram, clockwork, wolf, raptor, duskbat, galestrider
+// 4. Species Eggs Sheet (128x1024 -> 4 cols x 32 rows of 32x32)
+//    Rows 0..5   = gryphon, wyvern, moonkin, whelpling, murloc, mystery
+//    Rows 6..11  = ram, clockwork, wolf, raptor, duskbat, galestrider
+//    Rows 12..15 = gnoll, corehound, onyxian, firelord
+//    Row 16      = pug (Perky Pug — Social Companion)
 // ---------------------------------------------------------------------------
 
 function buildEggs() {
-  const sheet = new Canvas(128, 512);
+  const sheet = new Canvas(128, 1024);
   const OUTLINE = hex("#1b1626");
 
   const eggSpecs = [
@@ -2188,6 +2190,7 @@ function buildEggs() {
     { base: "#36252a", shade: "#1f1418", spot: "#ff6a1a", hi: "#6e464d" }, // 13: corehound (Core Hound Pup — Magmadar/Beast)
     { base: "#282236", shade: "#161221", spot: "#a654ff", hi: "#554773" }, // 14: onyxian (Onyxian Whelpling — Onyxia)
     { base: "#ff6b1a", shade: "#a8240a", spot: "#fff275", hi: "#ffb84d" }, // 15: firelord (Lil' Firelord — Ragnaros)
+    { base: "#e6c79c", shade: "#b58d5e", spot: "#c93636", hi: "#faebd2", collar: true }, // 16: pug (Perky Pug)
   ];
 
   for (let row = 0; row < eggSpecs.length; row++) {
@@ -2214,13 +2217,19 @@ function buildEggs() {
         }
       }
 
-      // Pattern spots or mystery ?
+      // Pattern spots, pug collar band, or mystery ?
       if (spec.mystery) {
         const q = hex(spec.spot);
         t.rect(14 + tilt, 12 + bounce, 5, 2, q);
         t.rect(17 + tilt, 14 + bounce, 2, 2, q);
         t.rect(15 + tilt, 16 + bounce, 3, 2, q);
         t.rect(15 + tilt, 20 + bounce, 2, 2, q);
+      } else if (spec.collar) {
+        // Perky Pug red collar band wrapped around the egg + gleaming gold ID tag!
+        t.rect(8 + tilt, 17 + bounce, 16, 2, hex("#c93636"));
+        t.rect(8 + tilt, 19 + bounce, 16, 1, hex("#8f1f1f"));
+        t.rect(15 + tilt, 19 + bounce, 2, 3, hex("#ffd24d"));
+        t.set(15 + tilt, 19 + bounce, ...hex("#fff5b8"));
       } else {
         t.ellipse(13 + tilt, 14 + bounce, 2, 2, hex(spec.spot));
         t.ellipse(19 + tilt, 19 + bounce, 2, 2, hex(spec.spot));
@@ -2323,6 +2332,12 @@ const SPECIES_PALETTES = {
     body: "#ff6b1a", shade: "#b8280b", belly: "#fff275",
     wing: "#3a353d", crest: "#ffd233", beak: "#ff3b14", eye: "#ffffff",
     style: "firelord", winged: false,
+  },
+  // Unlockable Social Companion Species (#440 / #309)
+  pug: {
+    body: "#e6c79c", shade: "#b89062", belly: "#f7e8ce",
+    wing: "#332624", crest: "#c93636", beak: "#ffd24d", eye: "#1b1626",
+    style: "pug", winged: false,
   },
 };
 
@@ -2493,6 +2508,12 @@ function drawFrontTail(t, pal, cx, baseY, wag, opts) {
     }
   } else if (style === "ram") {
     t.ellipse(px(8), baseY + 3 + (isDance ? (frame % 2) : 0), 2, 2, BELLY);
+  } else if (style === "pug") {
+    // Tightly curled cinnamon-roll pug tail peeking out & wagging!
+    const w = isDance ? ((frame % 2 === 0) ? -1 : 1) : wag;
+    t.ellipse(px(8), baseY + 1 + w, 2.8, 2.8, SHADE);
+    t.ellipse(px(8), baseY + w, 2.1, 2.1, BODY);
+    t.set(px(8), baseY + w, ...SHADE);
   }
 }
 
@@ -2681,6 +2702,12 @@ function drawSideTail(t, pal, isAdult, cx, baseY, wag, mode) {
   } else if (style === "moonkin" || style === "ram") {
     const ty = mode === "sit" ? baseY + 4 : (mode === "fly" ? baseY + 1 + wag : baseY + 3);
     t.ellipse(cx - 7, ty, 3, 2, style === "ram" ? BELLY : WING);
+  } else if (style === "pug") {
+    // Tight spiral curly pug tail perched over the rump
+    const ty = mode === "sit" ? baseY + 2 : (mode === "fly" ? baseY - 1 + wag : baseY + wag);
+    t.ellipse(cx - 7, ty, 2.8, 2.8, SHADE);
+    t.ellipse(cx - 7, ty - 1, 2.1, 2.1, BODY);
+    t.set(cx - 7, ty - 1, ...SHADE);
   } else if (style === "murloc") {
     if (mode === "fly") {
       t.rect(cx - 10, baseY + 1 + wag, 4, 2, SHADE);
@@ -2722,6 +2749,11 @@ function drawBackTail(t, pal, cx, baseY, tailWag) {
     t.set(cx + tailWag, baseY + 4, ...SHADE);
   } else if (style === "ram") {
     t.ellipse(cx + tailWag, baseY + 6, 2.4, 2.2, BELLY);
+  } else if (style === "pug") {
+    // Cute tight curly pug tail centered on the rump
+    t.ellipse(cx + tailWag, baseY + 4, 2.8, 2.6, SHADE);
+    t.ellipse(cx + tailWag, baseY + 3, 2.0, 2.0, BODY);
+    t.set(cx + tailWag, baseY + 3, ...SHADE);
   } else if (style === "moonkin") {
     t.ellipse(cx + tailWag, baseY + 6, 3.0, 2.0, WING);
   } else if (style === "gryphon") {
@@ -2964,6 +2996,18 @@ function drawPetFrame(pal, isAdult, row, frame, opts) {
     t.rect(cx - 3, baseY + 2, 2, 2, BELLY);
     t.rect(cx + 1, baseY + 2, 2, 2, BELLY);
     t.rect(cx - 1, baseY + 3, 2, 2, BELLY);
+  } else if (style === "pug") {
+    // Plump cozy fawn pug body with cream chest & iconic red collar + gold ID tag!
+    t.ellipse(cx, baseY + 2, bodyRx, bodyRy, SHADE);
+    t.ellipse(cx, baseY + 1, bodyRx - 0.6, bodyRy - 0.6, BODY);
+    t.ellipse(cx, baseY + 2, bodyRx * 0.62, bodyRy * 0.6, BELLY);
+    if (row !== 3) {
+      // Red collar band at neckline with gleaming gold tag
+      const colW = isAdult ? 10 : 8;
+      t.rect(cx - Math.floor(colW / 2), baseY - 2, colW, 2, CREST);
+      t.rect(cx - 1, baseY, 2, 2, BEAK);
+      t.set(cx - 1, baseY, ...hex("#fff5b8"));
+    }
   } else if (style === "galestrider") {
     // Graceful slender sky-blue wind-bird torso with radiant white chest
     bodyRx = isAdult ? 6.5 : 5.5;
@@ -3100,6 +3144,21 @@ function drawPetFrame(pal, isAdult, row, frame, opts) {
     t.set(cx + 5, headY - 9, ...SHADE);
     t.rect(cx + 4, headY - 7, 1, 3, CREST);
     if (isAdult) t.ellipse(cx, headY - 5, 4, 2, CREST);
+  } else if (style === "pug") {
+    // Round fawn pug head with clean hat-ready crown, velvety dark floppy ears, forehead wrinkle & dark muzzle mask!
+    const earLift = (row === 1 || row === 7 || (row === 18 && frame === 2)) ? -1 : 0;
+    // Floppy velvety charcoal ears draping neatly on each side
+    t.rect(cx - headRx - 1, headY - 3 + earLift, 3, 4, WING);
+    t.rect(cx - headRx, headY + 1 + earLift, 2, 1, WING);
+    t.rect(cx + headRx - 2, headY - 3 + earLift, 3, 4, WING);
+    t.rect(cx + headRx - 2, headY + 1 + earLift, 2, 1, WING);
+    // Round fawn head with warm crown highlight
+    t.ellipse(cx, headY, headRx, headRy - 0.5, BODY);
+    t.ellipse(cx, headY - 2, headRx * 0.62, 2.2, BELLY);
+    // Cute pug forehead wrinkle
+    t.rect(cx - 2, headY - 3, 4, 1, SHADE);
+    // Classic dark pug muzzle mask
+    t.ellipse(cx, headY + 2, isAdult ? 3.5 : 3.0, 2.2, WING);
   } else if (style === "raptor") {
     // Sleek narrower reptilian head + vibrant sweeping crimson/gold Darkspear feather plumes!
     headRx = isAdult ? 6 : 5.2;
@@ -3303,6 +3362,13 @@ function drawPetFrame(pal, isAdult, row, frame, opts) {
     t.rect(cx - 1, mouthY + 2, 3, 1, OUTLINE);
   } else if (style === "wolf" || style === "ram") {
     t.rect(cx - 1, mouthY + 1, 3, 2, BEAK);
+  } else if (style === "pug") {
+    // Button nose on dark muzzle + adorable pink tongue blep (tucked away when grumpy/sleeping/scared)
+    t.rect(cx - 1, mouthY + 1, 2, 1, OUTLINE);
+    if (row !== 3 && row !== 4 && row !== 5) {
+      t.rect(cx - 1, mouthY + 3, 2, 2, hex("#ff8aa8"));
+      t.set(cx, mouthY + 3, ...hex("#ffb5c8"));
+    }
   } else if (style !== "firelord") {
     t.rect(cx - 1, mouthY + 2, 3, 1, OUTLINE);
   }
@@ -3527,6 +3593,15 @@ function drawSideHead(t, pal, isAdult, hx, hy, eyeMode) {
     // Cute rounded brass squirrel ear in side profile
     t.ellipse(hx - 4, hy - 5, 2.2, 2.5, SHADE);
     t.set(hx - 4, hy - 5, ...CREST);
+  } else if (pal.style === "pug") {
+    // Floppy dark pug ear on side of head + forehead wrinkle + red collar & gold tag at throat
+    t.rect(hx - 4, hy - 3, 3, 4, WING);
+    t.rect(hx - 3, hy + 1, 2, 1, WING);
+    t.rect(hx + 1, hy - 3, 2, 1, SHADE);
+    if (eyeMode !== "dead") {
+      t.rect(hx - 2, hy + 4, 6, 2, CREST);
+      t.rect(hx + 2, hy + 6, 2, 2, BEAK);
+    }
   }
 
   // Species side-profile beak / snout jutting RIGHT
@@ -3542,6 +3617,13 @@ function drawSideHead(t, pal, isAdult, hx, hy, eyeMode) {
     t.rect(hx + 4, hy, 4, 3, BODY);
     t.rect(hx + 4, hy + 2, 4, 1, OUTLINE);
     t.set(hx + 6, hy + 3, ...WHITE);
+  } else if (pal.style === "pug") {
+    // Short flat dark pug muzzle + tiny pink blep
+    t.rect(hx + 4, hy, 3, 3, WING);
+    t.set(hx + 6, hy, ...OUTLINE);
+    if (eyeMode !== "dead" && eyeMode !== "shock") {
+      t.rect(hx + 5, hy + 3, 2, 1, hex("#ff8aa8"));
+    }
   } else {
     t.rect(hx + 4, hy, 4, 3, BODY);
     t.rect(hx + 5, hy + 2, 3, 1, SHADE);
@@ -3880,6 +3962,11 @@ function drawPetBackFrame(pal, isAdult, frame) {
   } else if (style === "clockwork") {
     t.rect(cx - 5, headY - 6, 3, 3, CREST);
     t.rect(cx + 2, headY - 6, 3, 3, CREST);
+  } else if (style === "pug") {
+    // Dark floppy ears from behind + red collar band around back of neck
+    t.rect(cx - 7, headY - 3, 3, 4, WING);
+    t.rect(cx + 4, headY - 3, 3, 4, WING);
+    t.rect(cx - 5, headY + 4, 10, 2, CREST);
   } else if (style === "firelord") {
     const iron = hex("#45383c");
     const bronze = hex("#c77b28");
@@ -4010,6 +4097,12 @@ function drawPetDanceFrame(speciesId, pal, isAdult, frame) {
     // Blazing vortex spin & Sulfuras hammer-drop beat!
     bobY = (frame % 2 === 1) ? -2 : 0;
     shiftX = frame === 1 ? 1 : (frame === 3 ? -1 : 0);
+  } else if (style === "pug") {
+    // Joyful pug zoomies bounce & alternating paw-tippy-taps!
+    shiftX = frame === 1 ? -1 : (frame === 3 ? 1 : 0);
+    bobY = (frame % 2 === 1) ? -3 : 0;
+    leftFootY = frame === 0 ? -2 : 0;
+    rightFootY = frame === 2 ? -2 : 0;
   }
 
   const cx = 16 + shiftX;
@@ -4158,6 +4251,13 @@ function drawPetDanceFrame(speciesId, pal, isAdult, frame) {
     t.rect(cx + 10, baseY + shakeY - 3, 2, 1, BELLY);
   }
 
+  // Perky Pug red collar & bouncing gold ID tag!
+  if (style === "pug") {
+    const colW = isAdult ? 10 : 8;
+    t.rect(cx - Math.floor(colW / 2), baseY - 2, colW, 2, CREST);
+    t.rect(cx - 1, baseY + (frame % 2 === 1 ? -1 : 0), 2, 2, BEAK);
+  }
+
   // 5. Head (with species silhouette + joyful dancing expression!)
   const headBob = (style === "corehound" && (frame === 0 || frame === 2)) ? 2 : 0;
   const headY = baseY - (isAdult ? 6.5 : 5.5) + headBob;
@@ -4197,6 +4297,16 @@ function drawPetDanceFrame(speciesId, pal, isAdult, frame) {
     t.rect(cx + 3, headY - 7, 3, 4, SHADE);
     t.rect(cx - 5, headY - 6, 1, 2, CREST);
     t.rect(cx + 4, headY - 6, 1, 2, CREST);
+  } else if (style === "pug") {
+    const earBounce = (frame % 2 === 1) ? -1 : 0;
+    t.rect(cx - headRx - 1, headY - 3 + earBounce, 3, 4, WING);
+    t.rect(cx + headRx - 2, headY - 3 + earBounce, 3, 4, WING);
+    t.ellipse(cx, headY, headRx, headRy, BODY);
+    t.ellipse(cx, headY - 2, headRx * 0.6, 2, BELLY);
+    t.rect(cx - 2, headY - 3, 4, 1, SHADE);
+    t.ellipse(cx, headY + 2, 3.2, 2.0, WING);
+    t.rect(cx - 1, headY + 3, 2, 2, hex("#ff8aa8"));
+    t.set(cx, headY + 3, ...hex("#ffb5c8"));
   } else if (style === "wyvern") {
     t.ellipse(cx, headY, headRx + 1.5, headRy + 1.5, CREST);
     t.ellipse(cx, headY, headRx - 0.5, headRy - 0.5, BODY);

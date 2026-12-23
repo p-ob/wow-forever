@@ -2,7 +2,7 @@
 -- LuaLS type definitions for Azerotchi (not loaded by WoW at runtime).
 
 ---@alias AzerotchiStage "egg"|"baby"|"adult"
----@alias AzerotchiSpeciesId "gryphon"|"wyvern"|"moonkin"|"whelpling"|"murloc"|"ram"|"clockwork"|"wolf"|"raptor"|"duskbat"|"galestrider"|"gnoll"|"corehound"|"onyxian"|"firelord"
+---@alias AzerotchiSpeciesId "gryphon"|"wyvern"|"moonkin"|"whelpling"|"murloc"|"ram"|"clockwork"|"wolf"|"raptor"|"duskbat"|"galestrider"|"gnoll"|"corehound"|"onyxian"|"firelord"|"pug"
 ---@alias AzerotchiEggChoice AzerotchiSpeciesId|"mystery"
 ---@alias AzerotchiMoodState "grumpy"|"sleepy"|"hungry"|"happy"|"content"
 ---@alias AzerotchiAnimRow "idle"|"happy"|"eat"|"sleep"|"scared"|"grumpy"|"walk"|"emote"|"work_side"|"walk_side"|"sit_side"|"fly_side"|"idle_back"|"dance"|"death"|"spirit"|"idle_look"|"idle_stretch"|"idle_fidget"|"idle_groom"
@@ -462,6 +462,7 @@ AzerotchiDB = nil
 
 ---@class AzerotchiAssetsModule
 ---@field TEXTURES { shell: string, shellRunes: string, backdrops: string, overlays: string, cosmetics: string, eggs: string, pets: table<AzerotchiSpeciesId, string> }
+---@field EGG_ROW_COUNT integer
 ---@field EGG_ROWS table<AzerotchiEggChoice, integer>
 ---@field ANIM_ROW_COUNT integer
 ---@field ANIM_ROWS table<AzerotchiAnimRow, integer>

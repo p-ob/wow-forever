@@ -164,6 +164,7 @@ C.MILESTONE_ID = {
     COMBAT_SHARPSHOOTER = "combat_sharpshooter",
     COMBAT_TWIN_BLADES = "combat_twin_blades",
     COMBAT_HEAVY_HITTER = "combat_heavy_hitter",
+    SOCIAL_BUTTERFLY = "social_butterfly",
 }
 
 ---Pet Journal log entry categories.

@@ -781,6 +781,54 @@
       "duration": 0.7,
       "influence": 0.65,
       "prompt": "Brisk airy flame-jet whoosh lift and crisp obsidian rock clack landing with a tiny spark pop, pure elemental foley, no voice, no speech"
+    },
+    {
+      "id": "voice_pug_happy",
+      "duration": 0.9,
+      "influence": 0.65,
+      "prompt": "Cheerful playful pug puppy double yip bark with a tiny excited snort and rapid happy panting tail wag, pure animal vocalization, no human voice, isolated close-mic"
+    },
+    {
+      "id": "voice_pug_sad",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Soft drooping small pug dog whimper whine descending gently with a quiet puppy nose sniff, pure animal vocalization, no human voice, isolated close-mic"
+    },
+    {
+      "id": "voice_pug_grumpy",
+      "duration": 0.9,
+      "influence": 0.65,
+      "prompt": "Comical gruff little pug dog snort-growl and stubby low grumble woof, pure animal vocalization, no human voice, isolated close-mic"
+    },
+    {
+      "id": "voice_pug_annoyed",
+      "duration": 0.8,
+      "influence": 0.65,
+      "prompt": "Sharp testy small pug double yap bark with an impatient nasal dog huff, pure animal vocalization, no human voice, isolated close-mic"
+    },
+    {
+      "id": "voice_pug_sick",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Small pug puppy weak shaky animal whimper and faint stuffy nasal dog snort, pure animal vocalization, no human voice, isolated close-mic"
+    },
+    {
+      "id": "voice_pug_eat",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Eager small dog crunching dry kibble biscuits with tiny happy pug snorts and crisp jaw chomps, pure animal foley, no human voice, close-mic"
+    },
+    {
+      "id": "voice_pug_drink",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Rapid rhythmic puppy tongue lapping water from a ceramic bowl with light splash droplets, pure animal foley, no human voice, close-mic"
+    },
+    {
+      "id": "voice_pug_hop",
+      "duration": 0.7,
+      "influence": 0.65,
+      "prompt": "Quick playful small dog paw bounce with a subtle metallic collar tag jingle and soft padded landing thud, pure animal foley, no human voice, close-mic"
     }
   ]
 }
