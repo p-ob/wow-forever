@@ -152,7 +152,7 @@ Species.LIST = {
         headAnchor = {
             front = { dy = 3 },
             walk_side = { dy = 3 },
-            fly_side = { dy = 0 },
+            fly_side = { dy = 4 },
         },
     },
     gnoll = {

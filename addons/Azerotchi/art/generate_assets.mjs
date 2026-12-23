@@ -1227,33 +1227,33 @@ function buildOverlays() {
     t.rect(5, 25, 22, 2, hex("#d6f5ff"));
   });
 
-  // 19: bubbles (Right-facing side-profile diving mask + crisp yellow snorkel rising clear above head + floating bubbles, #382)
+  // 19: bubbles (Right-facing side-profile diving mask + crisp yellow snorkel rising behind head + floating bubbles, #382, #456)
   cell(19, (t) => {
     // Dark navy mask strap wrapping back around head
-    t.rect(7, 20, 9, 3, hex("#162b4d"));
-    t.rect(8, 21, 7, 1, hex("#2b6cb0"));
-    // Crisp dark-rimmed diving mask & bright aqua glass lens over right eye
+    t.rect(6, 20, 10, 3, hex("#162b4d"));
+    t.rect(7, 21, 8, 1, hex("#2b6cb0"));
+    // Crisp dark-rimmed diving mask & bright aqua glass lens centered over right-facing eye
     t.rect(15, 17, 10, 8, hex("#162b4d"));
     t.rect(16, 18, 8, 6, hex("#2b6cb0"));
     t.rect(17, 19, 6, 4, hex("#7ef0ff"));
     t.rect(18, 19, 2, 2, hex("#ffffff"));
-    // Golden-yellow snorkel tube sweeping cleanly back from mouthpiece and straight UP clear of the head
-    t.rect(11, 25, 10, 3, hex("#d48c00"));
-    t.rect(12, 25, 8, 2, hex("#ffd93d"));
-    t.rect(9, 10, 4, 17, hex("#d48c00"));
-    t.rect(10, 10, 2, 16, hex("#ffd93d"));
+    // Golden-yellow snorkel tube sweeping back from mouthpiece and rising cleanly behind the head
+    t.rect(9, 25, 11, 3, hex("#d48c00"));
+    t.rect(10, 25, 9, 2, hex("#ffd93d"));
+    t.rect(7, 9, 4, 18, hex("#d48c00"));
+    t.rect(8, 9, 2, 17, hex("#ffd93d"));
     // High-contrast orange dry-top valve rising well clear above head outline
-    t.rect(8, 8, 5, 3, hex("#ff5a1f"));
-    t.rect(9, 8, 3, 1, hex("#ff9e66"));
+    t.rect(6, 7, 5, 3, hex("#ff5a1f"));
+    t.rect(7, 7, 3, 1, hex("#ff9e66"));
     // Crisp floating air bubbles well above the snorkel tip in open water
-    t.ellipse(8, 3, 2, 2, hex("#4cc3f7"));
-    t.rect(7, 2, 2, 2, hex("#e0fbff"));
-    t.set(7, 2, ...hex("#ffffff"));
-    t.ellipse(15, 4, 2, 2, hex("#4cc3f7"));
-    t.rect(14, 3, 2, 2, hex("#e0fbff"));
-    t.set(14, 3, ...hex("#ffffff"));
-    t.ellipse(3, 7, 1.5, 1.5, hex("#8ce8ff"));
-    t.set(3, 6, ...hex("#ffffff"));
+    t.ellipse(7, 3, 2, 2, hex("#4cc3f7"));
+    t.rect(6, 2, 2, 2, hex("#e0fbff"));
+    t.set(6, 2, ...hex("#ffffff"));
+    t.ellipse(14, 4, 2, 2, hex("#4cc3f7"));
+    t.rect(13, 3, 2, 2, hex("#e0fbff"));
+    t.set(13, 3, ...hex("#ffffff"));
+    t.ellipse(2, 6, 1.5, 1.5, hex("#8ce8ff"));
+    t.set(2, 5, ...hex("#ffffff"));
   });
 
   // 20: stealth (Shadow puff + sneaky eyes)
