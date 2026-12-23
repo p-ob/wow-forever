@@ -238,6 +238,42 @@ local HEARTHSTONE_SPELLS = {
     [1315212] = true, -- Hearthstone (Forever)
 }
 
+-- Canonical WoW: Forever teleport & portal spell IDs (docs/db2/SpellName.csv, wowf 1.60.1.71542, #455).
+local TELEPORT_SPELLS = {
+    -- Mage Teleports
+    [3561] = true,    -- Teleport: Stormwind
+    [3562] = true,    -- Teleport: Ironforge
+    [3563] = true,    -- Teleport: Undercity
+    [3565] = true,    -- Teleport: Darnassus
+    [3566] = true,    -- Teleport: Thunder Bluff
+    [3567] = true,    -- Teleport: Orgrimmar
+    [3577] = true,    -- Teleport: Undercity
+    [27597] = true,   -- Teleport: Ironforge
+    [27598] = true,   -- Teleport: Undercity
+    [27600] = true,   -- Teleport: IF/UC
+    [27601] = true,   -- Teleport: IF/UC
+    [465789] = true,  -- Teleport: Elsewhen
+    [1297659] = true, -- Teleport: Dalaran
+    [1297660] = true, -- Teleport: Dalaran
+    [1308652] = true, -- Teleport: Dalaran
+    -- Mage Portals
+    [10059] = true,   -- Portal: Stormwind
+    [11416] = true,   -- Portal: Ironforge
+    [11417] = true,   -- Portal: Orgrimmar
+    [11418] = true,   -- Portal: Undercity
+    [11419] = true,   -- Portal: Darnassus
+    [11420] = true,   -- Portal: Thunder Bluff
+    [28148] = true,   -- Portal: Karazhan
+    [1232033] = true, -- Portal: Elsewhere
+    [1269466] = true, -- Portal: Valanaar
+    -- Druid
+    [18960] = true,   -- Teleport: Moonglade
+    [19027] = true,   -- Teleport: Moonglade
+    -- Engineering Teleporters
+    [23486] = true,   -- Dimensional Ripper - Everlook
+    [23489] = true,   -- Ultrasafe Transporter - Gadgetzan
+}
+
 -- Slow-fall / glide / parachute buffs (EffectAura=105 + parachute/glider spells in wowf 1.60.1.71542).
 local SLOW_FALL_SPELLS = {
     [130] = true,     -- Slow Fall (Mage)
@@ -317,6 +353,10 @@ local state = {
     craftSpellID = nil,
     hearthCastGUID = nil,
     hearthSpellID = nil,
+    isTeleporting = false,
+    teleportCastGUID = nil,
+    teleportSpellID = nil,
+    teleportArrivingUntil = nil,
     atCampfire = false,
     hadTimedCampfire = false,
     timedCampfireExp = nil,
@@ -1493,6 +1533,13 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         state.isHearthing = false
         state.hearthCastGUID = nil
         state.hearthSpellID = nil
+        if state.isTeleporting then
+            state.isTeleporting = false
+            state.teleportCastGUID = nil
+            state.teleportSpellID = nil
+            clearVisualIf("teleport")
+        end
+        state.teleportArrivingUntil = nil
         state.isEating = false
         state.isDrinking = false
         state.mirrorReaction = nil
@@ -1570,7 +1617,23 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
             state.isSleeping = false
             state.deathFaintUntil = nil
             state.isDead = isPlayerDeadOrGhost()
+            if state.isTeleporting then
+                state.isTeleporting = false
+                state.teleportCastGUID = nil
+                state.teleportSpellID = nil
+                clearVisualIf("teleport")
+            end
             syncPersistentVisual()
+            if state.teleportArrivingUntil then
+                local arriving = getFallClock() <= state.teleportArrivingUntil
+                state.teleportArrivingUntil = nil
+                if arriving and not state.isDead and not state.inCombat then
+                    if ns.ShellUI and ns.ShellUI.PlayPortalEffect then
+                        ns.ShellUI.PlayPortalEffect("in")
+                    end
+                    triggerVisual("wave", 2.5)
+                end
+            end
         end
         Hooks.RefreshCombatLoadout()
         Hooks.UpdateInstanceAndZone({ immediate = true })
@@ -1623,6 +1686,13 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         if not isSecret(arg1) and arg1 == "player" then
             Hooks.StopDancing()
             Hooks.StopSleeping()
+            if not isSecret(_arg3) and type(_arg3) == "number" and TELEPORT_SPELLS[_arg3] then
+                local safeCastGUID = (not isSecret(_arg2) and type(_arg2) == "string") and _arg2 or nil
+                state.isTeleporting = true
+                state.teleportCastGUID = safeCastGUID
+                state.teleportSpellID = _arg3
+                triggerVisual("teleport", 10.0)
+            end
         end
     elseif event == "UNIT_SPELLCAST_START" then
         if not isSecret(arg1) and arg1 == "player" then
@@ -1636,6 +1706,11 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
                 state.hearthCastGUID = safeCastGUID
                 state.hearthSpellID = _arg3
                 triggerVisual("hearthstone", 10.0)
+            elseif TELEPORT_SPELLS[_arg3] then
+                state.isTeleporting = true
+                state.teleportCastGUID = safeCastGUID
+                state.teleportSpellID = _arg3
+                triggerVisual("teleport", 10.0)
             elseif not state.inCombat then
                 local isDisenchant = (_arg3 == ns.Professions.DISENCHANT_SPELL_ID)
                 if not isDisenchant and type(C_Spell) == "table" and type(C_Spell.GetSpellInfo) == "function" then
@@ -1680,7 +1755,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
                 end
             end
         end
-    elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_SUCCEEDED" then
+    elseif event == "UNIT_SPELLCAST_STOP" or event == "UNIT_SPELLCAST_INTERRUPTED" or event == "UNIT_SPELLCAST_CHANNEL_STOP" or event == "UNIT_SPELLCAST_SUCCEEDED" then
         if not isSecret(arg1) and arg1 == "player" then
             if event == "UNIT_SPELLCAST_SUCCEEDED" then
                 Hooks.StopDancing()
@@ -1688,6 +1763,28 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
             end
             local safeCastGUID = (not isSecret(_arg2) and type(_arg2) == "string") and _arg2 or nil
             local safeSpellID = (not isSecret(_arg3) and type(_arg3) == "number") and _arg3 or nil
+            if state.isTeleporting then
+                local matchesTeleport = (state.teleportCastGUID == nil and state.teleportSpellID == nil)
+                    or (state.teleportCastGUID ~= nil and safeCastGUID == state.teleportCastGUID)
+                    or (state.teleportCastGUID == nil and state.teleportSpellID ~= nil and safeSpellID == state.teleportSpellID)
+                    or (event == "UNIT_SPELLCAST_CHANNEL_STOP" and (safeSpellID == nil or safeSpellID == state.teleportSpellID))
+                if matchesTeleport then
+                    state.isTeleporting = false
+                    state.teleportCastGUID = nil
+                    state.teleportSpellID = nil
+                    clearVisualIf("teleport")
+                    if event == "UNIT_SPELLCAST_SUCCEEDED" then
+                        state.teleportArrivingUntil = getFallClock() + 15.0
+                        if ns.ShellUI and ns.ShellUI.PlayPortalEffect then
+                            ns.ShellUI.PlayPortalEffect("out")
+                        end
+                    end
+                    local p = Hooks.GetPersistentReaction()
+                    if p then
+                        triggerVisual(p, 0, { persistent = true })
+                    end
+                end
+            end
             if state.isHearthing then
                 local matchesHearth = (state.hearthCastGUID == nil and state.hearthSpellID == nil)
                     or (state.hearthCastGUID ~= nil and safeCastGUID == state.hearthCastGUID)
@@ -1838,6 +1935,13 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
             state.hearthSpellID = nil
             clearVisualIf("hearthstone")
         end
+        if state.isTeleporting then
+            state.isTeleporting = false
+            state.teleportCastGUID = nil
+            state.teleportSpellID = nil
+            state.teleportArrivingUntil = nil
+            clearVisualIf("teleport")
+        end
         syncPersistentVisual()
         if ns.Events then
             ns.Events.Emit(EV.ON_COMBAT_START, now)
@@ -1913,6 +2017,7 @@ local HOOK_UNIT_EVENTS = {
     "UNIT_AURA",
     "UNIT_SPELLCAST_START",
     "UNIT_SPELLCAST_CHANNEL_START",
+    "UNIT_SPELLCAST_CHANNEL_STOP",
     "UNIT_SPELLCAST_STOP",
     "UNIT_SPELLCAST_INTERRUPTED",
     "UNIT_SPELLCAST_SUCCEEDED",
@@ -2159,6 +2264,10 @@ function Hooks.ResetStateForTest()
     state.lastCompletedCraftGUID = nil
     state.hearthCastGUID = nil
     state.hearthSpellID = nil
+    state.isTeleporting = false
+    state.teleportCastGUID = nil
+    state.teleportSpellID = nil
+    state.teleportArrivingUntil = nil
     state.atCampfire = false
     state.hadTimedCampfire = false
     state.timedCampfireExp = nil

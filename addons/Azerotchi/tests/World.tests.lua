@@ -5797,5 +5797,58 @@ return function(T)
                 _G.InCinematic = origCinematic
             end,
         },
+        {
+            name = "Companion teleportation animation mirrors teleport/portal casts, channels, interrupts, arrival, and secret values (#455)",
+            fn = function()
+                local ns = loadAzerotchi()
+                ns.Store.Init(710000)
+                local pet = ns.Store.AdoptEgg("gryphon", "Gryph", 710000)
+                pet.stage = "adult"
+                pet.species = "gryphon"
+                ns.ShellUI.Init()
+                ns.ShellUI.Show()
+
+                local anim = ns.ShellUI.GetAnimator()
+
+                -- 1. Casting Mage Teleport: Stormwind (3561) triggers 'teleport' with portal_1/portal_2 & arcane tint
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "Cast-Tele-1", 3561)
+                T.assertEqual(anim:GetCurrentReactionId(), "teleport", "Teleport: Stormwind triggers teleport reaction")
+                local snap = anim:GetRenderSnapshot()
+                T.assertEqual(snap.overlayId, "portal_1", "teleport starts on portal_1 vortex overlay")
+                T.assertNotNil(snap.tint, "teleport applies arcane lavender tint")
+
+                -- 2. Interrupting clears teleport cleanly
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_INTERRUPTED", "player", "Cast-Tele-1", 3561)
+                T.assertTrue(anim:GetCurrentReactionId() ~= "teleport", "interrupt clears teleport reaction")
+
+                -- 3. Channeled teleport (e.g. Druid Teleport: Moonglade 18960 or Engineering 23489) triggers & clears on CHANNEL_STOP
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_CHANNEL_START", "player", "Cast-Chan-1", 18960)
+                T.assertEqual(anim:GetCurrentReactionId(), "teleport", "channeled teleport triggers teleport reaction")
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player", "Cast-Chan-1", 18960)
+                T.assertTrue(anim:GetCurrentReactionId() ~= "teleport", "CHANNEL_STOP clears teleport reaction")
+
+                -- 4. Successful portal cast (Portal: Karazhan 28148) plays portal_out effect and arrival wave on PLAYER_ENTERING_WORLD
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "Cast-Port-1", 28148)
+                T.assertEqual(anim:GetCurrentReactionId(), "teleport", "Portal: Karazhan triggers teleport reaction")
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-Port-1", 28148)
+                T.assertTrue(anim:GetCurrentReactionId() ~= "teleport", "SUCCEEDED clears cast swirl")
+                ns.Hooks.HandleEvent("PLAYER_ENTERING_WORLD")
+                T.assertEqual(anim:GetCurrentReactionId(), "wave", "zoning after teleport plays cheerful arrival wave")
+
+                -- 5. Entering combat clears an active teleport cast cleanly
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "Cast-Tele-2", 23489)
+                T.assertEqual(anim:GetCurrentReactionId(), "teleport", "Ultrasafe Transporter triggers teleport")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                T.assertTrue(anim:GetCurrentReactionId() ~= "teleport", "combat clears active teleport reaction")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+
+                -- 6. Secret-value safety on UNIT_SPELLCAST_START / CHANNEL_START payloads
+                local origIsSecret = _G.issecretvalue
+                _G.issecretvalue = function(v) return v == "SECRET_SPELL" end
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "Cast-Sec-1", "SECRET_SPELL")
+                T.assertTrue(anim:GetCurrentReactionId() ~= "teleport", "secret spellID is safely ignored")
+                _G.issecretvalue = origIsSecret
+            end,
+        },
     })
 end

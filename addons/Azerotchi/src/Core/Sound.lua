@@ -28,6 +28,7 @@ Sound.CUE_COOLDOWNS = {
     thanks = 10,
     wave = 10,
     jump_mimic = 8,
+    teleport = 8,
     portal_out = 5,
     portal_in = 5,
 }
@@ -237,6 +238,8 @@ function Sound.PlayReaction(reactionId, opts)
         return Sound.PlayVoice("annoyed", withCooldown())
     elseif reactionId == "jump_mimic" then
         return Sound.PlayVoice("hop", withCooldown())
+    elseif reactionId == "teleport" then
+        return Sound.Play("portal_out", withCooldown())
     elseif reactionId == "pet_boop"
         or reactionId == "thanks"
         or reactionId == "wave"

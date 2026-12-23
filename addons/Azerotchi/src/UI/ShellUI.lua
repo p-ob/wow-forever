@@ -1200,9 +1200,10 @@ local function buildShellFrame()
             return
         end
         local reactionId = animator and animator:GetCurrentReactionId() or nil
+        local isTeleport = (reactionId == "teleport")
         local isFestive = (reactionId == "level_up" or reactionId == "dungeon_clear" or reactionId == "boss_kill" or reactionId == "quest_complete")
         local isCampfire = false
-        if not isFestive then
+        if not isFestive and not isTeleport then
             if reactionId == "campfire" then
                 isCampfire = true
             elseif ns.Hooks and ns.Hooks.IsAtCampfire and ns.Hooks.IsAtCampfire() then
@@ -1211,7 +1212,23 @@ local function buildShellFrame()
                 isCampfire = ns.Sim.IsIncubating(pet, ns.Store.Now())
             end
         end
-        if isFestive then
+        if isTeleport then
+            runePulseClock = runePulseClock + (dtStep or 0)
+            -- Brisk arcane violet shimmer while casting/channeling a teleport or portal (#455)
+            local wave = 0.5 + 0.5 * math.sin(runePulseClock * 4.2)
+            local alpha = 0.34 + 0.58 * wave
+            if runeGlowTex.SetVertexColor and (runeGlowR ~= 0.68 or runeGlowG ~= 0.48 or runeGlowB ~= 1.0) then
+                runeGlowR, runeGlowG, runeGlowB = 0.68, 0.48, 1.0
+                runeGlowTex:SetVertexColor(0.68, 0.48, 1.0)
+            end
+            if runeGlowTex.SetAlpha then
+                runeGlowTex:SetAlpha(alpha)
+            end
+            if not runeGlowShown or (runeGlowTex.IsShown and not runeGlowTex:IsShown()) then
+                runeGlowShown = true
+                runeGlowTex:Show()
+            end
+        elseif isFestive then
             runePulseClock = runePulseClock + (dtStep or 0)
             -- Prolonged arcane swell (~3.0s cycle)
             local wave = 0.5 + 0.5 * math.sin(runePulseClock * 2.1)
