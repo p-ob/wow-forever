@@ -132,12 +132,12 @@ local function createRow(parent, slotIndex)
 
     local nameFS = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     nameFS:SetPoint("TOPLEFT", iconSocketBorder, "TOPRIGHT", 10, -3)
-    nameFS:SetPoint("RIGHT", row, "RIGHT", -152, 0)
+    nameFS:SetPoint("RIGHT", row, "RIGHT", -232, 0)
     nameFS:SetJustifyH("LEFT")
 
     local subFS = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     subFS:SetPoint("TOPLEFT", nameFS, "BOTTOMLEFT", 0, -4)
-    subFS:SetPoint("RIGHT", row, "RIGHT", -152, 0)
+    subFS:SetPoint("RIGHT", row, "RIGHT", -232, 0)
     subFS:SetJustifyH("LEFT")
 
     local entry = {
@@ -152,7 +152,7 @@ local function createRow(parent, slotIndex)
         peer = nil,
     }
 
-    local playdateBtn = ns.ThemeUI.CreateButton(row, 70, 22, "Playdate", "primary", function()
+    local playdateBtn = ns.ThemeUI.CreateButton(row, 66, 22, "Playdate", "primary", function()
         ---@type AzerotchiPeerInfo?
         local peer = entry.peer
         if not peer or not ns.Playdate then return end
@@ -164,15 +164,41 @@ local function createRow(parent, slotIndex)
     end)
     playdateBtn:SetPoint("RIGHT", row, "RIGHT", -8, 0)
 
-    local waveBtn = ns.ThemeUI.CreateButton(row, 54, 22, "Wave", "default", function()
+    local waveBtn = ns.ThemeUI.CreateButton(row, 48, 22, "Wave", "default", function()
         ---@type AzerotchiPeerInfo?
         local peer = entry.peer
         if not peer or not ns.Playdate then return end
         if ns.Sound then ns.Sound.Play("button", { manual = true }) end
         ns.Playdate.WavePeer(peer.ownerKey)
     end)
-    waveBtn:SetPoint("RIGHT", playdateBtn, "LEFT", -6, 0)
+    waveBtn:SetPoint("RIGHT", playdateBtn, "LEFT", -4, 0)
 
+    local treatBtn = ns.ThemeUI.CreateButton(row, 48, 22, "Treat", "default", function()
+        ---@type AzerotchiPeerInfo?
+        local peer = entry.peer
+        if not peer or not ns.Playdate then return end
+        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+        local sent = ns.Playdate.TreatPeer(peer.ownerKey)
+        if sent and ns.Print then
+            ns.Print("Sent a treat to " .. peer.ownerName .. "'s " .. peer.petName .. "!")
+        end
+    end)
+    treatBtn:SetPoint("RIGHT", waveBtn, "LEFT", -4, 0)
+
+    local boopBtn = ns.ThemeUI.CreateButton(row, 46, 22, "Boop", "default", function()
+        ---@type AzerotchiPeerInfo?
+        local peer = entry.peer
+        if not peer or not ns.Playdate then return end
+        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+        local sent = ns.Playdate.BoopPeer(peer.ownerKey)
+        if sent and ns.Print then
+            ns.Print("Booped " .. peer.ownerName .. "'s " .. peer.petName .. "!")
+        end
+    end)
+    boopBtn:SetPoint("RIGHT", treatBtn, "LEFT", -4, 0)
+
+    entry.boopBtn = boopBtn
+    entry.treatBtn = treatBtn
     entry.waveBtn = waveBtn
     entry.playdateBtn = playdateBtn
     row:Hide()

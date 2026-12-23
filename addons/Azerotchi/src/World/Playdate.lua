@@ -14,7 +14,11 @@ ns.Playdate = Playdate
 
 Playdate.INVITE_TTL_SECONDS = 15
 Playdate.ACTION_COOLDOWN_SECONDS = 10
+Playdate.SOCIAL_INTERACTION_COOLDOWN_SECONDS = 30
 Playdate.JOURNAL_DEDUPE_SECONDS = 300
+Playdate.REMOTE_BOOP_MOOD_GAIN = 4
+Playdate.REMOTE_TREAT_FULLNESS_GAIN = 5
+Playdate.REMOTE_TREAT_MOOD_GAIN = 3
 
 ---@type table<AzerotchiPlaydateScene, { duration: number, hostReaction: AzerotchiReactionId, visitorReaction: AzerotchiReactionId, label: string }>
 Playdate.SCENES = {
@@ -68,6 +72,10 @@ local state = {
     activePeer = nil,
     outgoingInvites = {},
     lastActionByPeer = {},
+    lastBoopByPeer = {},
+    lastTreatByPeer = {},
+    lastInboundBoopByPeer = {},
+    lastInboundTreatByPeer = {},
 }
 
 ---@param scene any
@@ -282,6 +290,60 @@ end
 ---@param ownerKey string
 ---@param now? number
 ---@return boolean sent
+function Playdate.BoopPeer(ownerKey, now)
+    if not ns.Comm or not ownerKey or ownerKey == "" then
+        return false
+    end
+    local ts = now or ns.Store.Now()
+    local peer = ns.Comm.GetPeer and ns.Comm.GetPeer(ownerKey, ts) or nil
+    if not peer then
+        return false
+    end
+    local lastAt = state.lastBoopByPeer[ownerKey] or -9999
+    if (ts - lastAt) < Playdate.SOCIAL_INTERACTION_COOLDOWN_SECONDS then
+        return false
+    end
+    local sent = ns.Comm.SendPacket("WHISPER", "BOOP", {}, ownerKey, ts)
+    if sent then
+        state.lastBoopByPeer[ownerKey] = ts
+        local hostPet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+        if ns.Events then
+            ns.Events.Emit(EV.ON_SOCIAL_BOOP_SENT, hostPet, peer, ts)
+        end
+    end
+    return sent
+end
+
+---@param ownerKey string
+---@param now? number
+---@return boolean sent
+function Playdate.TreatPeer(ownerKey, now)
+    if not ns.Comm or not ownerKey or ownerKey == "" then
+        return false
+    end
+    local ts = now or ns.Store.Now()
+    local peer = ns.Comm.GetPeer and ns.Comm.GetPeer(ownerKey, ts) or nil
+    if not peer then
+        return false
+    end
+    local lastAt = state.lastTreatByPeer[ownerKey] or -9999
+    if (ts - lastAt) < Playdate.SOCIAL_INTERACTION_COOLDOWN_SECONDS then
+        return false
+    end
+    local sent = ns.Comm.SendPacket("WHISPER", "TREAT", {}, ownerKey, ts)
+    if sent then
+        state.lastTreatByPeer[ownerKey] = ts
+        local hostPet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+        if ns.Events then
+            ns.Events.Emit(EV.ON_SOCIAL_TREAT_SENT, hostPet, peer, ts)
+        end
+    end
+    return sent
+end
+
+---@param ownerKey string
+---@param now? number
+---@return boolean sent
 function Playdate.WavePeer(ownerKey, now)
     if not ns.Comm or not ownerKey or ownerKey == "" then
         return false
@@ -453,6 +515,85 @@ local function onAcceptMessage(ownerKey, fields, _, ts)
     Playdate.StartLocalCameo(peer, scene, ts)
 end
 
+---@param ownerKey string
+---@param kind "boop"|"treat"
+---@param ts number
+local function handleInboundSocialInteraction(ownerKey, kind, ts)
+    local peer = ns.Comm and ns.Comm.GetPeer and ns.Comm.GetPeer(ownerKey, ts) or nil
+    if not peer or isCombatBlocked() then
+        return
+    end
+    local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+    if not pet then
+        return
+    end
+
+    local cdMap = (kind == "treat") and state.lastInboundTreatByPeer or state.lastInboundBoopByPeer
+    local lastAt = cdMap[ownerKey] or -9999
+    if (ts - lastAt) < Playdate.SOCIAL_INTERACTION_COOLDOWN_SECONDS then
+        return
+    end
+    cdMap[ownerKey] = ts
+
+    -- Cozy zero-XP stat bump for hatched companions only (never exploitable for leveling).
+    if pet.stage ~= STAGE.EGG then
+        if kind == "treat" then
+            pet.fullness = math.min(100, math.max(0, (pet.fullness or 0) + Playdate.REMOTE_TREAT_FULLNESS_GAIN))
+            pet.mood = math.min(100, math.max(0, (pet.mood or 0) + Playdate.REMOTE_TREAT_MOOD_GAIN))
+        else
+            pet.mood = math.min(100, math.max(0, (pet.mood or 0) + Playdate.REMOTE_BOOP_MOOD_GAIN))
+        end
+        local res = (ns.Sim and ns.Sim.AddGrowthXP) and ns.Sim.AddGrowthXP(pet, 0, ts) or nil
+        if ns.OnPetUpdated then
+            ns.OnPetUpdated(pet, res)
+        end
+        if Playdate.CanStartPlaydate() and not state.activeCameo then
+            local reactId = (kind == "treat") and "eat" or "pet_boop"
+            if ns.Events then
+                ns.Events.Emit(EV.ON_REACTION, reactId)
+            end
+        end
+    end
+
+    if ns.Print then
+        if kind == "treat" then
+            ns.Print(peer.ownerName .. " sent " .. pet.name .. " a treat!")
+        else
+            ns.Print(peer.ownerName .. " booped " .. pet.name .. "!")
+        end
+    end
+
+    if ns.Store and ns.Store.AddLog then
+        local title = (kind == "treat")
+            and ("Treat from " .. peer.ownerName .. "!")
+            or ("Booped by " .. peer.ownerName .. "!")
+        local detail = (kind == "treat")
+            and (peer.ownerName .. " shared a cozy treat with " .. pet.name)
+            or (peer.ownerName .. " sent a friendly boop to " .. pet.name)
+        ns.Store.AddLog(pet, LOG_CAT.WORLD, title, detail, ts, Playdate.JOURNAL_DEDUPE_SECONDS)
+    end
+
+    if ns.Events then
+        ns.Events.Emit(EV.ON_SOCIAL_INTERACTION_RECEIVED, pet, peer, kind, ts)
+    end
+end
+
+---@param ownerKey string
+---@param _ string[]
+---@param __ string
+---@param ts number
+local function onBoopMessage(ownerKey, _, __, ts)
+    handleInboundSocialInteraction(ownerKey, "boop", ts)
+end
+
+---@param ownerKey string
+---@param _ string[]
+---@param __ string
+---@param ts number
+local function onTreatMessage(ownerKey, _, __, ts)
+    handleInboundSocialInteraction(ownerKey, "treat", ts)
+end
+
 function Playdate.Init()
     if state.initialized then
         return
@@ -463,6 +604,8 @@ function Playdate.Init()
         ns.Comm.RegisterMessageHandler("WAVE", onWaveMessage)
         ns.Comm.RegisterMessageHandler("PLAYDATE_INV", onInviteMessage)
         ns.Comm.RegisterMessageHandler("PLAYDATE_ACC", onAcceptMessage)
+        ns.Comm.RegisterMessageHandler("BOOP", onBoopMessage)
+        ns.Comm.RegisterMessageHandler("TREAT", onTreatMessage)
     end
 
     if ns.Events then
@@ -512,4 +655,8 @@ function Playdate.ResetStateForTest()
     state.activePeer = nil
     state.outgoingInvites = {}
     state.lastActionByPeer = {}
+    state.lastBoopByPeer = {}
+    state.lastTreatByPeer = {}
+    state.lastInboundBoopByPeer = {}
+    state.lastInboundTreatByPeer = {}
 end

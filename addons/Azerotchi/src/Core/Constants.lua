@@ -54,6 +54,9 @@ C.EVENT = {
     ON_ROAM_START = "OnRoamStart",
     ON_SICK_CHANGED = "OnSickChanged",
     ON_SLEEP = "OnSleep",
+    ON_SOCIAL_BOOP_SENT = "OnSocialBoopSent",
+    ON_SOCIAL_INTERACTION_RECEIVED = "OnSocialInteractionReceived",
+    ON_SOCIAL_TREAT_SENT = "OnSocialTreatSent",
     ON_SWIM_START = "OnSwimStart",
     ON_TRANSPORT_ZONE = "OnTransportZone",
     ON_WEATHER_OBSERVED = "OnWeatherObserved",
@@ -164,7 +167,7 @@ C.MILESTONE_ID = {
     COMBAT_SHARPSHOOTER = "combat_sharpshooter",
     COMBAT_TWIN_BLADES = "combat_twin_blades",
     COMBAT_HEAVY_HITTER = "combat_heavy_hitter",
-    SOCIAL_BUTTERFLY = "social_butterfly",
+    PLAYDATE_BUDDY = "playdate_buddy",
 }
 
 ---Pet Journal log entry categories.
@@ -230,4 +233,9 @@ C.STAT = {
     WEATHER_RAIN = "weather_rain",
     WEATHER_SNOW = "weather_snow",
     WEATHER_SANDSTORM = "weather_sandstorm",
+    PLAYDATES = "playdates",
+    SOCIAL_BOOPS_SENT = "socialBoopsSent",
+    SOCIAL_TREATS_SENT = "socialTreatsSent",
+    SOCIAL_CAMPFIRES = "socialCampfires",
+    SOCIAL_CROSS_SPECIES = "socialCrossSpecies",
 }

@@ -5098,6 +5098,49 @@ function buildCosmetics() {
     }
   });
 
+  // 12: paper_partyhat (Social Milestone — Iconic OSRS-style Royal Blue Christmas-cracker paper crown, #435)
+  cell(12, (t) => {
+    const DK = hex("#1d54b8");
+    const MID = hex("#367ef5");
+    const HI = hex("#7ab4ff");
+    const CR = hex("#2664d4");
+    t.rect(7, 17, 18, 5, MID);
+    t.rect(7, 20, 18, 2, DK);
+    t.rect(11, 17, 1, 5, CR);
+    t.rect(20, 17, 1, 5, CR);
+    // 4 sharp zigzag paper peaks
+    t.rect(7, 14, 4, 3, MID); t.rect(7, 12, 2, 2, MID); t.set(7, 11, ...HI);
+    t.rect(12, 14, 4, 3, MID); t.rect(13, 12, 2, 2, HI); t.set(13, 11, ...HI);
+    t.rect(16, 14, 4, 3, MID); t.rect(17, 12, 2, 2, HI); t.set(18, 11, ...HI);
+    t.rect(21, 14, 4, 3, MID); t.rect(23, 12, 2, 2, DK); t.set(24, 11, ...MID);
+    t.rect(8, 17, 3, 2, HI);
+    t.rect(13, 16, 2, 2, HI);
+  });
+
+  // 13: brewfest_hat (Social Milestone — Classic WoW green felt Brewfest Tyrolean hat with gold band & crimson feather, #435)
+  cell(13, (t) => {
+    const FELT_DK = hex("#1c4d2c");
+    const FELT = hex("#2e7844");
+    const FELT_HI = hex("#4ca362");
+    const GOLD = hex("#f0b83a");
+    const GOLD_HI = hex("#ffe88a");
+    const FEATH_DK = hex("#a31f2c");
+    const FEATH = hex("#e63946");
+    const FEATH_HI = hex("#ff858d");
+    t.rect(5, 19, 22, 3, FELT_DK);
+    t.rect(6, 19, 20, 2, FELT);
+    t.rect(9, 13, 14, 6, FELT);
+    t.rect(10, 11, 12, 3, FELT_HI);
+    t.rect(14, 11, 4, 2, FELT_DK);
+    t.rect(9, 17, 14, 2, GOLD);
+    t.rect(11, 17, 4, 1, GOLD_HI);
+    t.rect(21, 13, 2, 4, FEATH_DK);
+    t.rect(22, 10, 3, 4, FEATH);
+    t.rect(23, 8, 3, 3, FEATH);
+    t.set(24, 9, ...FEATH_HI);
+    t.set(23, 11, ...FEATH_HI);
+  });
+
   // -------------------------------------------------------------------------
   // Right-facing side-profile cosmetic variants (cells 32..43 = cell + 32, #356)
   // Drawn facing RIGHT; Animator flips UVs horizontally when self.facing == -1.
@@ -5491,6 +5534,70 @@ function buildCosmetics() {
     t.set(10, 10, ...FLAME);
     t.set(16, 8, ...FLAME);
     t.set(22, 10, ...FLAME);
+  });
+
+  // 56: paper_partyhat (Side — 3 zigzag paper crown peaks)
+  cell(56, (t) => {
+    const DK = hex("#1d54b8");
+    const MID = hex("#367ef5");
+    const HI = hex("#7ab4ff");
+    t.rect(8, 17, 16, 5, MID);
+    t.rect(8, 20, 16, 2, DK);
+    t.rect(8, 14, 4, 3, DK); t.rect(9, 12, 2, 2, MID);
+    t.rect(14, 14, 4, 3, MID); t.rect(15, 11, 2, 3, HI);
+    t.rect(20, 14, 4, 3, MID); t.rect(21, 12, 2, 2, HI);
+  });
+
+  // 57: brewfest_hat (Side — green Tyrolean hat with swept-back red feather)
+  cell(57, (t) => {
+    const FELT_DK = hex("#1c4d2c");
+    const FELT = hex("#2e7844");
+    const FELT_HI = hex("#4ca362");
+    const GOLD = hex("#f0b83a");
+    const FEATH_DK = hex("#a31f2c");
+    const FEATH = hex("#e63946");
+    const FEATH_HI = hex("#ff858d");
+    t.rect(6, 19, 20, 3, FELT_DK);
+    t.rect(7, 19, 18, 2, FELT);
+    t.rect(9, 13, 13, 6, FELT);
+    t.rect(10, 11, 10, 2, FELT_HI);
+    t.rect(9, 17, 13, 2, GOLD);
+    t.rect(11, 13, 2, 4, FEATH_DK);
+    t.rect(9, 10, 3, 4, FEATH);
+    t.rect(7, 8, 3, 3, FEATH);
+    t.set(8, 9, ...FEATH_HI);
+  });
+
+  // 58: paper_partyhat (Back — zigzag paper crown from behind)
+  cell(58, (t) => {
+    const DK = hex("#1d54b8");
+    const MID = hex("#367ef5");
+    const HI = hex("#7ab4ff");
+    const CR = hex("#2664d4");
+    t.rect(7, 17, 18, 5, MID);
+    t.rect(7, 20, 18, 2, DK);
+    t.rect(11, 17, 1, 5, CR);
+    t.rect(20, 17, 1, 5, CR);
+    t.rect(7, 14, 4, 3, MID); t.rect(7, 12, 2, 2, MID); t.set(7, 11, ...HI);
+    t.rect(12, 14, 4, 3, MID); t.rect(13, 12, 2, 2, HI); t.set(13, 11, ...HI);
+    t.rect(16, 14, 4, 3, MID); t.rect(17, 12, 2, 2, HI); t.set(18, 11, ...HI);
+    t.rect(21, 14, 4, 3, MID); t.rect(23, 12, 2, 2, DK); t.set(24, 11, ...MID);
+  });
+
+  // 59: brewfest_hat (Back — green Tyrolean hat with crimson feather on left)
+  cell(59, (t) => {
+    const FELT_DK = hex("#1c4d2c");
+    const FELT = hex("#2e7844");
+    const GOLD = hex("#f0b83a");
+    const FEATH_DK = hex("#a31f2c");
+    const FEATH = hex("#e63946");
+    t.rect(5, 19, 22, 3, FELT_DK);
+    t.rect(6, 19, 20, 2, FELT);
+    t.rect(9, 13, 14, 6, FELT);
+    t.rect(10, 11, 12, 2, FELT_DK);
+    t.rect(9, 17, 14, 2, GOLD);
+    t.rect(7, 10, 3, 5, FEATH);
+    t.rect(6, 8, 3, 3, FEATH_DK);
   });
 
   return sheet;
