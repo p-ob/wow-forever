@@ -362,10 +362,10 @@ end
 ---@param tooltipTitle string
 ---@param tooltipBody string
 ---@param onClick fun(self: any, button?: string)
----@param overlayId? AzerotchiOverlayId
+---@param glyphId? AzerotchiShellButtonGlyph
 ---@param actionKey? "feed"|"pet"|"nap"
 ---@return any
-local function createShellButton(parent, x, y, size, tooltipTitle, tooltipBody, onClick, overlayId, actionKey)
+local function createShellButton(parent, x, y, size, tooltipTitle, tooltipBody, onClick, glyphId, actionKey)
     local btn = CreateFrame("Button", nil, parent)
     btn:SetSize(size, size)
     btn:SetPoint("CENTER", parent, "CENTER", x, y)
@@ -374,20 +374,36 @@ local function createShellButton(parent, x, y, size, tooltipTitle, tooltipBody, 
     end
 
     local icon = nil
-    if overlayId then
-        local oTex, ou1, ou2, ov1, ov2 = ns.Assets.GetOverlayTexCoords(overlayId)
-        if oTex then
+    if glyphId then
+        local gTex, gu1, gu2, gv1, gv2 = ns.Assets.GetShellButtonTexCoords(glyphId)
+        if gTex then
             icon = btn:CreateTexture(nil, "ARTWORK")
-            icon:SetSize(20, 20)
+            icon:SetSize(19, 19)
             icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
-            icon:SetTexture(oTex, "CLAMP", "CLAMP", "NEAREST")
-            icon:SetTexCoord(ou1, ou2, ov1, ov2)
+            icon:SetTexture(gTex, "CLAMP", "CLAMP", "LINEAR")
+            icon:SetTexCoord(gu1, gu2, gv1, gv2)
+            if icon.SetVertexColor then
+                icon:SetVertexColor(1.00, 0.85, 0.42, 1)
+            end
         end
     end
 
     local hl = btn:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints(btn)
-    hl:SetColorTexture(1, 0.95, 0.65, 0.28)
+    hl:SetSize(size - 2, size - 2)
+    hl:SetPoint("CENTER", btn, "CENTER", 0, 0)
+    local hTex, hu1, hu2, hv1, hv2 = ns.Assets.GetShellButtonTexCoords("highlight")
+    if hTex then
+        hl:SetTexture(hTex, "CLAMP", "CLAMP", "LINEAR")
+        hl:SetTexCoord(hu1, hu2, hv1, hv2)
+        if hl.SetBlendMode then
+            hl:SetBlendMode("ADD")
+        end
+        if hl.SetVertexColor then
+            hl:SetVertexColor(1.0, 0.95, 0.65, 0.42)
+        end
+    else
+        hl:SetColorTexture(1, 0.95, 0.65, 0.28)
+    end
 
     btn._icon = icon
     btn._hl = hl
@@ -997,7 +1013,7 @@ local function buildShellFrame()
         else
             ShellUI.Refresh()
         end
-    end, "snack", "feed")
+    end, "feed", "feed")
 
     createShellButton(f, 0, -86, 28, "Pet", "+Mood", function()
         local pet = ns.Store.GetActivePet()
@@ -1019,7 +1035,7 @@ local function buildShellFrame()
         else
             ShellUI.Refresh()
         end
-    end, "heart", "pet")
+    end, "pet", "pet")
 
     createShellButton(f, 40, -78, 28, "Nap", "+Energy", function()
         local pet = ns.Store.GetActivePet()
@@ -1041,7 +1057,7 @@ local function buildShellFrame()
         else
             ShellUI.Refresh()
         end
-    end, "zzz", "nap")
+    end, "nap", "nap")
 
     local function stepTumbleweed(dtStep)
         if not tumbleweedTex then
@@ -1692,8 +1708,16 @@ function ShellUI.Refresh()
         if activeShellDef.buttonHighlight then
             for i = 1, #careButtons do
                 local hl = careButtons[i] and careButtons[i]._hl
-                if hl then
-                    hl:SetColorTexture(activeShellDef.buttonHighlight[1], activeShellDef.buttonHighlight[2], activeShellDef.buttonHighlight[3], 0.28)
+                if hl and hl.SetVertexColor then
+                    hl:SetVertexColor(activeShellDef.buttonHighlight[1], activeShellDef.buttonHighlight[2], activeShellDef.buttonHighlight[3], 0.42)
+                end
+            end
+        end
+        if activeShellDef.buttonIconTint then
+            for i = 1, #careButtons do
+                local ic = careButtons[i] and careButtons[i]._icon
+                if ic and ic.SetVertexColor then
+                    ic:SetVertexColor(activeShellDef.buttonIconTint[1], activeShellDef.buttonIconTint[2], activeShellDef.buttonIconTint[3], 1)
                 end
             end
         end
@@ -1789,23 +1813,12 @@ function ShellUI.Refresh()
     local isAnnoyed = ns.Sim.IsAnnoyed(pet, now)
     local feedBlocked = (not isCareDisabled) and (isAnnoyed or ns.Sim.GetFeedActionCooldown(pet, now) > 0 or ns.Sim.IsStuffed(pet))
 
-    local holidayId = (ns.Assets and ns.Assets.GetActiveHoliday) and ns.Assets.GetActiveHoliday() or nil
-    local holidayDef = holidayId and ns.Assets.GetHolidayDef(holidayId) or nil
-    local feedIconId = (holidayDef and holidayDef.snackOverlay) or "snack"
-
     for i = 1, #careButtons do
         local btn = careButtons[i]
         btn._disabled = isCareDisabled
         btn._disabledReason = isEgg and DISABLED_REASON.EGG or (isRoaming and DISABLED_REASON.ROAMING or nil)
         local dimmed = isCareDisabled or isAnnoyed or (btn._action == CARE.FEED and feedBlocked)
         if btn._icon then
-            if btn._action == CARE.FEED then
-                local fTex, fu1, fu2, fv1, fv2 = ns.Assets.GetOverlayTexCoords(feedIconId)
-                if fTex then
-                    btn._icon:SetTexture(fTex, "CLAMP", "CLAMP", "NEAREST")
-                    btn._icon:SetTexCoord(fu1, fu2, fv1, fv2)
-                end
-            end
             if btn._icon.SetAlpha then
                 btn._icon:SetAlpha(isCareDisabled and 0.25 or (dimmed and 0.45 or 1.0))
             end

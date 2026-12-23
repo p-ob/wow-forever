@@ -588,6 +588,44 @@ return function(T)
                 _G.GameTooltip = nil
             end,
         },
+        {
+            name = "shell care buttons use embossed metallic atlas and tint per shell finish",
+            fn = function()
+                local ns = loadAzerotchi({ now = 800000 })
+                ns.Store.Init(800000)
+                ns.ShellUI.Init()
+
+                local pet = ns.Store.AdoptEgg("gryphon", "Sir Gleamsalot", 800000)
+                pet.stage = "baby"
+                ns.ShellUI.Show()
+
+                local shell = _G.AzerotchiShellFrame
+                local btns = shell._careButtons
+                T.assertEqual(#btns, 3, "shell exposes 3 care buttons")
+
+                for _, fin in ipairs(ns.Assets.SHELL_FINISHES) do
+                    if fin.cosmeticId then
+                        local ms = ns.Milestones.GetByCosmetic(fin.cosmeticId)
+                        if ms then
+                            ns.Store.UnlockMilestone(ms.id, pet, 800000)
+                        end
+                    end
+                    T.assertTrue(ns.Store.SetEquippedShellFinish(fin.id), "equipped shell finish " .. fin.id)
+                    ns.ShellUI.Refresh()
+
+                    for i = 1, #btns do
+                        local ic = btns[i]._icon
+                        local hl = btns[i]._hl
+                        T.assertEqual(ic.texture, ns.Assets.TEXTURES.shellButtons, fin.id .. " button " .. i .. " uses shell_buttons.tga")
+                        T.assertEqual(ic.vertexColor[1], fin.buttonIconTint[1], fin.id .. " button " .. i .. " icon tint R")
+                        T.assertEqual(ic.vertexColor[2], fin.buttonIconTint[2], fin.id .. " button " .. i .. " icon tint G")
+                        T.assertEqual(ic.vertexColor[3], fin.buttonIconTint[3], fin.id .. " button " .. i .. " icon tint B")
+                        T.assertEqual(hl.texture, ns.Assets.TEXTURES.shellButtons, fin.id .. " button " .. i .. " uses circular highlight texture")
+                        T.assertEqual(hl.vertexColor[1], fin.buttonHighlight[1], fin.id .. " button " .. i .. " highlight tint R")
+                    end
+                end
+            end,
+        },
     })
 
 end
