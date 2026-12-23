@@ -5156,5 +5156,109 @@ return function(T)
                 _G.UnitIsPlayer = nil
             end,
         },
+        {
+            name = "Playmates directory tab & toggleable player GameTooltip discovery (#434)",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 450000, playerName = "Aeloria", realmName = "Forever" })
+                local pet = ns.Store.AdoptEgg("gryphon", "Sir Poopsalot", 450000)
+                pet.stage = "adult"
+
+                local sent = {}
+                _G.C_ChatInfo = {
+                    RegisterAddonMessagePrefix = function() return 0 end,
+                    IsAddonMessagePrefixRegistered = function() return true end,
+                    SendAddonMessage = function(prefix, msg, channel, target)
+                        sent[#sent + 1] = { prefix = prefix, msg = msg, channel = channel, target = target }
+                        return 0
+                    end,
+                    InChatMessagingLockdown = function() return false end,
+                }
+                _G.IsInGroup = function() return true end
+                _G.IsInRaid = function() return false end
+                _G.IsInGuild = function() return true end
+                _G.GetNumGroupMembers = function() return 2 end
+                _G.UnitIsPlayer = function(u) return u == "mouseover" end
+                _G.UnitIsUnit = function() return false end
+                _G.UnitName = function(unit)
+                    if unit == "player" then return "Aeloria", "Forever" end
+                    if unit == "party1" or unit == "mouseover" then return "Thrall", "Forever" end
+                    return nil
+                end
+
+                ns.HubUI.Init()
+                ns.PlaymatesUI.Init()
+                ns.Comm.Init()
+                ns.Playdate.Init()
+
+                -- 1. Empty state before peers arrive
+                ns.PlaymatesUI.Show()
+                T.assertTrue(ns.PlaymatesUI.IsShown(), "PlaymatesUI opens inside HubUI")
+                T.assertEqual(ns.HubUI.GetActiveTab(), "playmates", "HubUI switches to playmates tab")
+                local pf = env.frames["AzerotchiPlaymatesFrame"]
+                T.assertTrue(pf._emptyFS.shown, "shows friendly empty state when no peers are online")
+
+                -- 2. Peers live-refresh into PlaymatesUI, filter cleanly by scope, and trigger Wave/Playdate
+                local thrallHello = ns.Comm.EncodePacket("HELLO", { "murloc", "baby", "Murky", "", "bronze", "happy", "1" })
+                local jainaHello = ns.Comm.EncodePacket("HELLO", { "future_pug", "adult", "Biscuit", "", "bronze", "content", "0" })
+                ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallHello, "PARTY", "Thrall-Forever", 450010, 110.0)
+                ns.Comm.HandleAddonMessage("AZEROTCHI1", jainaHello, "GUILD", "Jaina-Forever", 450012, 112.0)
+
+                T.assertFalse(pf._emptyFS.shown, "hides empty state once peers are cached")
+                T.assertNotNil(pf._rows[1].peer, "row 1 renders most recent peer")
+                T.assertNotNil(pf._rows[2].peer, "row 2 renders second peer")
+                T.assertTrue(string.find(pf._rows[1].subFS.text or "", "Update Azerotchi", 1, true) ~= nil, "unknown future species shows update hint")
+
+                ns.PlaymatesUI.SetScopeFilter("group")
+                T.assertEqual(pf._rows[1].peer.ownerKey, "Thrall-Forever", "Party filter shows party peer")
+                T.assertEqual(pf._rows[2].peer, nil, "Party filter hides guild-only peer")
+
+                -- Clicking Playdate button on row 1 sends PLAYDATE_INV
+                sent = {}
+                pf._rows[1].playdateBtn.scripts.OnClick(pf._rows[1].playdateBtn)
+                T.assertEqual(#sent, 1, "Playdate button sends PLAYDATE_INV")
+                T.assertTrue(string.find(sent[1].msg, "PLAYDATE_INV", 1, true) ~= nil, "sends PLAYDATE_INV packet")
+
+                -- 3. Player GameTooltip discovery appends companion line, respects toggle, combat, and secret values
+                local addedLines = {}
+                local mockTip = {
+                    GetUnit = function() return "Thrall", "mouseover" end,
+                    AddLine = function(_, txt) addedLines[#addedLines + 1] = txt end,
+                }
+                ns.PlaymatesUI.OnTooltipUnit(mockTip)
+                T.assertEqual(#addedLines, 1, "appends Azerotchi line on hovered known peer")
+                T.assertTrue(string.find(addedLines[1], "Azerotchi: Murky (Baby", 1, true) ~= nil, "tooltip shows peer pet name, stage, and species")
+
+                -- Respects showPeerTooltip = false
+                addedLines = {}
+                ns.Store.GetSettings().showPeerTooltip = false
+                ns.PlaymatesUI.OnTooltipUnit(mockTip)
+                T.assertEqual(#addedLines, 0, "respects showPeerTooltip=false setting")
+                ns.Store.GetSettings().showPeerTooltip = true
+
+                -- Respects combat lockdown
+                addedLines = {}
+                _G.InCombatLockdown = function() return true end
+                ns.PlaymatesUI.OnTooltipUnit(mockTip)
+                T.assertEqual(#addedLines, 0, "suppresses tooltip mutation during combat lockdown")
+                _G.InCombatLockdown = nil
+
+                -- Respects secret UnitName safely
+                addedLines = {}
+                local secretName = {}
+                _G.issecretvalue = function(v) return v == secretName end
+                _G.UnitName = function() return secretName, nil end
+                ns.PlaymatesUI.OnTooltipUnit(mockTip)
+                T.assertEqual(#addedLines, 0, "ignores secret UnitName in tooltip safely")
+                _G.issecretvalue = nil
+
+                _G.C_ChatInfo = nil
+                _G.IsInGroup = nil
+                _G.IsInRaid = nil
+                _G.IsInGuild = nil
+                _G.GetNumGroupMembers = nil
+                _G.UnitIsPlayer = nil
+                _G.UnitIsUnit = nil
+            end,
+        },
     })
 end

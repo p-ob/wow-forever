@@ -22,6 +22,7 @@ local state = {
     chkMinimap = nil,
     chkSound = nil,
     chkQuietCombat = nil,
+    chkPeerTooltip = nil,
     scaleButtons = {},
     combatShellButtons = {},
     calmButtons = {},
@@ -398,6 +399,10 @@ local function buildCanvasPanel()
         state.socialButtons[i] = ctl
     end
 
+    state.chkPeerTooltip = createCheckbox(p, PAD, nextY(26), "Show companion on player tooltips", function(checked)
+        ns.Store.GetSettings().showPeerTooltip = checked
+    end)
+
     -- Quick Action Buttons
     local actionRowY = nextY(28)
     createPillButton(p, PAD, actionRowY, 130, "Open Daycare", function()
@@ -478,6 +483,7 @@ function SettingsUI.Refresh()
     if state.chkMinimap then state.chkMinimap.SetChecked(s.showMinimapButton ~= false) end
     if state.chkSound then state.chkSound.SetChecked(s.soundEnabled ~= false) end
     if state.chkQuietCombat then state.chkQuietCombat.SetChecked(s.quietInCombat ~= false) end
+    if state.chkPeerTooltip then state.chkPeerTooltip.SetChecked(s.showPeerTooltip ~= false) end
 
     for i = 1, #state.combatShellButtons do
         local ctl = state.combatShellButtons[i]

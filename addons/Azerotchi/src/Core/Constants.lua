@@ -126,6 +126,7 @@ C.HUB_TAB = {
     SHELL = "shell",
     MILESTONES = "milestones",
     JOURNAL = "journal",
+    PLAYMATES = "playmates",
 }
 
 ---Milestone rarity tiers.

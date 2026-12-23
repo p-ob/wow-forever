@@ -165,6 +165,7 @@ local function defaultSettings()
         weatherEnabled = true,
         holidayMode = "auto",
         socialMode = "all",
+        showPeerTooltip = true,
         welcomeSeen = false,
         showMinimapButton = true,
         minimapAngle = 195,

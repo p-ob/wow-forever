@@ -43,6 +43,13 @@ local TABS = {
         iconKind = "overlay",
         iconId = "quest",
     },
+    {
+        id = "playmates",
+        label = "Playmates",
+        tip = "See online party and guildmates running Azerotchi and start playdates.",
+        iconKind = "overlay",
+        iconId = "heart",
+    },
 }
 
 local frame = nil
@@ -57,7 +64,7 @@ local eventsSubscribed = false
 ---@param tabId? string
 ---@return AzerotchiHubTabId
 local function normalizeTab(tabId)
-    if tabId == "wardrobe" or tabId == "shell" or tabId == "milestones" or tabId == "journal" then
+    if tabId == "wardrobe" or tabId == "shell" or tabId == "milestones" or tabId == "journal" or tabId == "playmates" then
         return tabId
     end
     return "wardrobe"
@@ -83,6 +90,8 @@ local function getTabModule(tabId)
         return ns.MilestonesUI
     elseif tabId == "journal" then
         return ns.JournalUI
+    elseif tabId == "playmates" then
+        return ns.PlaymatesUI
     end
     return nil
 end
@@ -125,6 +134,10 @@ local function syncHeaderSubtitle()
             countFS:SetText("|cffd2bfa0" .. tostring(n) .. (n == 1 and " entry" or " entries") .. "|r")
             return
         end
+    elseif activeTab == "playmates" then
+        local n = ns.Comm and ns.Comm.GetPeerCount and ns.Comm.GetPeerCount() or 0
+        countFS:SetText("|cffffe270" .. tostring(n) .. "|r " .. (n == 1 and "Playmate" or "Playmates"))
+        return
     end
     countFS:SetText("")
 end

@@ -403,6 +403,7 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
         if ns.BackdropUI then ns.BackdropUI.Init() end
         if ns.WardrobeUI then ns.WardrobeUI.Init() end
         if ns.MilestonesUI then ns.MilestonesUI.Init() end
+        if ns.PlaymatesUI then ns.PlaymatesUI.Init() end
         if ns.SettingsUI then ns.SettingsUI.Init() end
         if ns.Hooks then ns.Hooks.Init() end
         if ns.Comm then ns.Comm.Init() end
