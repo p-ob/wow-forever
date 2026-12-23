@@ -183,6 +183,7 @@ local function loadAzerotchi(opts)
     Mock.LoadModule("addons/Azerotchi/src/World/Professions.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/World/Hooks.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/World/Comm.lua", "Azerotchi", ns)
+    Mock.LoadModule("addons/Azerotchi/src/World/Playdate.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Commands.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Init.lua", "Azerotchi", ns)
 

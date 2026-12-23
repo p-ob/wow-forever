@@ -415,7 +415,12 @@ function Animator.Create(opts)
         local cosmeticSize = nil
         local inCombat = (ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat()) or isCombatReaction
         if self.stage ~= "egg" and not inCombat and not def.hideCosmetic and reactionId ~= "swimming" and reactionId ~= "flight" then
-            local equippedId = ns.Store and ns.Store.GetEquippedCosmetic and ns.Store.GetEquippedCosmetic() or nil
+            local equippedId
+            if self.useCosmeticOverride then
+                equippedId = self.equippedCosmetic
+            else
+                equippedId = ns.Store and ns.Store.GetEquippedCosmetic and ns.Store.GetEquippedCosmetic() or nil
+            end
             local cosDef = equippedId and ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(equippedId) or nil
             if cosDef and ns.Assets and ns.Assets.GetCosmeticTexCoords then
                 local cosView = (def.anim == "idle_back") and "back" or isSideRow

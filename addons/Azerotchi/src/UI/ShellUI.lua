@@ -43,6 +43,16 @@ local skyRenderer = nil
 local petTex = nil
 local cosmeticTex = nil
 local overlayTex = nil
+local visitorPetTex = nil
+local visitorCosmeticTex = nil
+local visitorOverlayTex = nil
+local visitorAnimator = nil
+---@type { cameo: AzerotchiPlaydateCameo, elapsed: number, sceneStarted: boolean, exitStarted: boolean }?
+local visitorCameo = nil
+local CAMEO_TRANSITION_SECONDS = 0.90
+local playdatePrompt = nil
+local playdatePromptTitle = nil
+local playdateAcceptBtn = nil
 local tumbleweedTex = nil
 local tumbleClock = 0
 local portalTex = nil
@@ -822,6 +832,22 @@ local function buildShellFrame()
     overlayTex:SetPoint("TOPRIGHT", screen, "TOPRIGHT", -4, -4)
     overlayTex:Hide()
 
+    -- Secondary visiting companion slot for two-pet playdate cameos (#433)
+    visitorPetTex = screen:CreateTexture(nil, "ARTWORK")
+    visitorPetTex:SetSize(56, 56)
+    visitorPetTex:SetPoint("CENTER", screen, "CENTER", 58, 4)
+    visitorPetTex:Hide()
+
+    visitorCosmeticTex = screen:CreateTexture(nil, "OVERLAY", nil, 0)
+    visitorCosmeticTex:SetSize(24, 24)
+    visitorCosmeticTex:SetPoint("CENTER", screen, "CENTER", 58, 4)
+    visitorCosmeticTex:Hide()
+
+    visitorOverlayTex = screen:CreateTexture(nil, "OVERLAY", nil, 1)
+    visitorOverlayTex:SetSize(22, 22)
+    visitorOverlayTex:SetPoint("CENTER", screen, "CENTER", 58, 22)
+    visitorOverlayTex:Hide()
+
     -- Subtle recessed LCD inner drop shadow along top and left edges of the 3D bezel (#423)
     local topShadowAlphas = { 0.42, 0.28, 0.16, 0.08 }
     for i = 1, #topShadowAlphas do
@@ -877,6 +903,9 @@ local function buildShellFrame()
     f._petTex = petTex
     f._cosmeticTex = cosmeticTex
     f._overlayTex = overlayTex
+    f._visitorPetTex = visitorPetTex
+    f._visitorCosmeticTex = visitorCosmeticTex
+    f._visitorOverlayTex = visitorOverlayTex
     f._powerOffCurtainTex = powerOffCurtainTex
     f._powerLogoTex = powerLogoTex
     f._screenBgTex = screenBgTex
@@ -909,6 +938,31 @@ local function buildShellFrame()
     f._statusJewel = statusJewel
     f._growthBarFill = growthBarFill
     f._careButtons = careButtons
+
+    -- Non-intrusive Playdate / Wave Back prompt anchored above the shell (#433)
+    playdatePrompt = CreateFrame("Frame", nil, f)
+    playdatePrompt:SetSize(224, 48)
+    playdatePrompt:SetPoint("BOTTOM", f, "TOP", 0, 4)
+    ns.ThemeUI.ApplyCardChrome(playdatePrompt, true)
+    playdatePromptTitle = playdatePrompt:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    playdatePromptTitle:SetPoint("TOPLEFT", playdatePrompt, "TOPLEFT", 8, -6)
+    playdatePromptTitle:SetPoint("TOPRIGHT", playdatePrompt, "TOPRIGHT", -24, -6)
+    playdatePromptTitle:SetJustifyH("LEFT")
+
+    local dismissBtn = ns.ThemeUI.CreateButton(playdatePrompt, 18, 18, "x", "default", function()
+        if ns.Playdate then ns.Playdate.DismissPendingInvite() end
+    end)
+    dismissBtn:SetPoint("TOPRIGHT", playdatePrompt, "TOPRIGHT", -4, -4)
+
+    playdateAcceptBtn = ns.ThemeUI.CreateButton(playdatePrompt, 86, 20, "Wave Back", "primary", function()
+        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+        if ns.Playdate then ns.Playdate.AcceptPendingInvite() end
+    end)
+    playdateAcceptBtn:SetPoint("BOTTOMRIGHT", playdatePrompt, "BOTTOMRIGHT", -6, 5)
+    playdatePrompt:Hide()
+    f._playdatePrompt = playdatePrompt
+    f._playdatePromptTitle = playdatePromptTitle
+    f._playdateAcceptBtn = playdateAcceptBtn
 
     -- 3 curved Tamagotchi buttons aligned over shell.tga crimson buttons (disabled while Egg)
     createShellButton(f, -40, -78, 28, "Snack", "+Fullness", function()
@@ -1129,11 +1183,60 @@ local function buildShellFrame()
         local snap = nil
         if not roamHidden then
             if tumbleweedTex then tumbleweedTex:Hide() end
-            snap = animator:ApplyToTextures(petTex, overlayTex, screen, 0, 4, 38, 26, 26, cosmeticTex)
+            local hostX = 0
+            if visitorCameo and visitorAnimator and visitorPetTex then
+                visitorCameo.elapsed = visitorCameo.elapsed + (dt or 0)
+                local e = visitorCameo.elapsed
+                local dur = visitorCameo.cameo.duration or 6.0
+                local tr = CAMEO_TRANSITION_SECONDS
+                if e >= dur then
+                    ShellUI.StopVisitorCameo()
+                    if ns.Playdate and ns.Playdate.OnCameoFinished then
+                        ns.Playdate.OnCameoFinished()
+                    end
+                else
+                    local visitorX = 24
+                    if e < tr then
+                        local k = e / tr
+                        hostX = math.floor(-24 * k + 0.5)
+                        visitorX = math.floor(58 + (24 - 58) * k + 0.5)
+                        visitorAnimator:SetFacing(-1)
+                        visitorAnimator:SetBaseState("walk")
+                    elseif e < (dur - tr) then
+                        hostX = -24
+                        visitorX = 24
+                        animator:SetFacing(1)
+                        visitorAnimator:SetFacing(-1)
+                        if not visitorCameo.sceneStarted then
+                            visitorCameo.sceneStarted = true
+                            local sceneDur = math.max(1.0, dur - (tr * 2))
+                            animator:TriggerReaction(visitorCameo.cameo.hostReaction or "wave", sceneDur)
+                            visitorAnimator:TriggerReaction(visitorCameo.cameo.visitorReaction or "wave", sceneDur)
+                        end
+                    else
+                        local k = (e - (dur - tr)) / tr
+                        hostX = math.floor(-24 * (1 - k) + 0.5)
+                        visitorX = math.floor(24 + (58 - 24) * k + 0.5)
+                        if not visitorCameo.exitStarted then
+                            visitorCameo.exitStarted = true
+                            visitorAnimator:ClearReaction()
+                            visitorAnimator:SetFacing(1)
+                            visitorAnimator:SetBaseState("walk")
+                        end
+                    end
+                    visitorAnimator:Step(dt or 0)
+                    visitorPetTex:Show()
+                    visitorAnimator:ApplyToTextures(visitorPetTex, visitorOverlayTex, screen, visitorX, 4, visitorX + 14, 24, 22, visitorCosmeticTex)
+                end
+            end
+            snap = animator:ApplyToTextures(petTex, overlayTex, screen, hostX, 4, hostX + 38, 26, 26, cosmeticTex)
         elseif shellPortal then
             if tumbleweedTex then tumbleweedTex:Hide() end
         else
             stepTumbleweed(dt)
+        end
+        if playdatePrompt and playdatePrompt:IsShown() and ns.Playdate and not ns.Playdate.GetPendingInvite() then
+            playdatePrompt:Hide()
         end
         stepRuneGlow(dt, activePet)
         if powerOnState then
@@ -1761,4 +1864,62 @@ function ShellUI.Refresh()
             end
         end
     end
+end
+
+---@param cameo AzerotchiPlaydateCameo
+function ShellUI.StartVisitorCameo(cameo)
+    if not shellFrame or type(cameo) ~= "table" then
+        return
+    end
+    visitorAnimator = ns.Animator.Create({
+        species = cameo.species,
+        stage = cameo.stage,
+        facing = -1,
+    })
+    visitorAnimator.useCosmeticOverride = true
+    visitorAnimator.equippedCosmetic = cameo.cosmetic
+    visitorCameo = {
+        cameo = cameo,
+        elapsed = 0,
+        sceneStarted = false,
+        exitStarted = false,
+    }
+    if visitorPetTex then
+        visitorPetTex:Show()
+    end
+end
+
+function ShellUI.StopVisitorCameo()
+    visitorCameo = nil
+    visitorAnimator = nil
+    if visitorPetTex then visitorPetTex:Hide() end
+    if visitorCosmeticTex then visitorCosmeticTex:Hide() end
+    if visitorOverlayTex then visitorOverlayTex:Hide() end
+end
+
+---@return boolean
+function ShellUI.IsVisitorCameoActive()
+    return visitorCameo ~= nil
+end
+
+function ShellUI.RefreshPlaydatePrompt()
+    if not playdatePrompt then
+        return
+    end
+    local inv = ns.Playdate and ns.Playdate.GetPendingInvite and ns.Playdate.GetPendingInvite() or nil
+    if not inv or inCombatState then
+        playdatePrompt:Hide()
+        return
+    end
+    if playdatePromptTitle then
+        if inv.kind == "wave" then
+            playdatePromptTitle:SetText("|cffffd166" .. inv.ownerName .. "'s " .. inv.petName .. "|r waved!")
+        else
+            playdatePromptTitle:SetText("|cffffd166" .. inv.ownerName .. "'s " .. inv.petName .. "|r wants to play!")
+        end
+    end
+    if playdateAcceptBtn and playdateAcceptBtn._txt then
+        playdateAcceptBtn._txt:SetText(inv.kind == "wave" and "Wave Back" or "Accept")
+    end
+    playdatePrompt:Show()
 end

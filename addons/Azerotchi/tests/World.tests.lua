@@ -4999,5 +4999,124 @@ return function(T)
                 _G.GetNumGroupMembers = nil
             end,
         },
+        {
+            name = "Live two-pet playdates, dual-pet ShellUI/RoamUI cameos, Wave Back prompt & Pet Journal (#433)",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 400000, playerName = "Aeloria", realmName = "Forever" })
+                local pet = ns.Store.AdoptEgg("gryphon", "Sir Poopsalot", 400000)
+                pet.stage = "adult"
+
+                local sent = {}
+                _G.C_ChatInfo = {
+                    RegisterAddonMessagePrefix = function() return 0 end,
+                    IsAddonMessagePrefixRegistered = function() return true end,
+                    SendAddonMessage = function(prefix, msg, channel, target)
+                        sent[#sent + 1] = { prefix = prefix, msg = msg, channel = channel, target = target }
+                        return 0
+                    end,
+                    InChatMessagingLockdown = function() return false end,
+                }
+                _G.IsInGroup = function() return true end
+                _G.IsInRaid = function() return false end
+                _G.IsInGuild = function() return true end
+                _G.GetNumGroupMembers = function() return 2 end
+                _G.UnitName = function(unit)
+                    if unit == "player" then return "Aeloria", "Forever" end
+                    if unit == "party1" then return "Thrall", "Forever" end
+                    return nil
+                end
+
+                ns.ShellUI.Init()
+                ns.RoamUI.Init()
+                ns.Hooks.Init()
+                ns.Comm.Init()
+                ns.Playdate.Init()
+                ns.ShellUI.Show()
+
+                -- Cache Thrall's Baby Murloc wearing an Explorer's Aviator Goggles cosmetic
+                local thrallHello = ns.Comm.EncodePacket("HELLO", { "murloc", "baby", "Murky", "explorer_goggles", "bronze", "happy", "1" })
+                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallHello, "PARTY", "Thrall-Forever", 400005, 105.0), "caches peer Thrall")
+
+                -- 1. Incoming PLAYDATE_INV shows non-intrusive prompt; Accept sends PLAYDATE_ACC & starts dual-pet ShellUI cameo
+                local invPayload = ns.Comm.EncodePacket("PLAYDATE_INV", { "dance" })
+                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", invPayload, "WHISPER", "Thrall-Forever", 400010, 110.0), "receives PLAYDATE_INV")
+                local pending = ns.Playdate.GetPendingInvite()
+                T.assertNotNil(pending, "sets pending playdate invite")
+                T.assertEqual(pending.scene, "dance", "preserves invited scene")
+                local sf = env.frames["AzerotchiShellFrame"]
+                T.assertTrue(sf._playdatePrompt.shown, "shows non-intrusive Playdate prompt above shell")
+                T.assertTrue(string.find(sf._playdatePromptTitle.text, "Murky", 1, true) ~= nil, "prompt names visiting pet")
+
+                local playdateEvents = 0
+                ns.Events.On(ns.C.EVENT.ON_PLAYDATE_COMPLETE, function() playdateEvents = playdateEvents + 1 end)
+
+                sent = {}
+                T.assertTrue(ns.Playdate.AcceptPendingInvite(400012), "accepts pending invite")
+                T.assertFalse(sf._playdatePrompt.shown, "hides prompt after accepting")
+                T.assertEqual(#sent, 1, "sends PLAYDATE_ACC back to inviter")
+                T.assertTrue(string.find(sent[1].msg, "PLAYDATE_ACC\tdance", 1, true) ~= nil, "PLAYDATE_ACC echoes scene")
+                T.assertTrue(ns.ShellUI.IsVisitorCameoActive(), "starts dual-pet visitor cameo in ShellUI")
+                T.assertEqual(playdateEvents, 1, "emits ON_PLAYDATE_COMPLETE")
+
+                -- Step ShellUI through enter -> scene -> exit; visitor renders with species sprite + cosmetic
+                sf.scripts.OnUpdate(sf, 0.5)
+                T.assertTrue(sf._visitorPetTex.shown, "visitor pet texture visible during enter")
+                sf.scripts.OnUpdate(sf, 1.0)
+                T.assertTrue(string.find(sf._visitorPetTex.texture or "", "murloc", 1, true) ~= nil, "visitor uses peer's real species texture")
+                T.assertTrue(sf._visitorCosmeticTex.shown, "visitor wears peer's equipped cosmetic")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "dance", "host plays choreographed dance scene")
+
+                -- Pet Journal records deduplicated playdate memory
+                local worldLog = ns.Store.GetLog(pet, "world")
+                local foundPlaydateLog = false
+                for i = 1, #worldLog do
+                    if string.find(worldLog[i].text or "", "Playdate with Murky", 1, true) then
+                        foundPlaydateLog = true
+                        break
+                    end
+                end
+                T.assertTrue(foundPlaydateLog, "records Pet Journal playdate memory")
+
+                -- Finishing cameo duration cleans up visitor textures
+                sf.scripts.OnUpdate(sf, 6.0)
+                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "cameo finishes cleanly after duration")
+                T.assertFalse(sf._visitorPetTex.shown, "hides visitor texture after cameo exit")
+
+                -- 2. Roaming playdate cameo opens mini portal beside roaming companion & cleans up on Contain
+                ns.RoamUI.LetOut(true)
+                T.assertTrue(ns.RoamUI.IsUncontained(), "companion is roaming")
+                local thrallPeer = ns.Comm.GetPeer("Thrall-Forever", 400030)
+                T.assertTrue(ns.Playdate.StartLocalCameo(thrallPeer, "campfire", 400030), "starts roaming cameo (falling back from shell-only campfire to wave)")
+                T.assertTrue(ns.RoamUI.IsVisitorCameoActive(), "RoamUI activates visitor cameo")
+                ns.RoamUI.Step(0.25)
+                local rf = env.frames["AzerotchiRoamFrame"]
+                T.assertTrue(rf._visitorPortalTex.shown, "roaming cameo opens mini visitor portal")
+                T.assertTrue(rf._visitorPetTex.shown, "roaming cameo shows visiting companion")
+                ns.RoamUI.Contain("manual")
+                T.assertFalse(ns.RoamUI.IsVisitorCameoActive(), "Contain cleanly stops roaming cameo")
+
+                -- 3. Combat cancels active cameo and suppresses new playdates
+                T.assertTrue(ns.Playdate.StartLocalCameo(thrallPeer, "snack", 400040), "starts snack cameo in shell")
+                T.assertTrue(ns.ShellUI.IsVisitorCameoActive(), "snack cameo active")
+                ns.Events.Emit(ns.C.EVENT.ON_COMBAT_START, 400042)
+                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "combat cancels active cameo")
+                _G.InCombatLockdown = function() return true end
+                T.assertFalse(ns.Playdate.CanStartPlaydate(), "cannot start playdate during combat lockdown")
+                T.assertFalse(ns.Playdate.StartLocalCameo(thrallPeer, "wave", 400045), "StartLocalCameo blocked during combat")
+                _G.InCombatLockdown = nil
+
+                -- 4. WavePeer sends WAVE and enforces action cooldown
+                sent = {}
+                T.assertTrue(ns.Playdate.WavePeer("Thrall-Forever", 400060), "WavePeer sends WAVE")
+                T.assertEqual(#sent, 1, "WavePeer dispatches 1 WHISPER packet")
+                T.assertFalse(ns.Playdate.WavePeer("Thrall-Forever", 400062), "WavePeer enforces 10s per-peer cooldown")
+
+                _G.C_ChatInfo = nil
+                _G.IsInGroup = nil
+                _G.IsInRaid = nil
+                _G.IsInGuild = nil
+                _G.GetNumGroupMembers = nil
+            end,
+        },
     })
 end

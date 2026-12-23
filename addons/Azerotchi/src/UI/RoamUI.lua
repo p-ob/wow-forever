@@ -35,6 +35,14 @@ local petTex = nil
 local cosmeticTex = nil
 local overlayTex = nil
 local portalTex = nil
+local visitorPortalTex = nil
+local visitorPetTex = nil
+local visitorCosmeticTex = nil
+local visitorOverlayTex = nil
+local visitorAnimator = nil
+---@type { cameo: AzerotchiPlaydateCameo, elapsed: number, side: integer, sceneStarted: boolean }?
+local visitorCameo = nil
+local VISITOR_PORTAL_DUR = 0.55
 local animator = nil
 local renderedPetId = nil
 
@@ -370,9 +378,34 @@ local function buildRoamFrame()
     overlayTex:SetPoint("TOPRIGHT", f, "TOPRIGHT", 6, 10)
     overlayTex:Hide()
 
+    -- Secondary visiting companion slot for roaming playdate cameos (#433)
+    visitorPortalTex = f:CreateTexture(nil, "BORDER")
+    visitorPortalTex:SetSize(48, 48)
+    visitorPortalTex:SetPoint("CENTER", f, "CENTER", 44, 0)
+    visitorPortalTex:Hide()
+
+    visitorPetTex = f:CreateTexture(nil, "ARTWORK")
+    visitorPetTex:SetSize(56, 56)
+    visitorPetTex:SetPoint("CENTER", f, "CENTER", 44, 0)
+    visitorPetTex:Hide()
+
+    visitorCosmeticTex = f:CreateTexture(nil, "OVERLAY", nil, 0)
+    visitorCosmeticTex:SetSize(24, 24)
+    visitorCosmeticTex:SetPoint("CENTER", f, "CENTER", 44, 0)
+    visitorCosmeticTex:Hide()
+
+    visitorOverlayTex = f:CreateTexture(nil, "OVERLAY", nil, 1)
+    visitorOverlayTex:SetSize(22, 22)
+    visitorOverlayTex:SetPoint("CENTER", f, "CENTER", 56, 20)
+    visitorOverlayTex:Hide()
+
     f._petTex = petTex
     f._cosmeticTex = cosmeticTex
     f._overlayTex = overlayTex
+    f._visitorPortalTex = visitorPortalTex
+    f._visitorPetTex = visitorPetTex
+    f._visitorCosmeticTex = visitorCosmeticTex
+    f._visitorOverlayTex = visitorOverlayTex
 
     f:SetScript("OnClick", function(_, button)
         if button == "RightButton" then
@@ -492,6 +525,7 @@ end
 ---@param reason? string
 ---@param now? number
 function RoamUI.Contain(reason, now)
+    RoamUI.StopVisitorCameo()
     local wasOut = state.uncontained
     state.uncontained = false
     state.hop = nil
@@ -774,7 +808,7 @@ function RoamUI.Step(dt)
         end
     end
 
-    local hasReaction = animator.activeReaction ~= nil
+    local hasReaction = (animator.activeReaction ~= nil) or (visitorCameo ~= nil)
     if not hasReaction then
         -- In Explore UI ("multi") mode, periodically hop to another visible UI component!
         local mode = ns.Store.GetSettings().roamPerch or "multi"
@@ -824,6 +858,66 @@ function RoamUI.Step(dt)
 
     animator:Step(dt)
     animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24, nil, cosmeticTex)
+
+    if visitorCameo and visitorAnimator and visitorPetTex then
+        visitorCameo.elapsed = visitorCameo.elapsed + (dt or 0)
+        local e = visitorCameo.elapsed
+        local dur = visitorCameo.cameo.duration or 6.0
+        local pDur = VISITOR_PORTAL_DUR
+        local ox = visitorCameo.side * 44
+        if e >= dur then
+            RoamUI.StopVisitorCameo()
+            if ns.Playdate and ns.Playdate.OnCameoFinished then
+                ns.Playdate.OnCameoFinished()
+            end
+        else
+            animator:SetFacing(visitorCameo.side)
+            visitorAnimator:SetFacing(-visitorCameo.side)
+            if e < pDur then
+                local frac = e / pDur
+                if visitorPortalTex then
+                    local pFrame = (math.floor(e * 10) % 2 == 0) and "portal_1" or "portal_2"
+                    local pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetOverlayTexCoords(pFrame)
+                    if pTex then
+                        visitorPortalTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
+                        visitorPortalTex:SetTexCoord(pu1, pu2, pv1, pv2)
+                    end
+                    visitorPortalTex:ClearAllPoints()
+                    visitorPortalTex:SetPoint("CENTER", roamFrame, "CENTER", ox, 0)
+                    visitorPortalTex:Show()
+                end
+                visitorPetTex:Show()
+                if visitorPetTex.SetAlpha then visitorPetTex:SetAlpha(math.min(1, 0.25 + frac * 0.75)) end
+            elseif e < (dur - pDur) then
+                if visitorPortalTex then visitorPortalTex:Hide() end
+                if visitorPetTex.SetAlpha then visitorPetTex:SetAlpha(1) end
+                if not visitorCameo.sceneStarted then
+                    visitorCameo.sceneStarted = true
+                    local sceneDur = math.max(1.0, dur - (pDur * 2))
+                    animator:TriggerReaction(visitorCameo.cameo.hostReaction or "wave", sceneDur)
+                    visitorAnimator:TriggerReaction(visitorCameo.cameo.visitorReaction or "wave", sceneDur)
+                end
+                visitorPetTex:Show()
+            else
+                local frac = (e - (dur - pDur)) / pDur
+                if visitorPortalTex then
+                    local pFrame = (math.floor(e * 10) % 2 == 0) and "portal_1" or "portal_2"
+                    local pTex, pu1, pu2, pv1, pv2 = ns.Assets.GetOverlayTexCoords(pFrame)
+                    if pTex then
+                        visitorPortalTex:SetTexture(pTex, "CLAMP", "CLAMP", "NEAREST")
+                        visitorPortalTex:SetTexCoord(pu1, pu2, pv1, pv2)
+                    end
+                    visitorPortalTex:ClearAllPoints()
+                    visitorPortalTex:SetPoint("CENTER", roamFrame, "CENTER", ox, 0)
+                    visitorPortalTex:Show()
+                end
+                visitorPetTex:Show()
+                if visitorPetTex.SetAlpha then visitorPetTex:SetAlpha(math.max(0.1, 1 - frac)) end
+            end
+            visitorAnimator:Step(dt or 0)
+            visitorAnimator:ApplyToTextures(visitorPetTex, visitorOverlayTex, roamFrame, ox, 0, ox + 12, 22, 22, visitorCosmeticTex)
+        end
+    end
 end
 
 function RoamUI.Refresh()
@@ -867,4 +961,49 @@ end
 ---@return number
 function RoamUI.GetPosX()
     return state.posX
+end
+
+---@param cameo AzerotchiPlaydateCameo
+function RoamUI.StartVisitorCameo(cameo)
+    if not roamFrame or not state.uncontained or type(cameo) ~= "table" then
+        return
+    end
+    local perch = state.currentPerch
+    local side = 1
+    if perch and (state.posX + 52) > perch.maxX then
+        side = -1
+    end
+    visitorAnimator = ns.Animator.Create({
+        species = cameo.species,
+        stage = cameo.stage,
+        facing = -side,
+    })
+    visitorAnimator.useCosmeticOverride = true
+    visitorAnimator.equippedCosmetic = cameo.cosmetic
+    visitorCameo = {
+        cameo = cameo,
+        elapsed = 0,
+        side = side,
+        sceneStarted = false,
+    }
+    if visitorPetTex then
+        visitorPetTex:Show()
+    end
+end
+
+function RoamUI.StopVisitorCameo()
+    visitorCameo = nil
+    visitorAnimator = nil
+    if visitorPortalTex then visitorPortalTex:Hide() end
+    if visitorPetTex then
+        visitorPetTex:Hide()
+        if visitorPetTex.SetAlpha then visitorPetTex:SetAlpha(1) end
+    end
+    if visitorCosmeticTex then visitorCosmeticTex:Hide() end
+    if visitorOverlayTex then visitorOverlayTex:Hide() end
+end
+
+---@return boolean
+function RoamUI.IsVisitorCameoActive()
+    return visitorCameo ~= nil
 end
