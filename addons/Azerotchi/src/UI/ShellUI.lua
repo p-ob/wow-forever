@@ -1408,7 +1408,9 @@ local function buildShellFrame()
                     end
                     visitorAnimator:Advance(dt or 0)
                     visitorPetTex:Show()
-                    visitorAnimator:ApplyToTextures(visitorPetTex, visitorOverlayTex, screen, visitorX, 4, visitorX + 14, 24, 22, visitorCosmeticTex)
+                    -- 56px visitor sprite: project worn gear linearly in Storybook mode while preserving Classic Pixel placement (#469)
+                    local visSize = ns.Assets.IsStorybookEnabled() and 56 or nil
+                    visitorAnimator:ApplyToTextures(visitorPetTex, visitorOverlayTex, screen, visitorX, 4, visitorX + 14, 24, 22, visitorCosmeticTex, visSize)
                 end
             end
             snap = animator:ApplyToTextures(petTex, overlayTex, screen, hostX, 4, hostX + 38, 26, 26, cosmeticTex)

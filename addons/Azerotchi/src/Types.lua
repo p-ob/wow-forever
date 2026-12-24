@@ -400,6 +400,7 @@ AzerotchiDB = nil
 ---@field noLoop? boolean
 ---@field hideCosmetic? boolean
 ---@field overlayTint? number[]
+---@field socket? AzerotchiSocketId
 
 ---@class AzerotchiRenderSnapshot
 ---@field reactionId AzerotchiReactionId
@@ -491,6 +492,62 @@ AzerotchiDB = nil
 ---@field stageHeadAnchor? table<"adult"|"baby", table<string, { dx?: number, dy?: number, scale?: number, absolute?: boolean }>>
 ---@field frameHeadBob? table<string, any>
 
+---Wearable attach point on a companion rig (#469).
+---@alias AzerotchiSocketId "crown"|"eyes"|"neck"|"hull"
+
+---Normalized [-0.5, +0.5] sprite coordinates (Y-up, relative to the sampled cell center) for every socket on one frame.
+---@class AzerotchiRigFrameSockets
+---@field crown number[]
+---@field eyes number[]
+---@field neck number[]
+---@field hull number[]
+
+---Baked Storybook rig (generated Species\<id>\StorybookRig.lua).
+---@class AzerotchiStorybookRig
+---@field stageScale { baby: number, adult: number }
+---@field sockets table<"baby"|"adult", table<string, AzerotchiRigFrameSockets[]>>
+
+---@class AzerotchiPaperdollRequest
+---@field species? AzerotchiEggChoice
+---@field stage? AzerotchiStage
+---@field animRow? AzerotchiAnimRow
+---@field frameIndex? integer
+---@field flipX? boolean
+---@field socket? AzerotchiSocketId
+---@field baseX? number
+---@field baseY? number
+---@field baseSize? number
+---@field defaultSize? number
+---@field canonical? boolean
+---@field anchored? boolean
+
+---@alias AzerotchiPaperdollMode "socket"|"rig"|"legacy"|"static"
+
+---Worn item placement in 64px reference units (Y-up, relative to the sprite center).
+---@class AzerotchiPaperdollPlacement
+---@field x number
+---@field y number
+---@field size? number
+---@field socket AzerotchiSocketId
+---@field mode AzerotchiPaperdollMode
+
+---@class AzerotchiPaperdollModule
+---@field REFERENCE_PX number
+---@field SOCKETS AzerotchiSocketId[]
+---@field CANONICAL_RIM table<AzerotchiSocketId, number>
+---@field LEGACY_CROWN_BASELINE_Y number
+---@field NormalizeSocket fun(socket?: string): AzerotchiSocketId
+---@field GetSocket fun(def?: { socket?: AzerotchiSocketId }): AzerotchiSocketId
+---@field GetRig fun(speciesId?: AzerotchiEggChoice): AzerotchiStorybookRig?
+---@field GetSocketPoint fun(speciesId?: AzerotchiEggChoice, stage?: AzerotchiStage, animRow?: AzerotchiAnimRow, frameIndex?: integer, socket?: AzerotchiSocketId): number?, number?, number?
+---@field Compute fun(req: AzerotchiPaperdollRequest, out?: AzerotchiPaperdollPlacement): AzerotchiPaperdollPlacement
+---@field Project fun(v: number, spriteSizePx?: number): number
+---@field Apply fun(region: any, anchor: any, spriteSizePx: number, placement: AzerotchiPaperdollPlacement, originX?: number, originY?: number, defaultSize?: number): number, number, number?
+---@field ResolveCosmetic fun(cosDef: AzerotchiCosmeticDef, isSide?: boolean): number, number, number?, AzerotchiSocketId, boolean
+---@field ResolveWornOverlay fun(def: AzerotchiReactionDef, overlayId?: AzerotchiOverlayId|AzerotchiCosmeticId): number, number, number?, AzerotchiSocketId, boolean
+---@field PlaceCosmetic fun(cosDef: AzerotchiCosmeticDef, species?: AzerotchiEggChoice, stage?: AzerotchiStage, animRow?: AzerotchiAnimRow, frameIndex?: integer, flipX?: boolean, isSide?: boolean, out?: AzerotchiPaperdollPlacement): AzerotchiPaperdollPlacement
+---@field PlaceWornOverlay fun(def: AzerotchiReactionDef, overlayId?: AzerotchiOverlayId|AzerotchiCosmeticId, species?: AzerotchiEggChoice, stage?: AzerotchiStage, animRow?: AzerotchiAnimRow, frameIndex?: integer, flipX?: boolean, out?: AzerotchiPaperdollPlacement): AzerotchiPaperdollPlacement
+
 ---@class AzerotchiStorybookBackdropEntry
 ---@field texture string
 ---@field col? integer
@@ -520,6 +577,7 @@ AzerotchiDB = nil
 ---@field sideOverlayX? number
 ---@field sideOverlayY? number
 ---@field overlaySize? number
+---@field canonicalRim? boolean
 
 ---@class AzerotchiStorybookEggEntry
 ---@field texture string
@@ -538,10 +596,12 @@ AzerotchiDB = nil
 ---@field cellWidth? integer
 ---@field cellHeight? integer
 ---@field gutterPx? number
+---@field canonicalRim? boolean
 
 ---@class AzerotchiAssetsModule
 ---@field TEXTURES { shell: string, shellRunes: string, shellButtons: string, backdrops: string, overlays: string, cosmetics: string, milestoneIcons: string, eggs: string, pets: table<AzerotchiSpeciesId, string> }
 ---@field STORYBOOK_PETS table<AzerotchiSpeciesId, AzerotchiStorybookPetEntry>
+---@field STORYBOOK_RIGS table<AzerotchiSpeciesId, AzerotchiStorybookRig>
 ---@field STORYBOOK_BACKDROPS table<AzerotchiBackdropId, AzerotchiStorybookBackdropEntry>
 ---@field STORYBOOK_COSMETICS table<AzerotchiCosmeticId, AzerotchiStorybookCosmeticEntry>
 ---@field STORYBOOK_EGGS table<AzerotchiEggChoice, AzerotchiStorybookEggEntry>
@@ -624,7 +684,7 @@ AzerotchiDB = nil
 ---@field Advance fun(self: AzerotchiAnimatorInstance, dt: number)
 ---@field Step fun(self: AzerotchiAnimatorInstance, dt: number): AzerotchiRenderSnapshot
 ---@field GetRenderSnapshot fun(self: AzerotchiAnimatorInstance): AzerotchiRenderSnapshot
----@field ApplyToTextures fun(self: AzerotchiAnimatorInstance, petTex: any, overlayTex?: any, anchorFrame?: any, baseX?: number, baseY?: number, overlayBaseX?: number, overlayBaseY?: number, defaultOverlaySize?: number, cosmeticTex?: any): AzerotchiRenderSnapshot
+---@field ApplyToTextures fun(self: AzerotchiAnimatorInstance, petTex: any, overlayTex?: any, anchorFrame?: any, baseX?: number, baseY?: number, overlayBaseX?: number, overlayBaseY?: number, defaultOverlaySize?: number, cosmeticTex?: any, spriteSizePx?: number): AzerotchiRenderSnapshot
 
 ---@class AzerotchiAnimatorModule
 ---@field Create fun(opts?: { species?: AzerotchiEggChoice, stage?: AzerotchiStage, baseState?: AzerotchiReactionId, facing?: integer }): AzerotchiAnimatorInstance
@@ -848,6 +908,7 @@ AzerotchiDB = nil
 ---@field sideOverlayX? number
 ---@field sideOverlayY? number
 ---@field overlaySize? number
+---@field socket? AzerotchiSocketId
 
 ---@class AzerotchiMilestoneDef
 ---@field id string
@@ -1109,6 +1170,7 @@ AzerotchiDB = nil
 ---@field Species AzerotchiSpeciesModule
 ---@field Sim AzerotchiSimModule
 ---@field Assets AzerotchiAssetsModule
+---@field Paperdoll AzerotchiPaperdollModule
 ---@field Environment AzerotchiEnvironmentModule
 ---@field Biomes AzerotchiBiomesModule
 ---@field Loadout AzerotchiLoadoutModule

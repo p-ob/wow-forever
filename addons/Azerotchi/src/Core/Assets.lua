@@ -41,6 +41,8 @@ Assets.TEXTURES = {
 -- Per-asset Storybook registries (#461). Assets registered here resolve with
 -- LINEAR filtering and bleed-free UV gutter insets when settings.artStyle == "storybook";
 -- any unmigrated asset falls back automatically to its classic pixel texture + NEAREST.
+-- Wearable placement for migrated species comes from baked rig sockets in STORYBOOK_RIGS
+-- (generated Species\<id>\StorybookRig.lua, consumed by ns.Paperdoll, #469).
 ---@type table<AzerotchiSpeciesId, AzerotchiStorybookPetEntry>
 Assets.STORYBOOK_PETS = {
     gryphon = {
@@ -50,73 +52,12 @@ Assets.STORYBOOK_PETS = {
         cellWidth = 128,
         cellHeight = 128,
         gutterPx = 2,
-        absoluteAnchors = true,
-        stageHeadAnchor = {
-            baby = {
-                front = { dx = 0, dy = -12, scale = 0.85, absolute = true },
-                sleep = { dx = 1, dy = -23, scale = 0.85, absolute = true },
-                walk_side = { dx = 6, dy = -10, scale = 0.85, absolute = true },
-                sit_side = { dx = 6, dy = -14, scale = 0.85, absolute = true },
-                work_side = { dx = 7, dy = -12, scale = 0.85, absolute = true },
-                fly_side = { dx = 5, dy = -5, scale = 0.85, absolute = true },
-            },
-            adult = {
-                front = { dx = 0, dy = -6, scale = 1, absolute = true },
-                sleep = { dx = 1, dy = -18, scale = 1, absolute = true },
-                walk_side = { dx = 8, dy = -4, scale = 1, absolute = true },
-                sit_side = { dx = 7, dy = -9, scale = 1, absolute = true },
-                work_side = { dx = 9, dy = -6, scale = 1, absolute = true },
-                fly_side = { dx = 7, dy = 2, scale = 1, absolute = true },
-            },
-        },
-        frameHeadBob = {
-            baby = {
-                idle = { { 0, 0 }, { 2, 0 }, { 1, 0 }, { 0, 0 } },
-                happy = { { -1, 0 }, { 3, 0 }, { 6, 0 }, { 3, 0 } },
-                eat = { { 0, 0 }, { -2, 1 }, { 0, 0 }, { -2, 1 } },
-                sleep = { { 0, 0 }, { 0, 0 }, { -1, 0 }, { -1, 0 } },
-                scared = { { -2, -2 }, { -2, 2 }, { -2, -2 }, { -2, 2 } },
-                grumpy = { { -1, -1 }, { -1, -1 }, { -2, -1 }, { -1, -1 } },
-                walk = { { 0, -1 }, { 2, 0 }, { 0, 1 }, { 2, 0 } },
-                emote = { { 0, 0 }, { 2, -2 }, { 1, 0 }, { 2, 2 } },
-                work_side = { { 0, 0 }, { -3, 1 }, { 0, 0 }, { -3, 1 } },
-                walk_side = { { 0, 0 }, { 2, 0 }, { 0, 0 }, { 2, 0 } },
-                sit_side = { { 0, 0 }, { 0, 0 }, { -1, 0 }, { 0, 0 } },
-                fly_side = { { 0, 0 }, { 3, -1 }, { 0, 0 }, { -2, 1 } },
-                idle_back = { { 0, 0 }, { 1, 0 }, { 0, 0 }, { 1, 0 } },
-                dance = { { 0, 0 }, { 3, -4 }, { 1, 0 }, { 3, 4 } },
-                death = { { -1, 0 }, { -3, 4 }, { -10, 8 }, { -16, 8 } },
-                spirit = { { 2, 0 }, { 4, 0 }, { 4, 0 }, { 2, 0 } },
-                idle_look = { { 0, 0 }, { 0, -3 }, { 0, 3 }, { 0, 0 } },
-                idle_stretch = { { 0, 0 }, { 2, 0 }, { 1, 0 }, { 0, 0 } },
-                idle_fidget = { { 0, 0 }, { -1, -1 }, { 3, 1 }, { 0, 0 } },
-                idle_groom = { { 0, 0 }, { -3, 1 }, { -3, -1 }, { 0, 0 } },
-            },
-            adult = {
-                idle = { { 0, 0 }, { 2, 0 }, { 2, 0 }, { 0, 0 } },
-                happy = { { -1, 0 }, { 4, 0 }, { 7, 0 }, { 3, 0 } },
-                eat = { { 0, 0 }, { -3, 2 }, { 0, -1 }, { -3, 2 } },
-                sleep = { { 0, 0 }, { 0, 0 }, { -2, 0 }, { -1, 0 } },
-                scared = { { -2, -3 }, { -2, 3 }, { -2, -3 }, { -2, 3 } },
-                grumpy = { { -1, -1 }, { -1, -1 }, { -2, -1 }, { -1, -1 } },
-                walk = { { 0, -1 }, { 2, 0 }, { 0, 1 }, { 2, 0 } },
-                emote = { { 0, 0 }, { 3, -2 }, { 1, 0 }, { 3, 2 } },
-                work_side = { { 0, 0 }, { -3, 1 }, { 0, 0 }, { -3, 1 } },
-                walk_side = { { 0, 0 }, { 2, 0 }, { 0, 0 }, { 2, 0 } },
-                sit_side = { { 0, 0 }, { 0, 0 }, { -1, 0 }, { 0, 0 } },
-                fly_side = { { 0, 0 }, { 3, -1 }, { 0, 0 }, { -3, 2 } },
-                idle_back = { { 0, 0 }, { 1, 0 }, { 0, 0 }, { 1, 0 } },
-                dance = { { 1, 0 }, { 4, -5 }, { 2, 0 }, { 4, 5 } },
-                death = { { -1, 0 }, { -4, 5 }, { -12, 10 }, { -19, 9 } },
-                spirit = { { 2, 0 }, { 4, 0 }, { 4, 0 }, { 2, 0 } },
-                idle_look = { { 0, 0 }, { 0, -4 }, { 0, 4 }, { 0, 0 } },
-                idle_stretch = { { 0, 0 }, { 2, 0 }, { 1, 0 }, { 0, 0 } },
-                idle_fidget = { { 0, 0 }, { -2, -1 }, { 3, 1 }, { 0, 0 } },
-                idle_groom = { { 0, 0 }, { -3, 1 }, { -3, -1 }, { 0, 0 } },
-            },
-        },
     },
 }
+-- Baked per-stage/per-pose/per-frame rig sockets (crown, eyes, neck, hull) keyed by species.
+-- Populated by the generated Species\<id>\StorybookRig.lua files loaded right after this module.
+---@type table<AzerotchiSpeciesId, AzerotchiStorybookRig>
+Assets.STORYBOOK_RIGS = {}
 ---@type table<AzerotchiBackdropId, AzerotchiStorybookBackdropEntry>
 Assets.STORYBOOK_BACKDROPS = {
     forest     = { texture = TEX_ROOT .. "backdrops_storybook.tga", col = 0, row = 0, cols = 4, rows = 4, texWidth = 1024, texHeight = 1024, gutterPx = 2 },
@@ -134,6 +75,9 @@ Assets.STORYBOOK_BACKDROPS = {
     coastal    = { texture = TEX_ROOT .. "backdrops_storybook.tga", col = 0, row = 3, cols = 4, rows = 4, texWidth = 1024, texHeight = 1024, gutterPx = 2 },
     graveyard  = { texture = TEX_ROOT .. "backdrops_storybook.tga", col = 1, row = 3, cols = 4, rows = 4, texWidth = 1024, texHeight = 1024, gutterPx = 2 },
 }
+-- Storybook wearables are stamped by art/process_storybook_cosmetics.ps1 so each cell's contact
+-- rim sits on Paperdoll.CANONICAL_RIM for its socket (canonicalRim = true): placement on rigged
+-- species comes entirely from the rig socket, with no per-item overlayX / overlayY offsets (#469).
 ---@type table<AzerotchiCosmeticId, AzerotchiStorybookCosmeticEntry>
 Assets.STORYBOOK_COSMETICS = {
     dungeon_crown = {
@@ -147,6 +91,7 @@ Assets.STORYBOOK_COSMETICS = {
         cellHeight = 64,
         gutterPx = 2,
         overlaySize = 28,
+        canonicalRim = true,
     },
     tavern_scarf = {
         texture = TEX_ROOT .. "cosmetics_storybook.tga",
@@ -158,11 +103,13 @@ Assets.STORYBOOK_COSMETICS = {
         cellWidth = 64,
         cellHeight = 64,
         gutterPx = 2,
+        -- Fallback offsets for unmigrated species in Storybook mode (ignored on rigged species, which use the neck socket)
         overlayX = 0,
         overlayY = -16,
         sideOverlayX = 4,
         sideOverlayY = -13,
         overlaySize = 26,
+        canonicalRim = true,
     },
 }
 ---@type table<AzerotchiEggChoice, AzerotchiStorybookEggEntry>
@@ -513,6 +460,7 @@ Assets.REACTIONS = {
         priority = 26,
         backdrop = "underwater",
         overlayMode = "worn",
+        socket = "eyes",
         overlayX = 6,
         overlayY = 13,
         overlaySize = 30,
@@ -528,6 +476,7 @@ Assets.REACTIONS = {
         backdrop = "ocean",
         petOffsetY = 0,
         overlayMode = "worn",
+        socket = "hull",
         overlayX = 0,
         overlayY = -18,
         overlaySize = 52,
@@ -541,6 +490,7 @@ Assets.REACTIONS = {
         priority = 38,
         backdrop = "sky",
         overlayMode = "worn",
+        socket = "eyes",
         overlayX = 7,
         overlayY = 7,
         overlaySize = 26,
