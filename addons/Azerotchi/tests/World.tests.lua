@@ -4797,10 +4797,10 @@ return function(T)
                     Show = function() end,
                     Hide = function() end,
                 }
+                ns.ShellUI.Init()
                 local sf = _G.AzerotchiShellFrame
-                if sf and sf.scripts and sf.scripts.OnEnter then
-                    sf.scripts.OnEnter(sf)
-                end
+                T.assertTrue(sf ~= nil and sf.scripts and sf.scripts.OnEnter ~= nil, "ShellUI frame initialized with OnEnter tooltip handler")
+                sf.scripts.OnEnter(sf)
                 local sawTotalTip = false
                 for i = 1, #tipLines do
                     if string.find(tipLines[i], "9,009 total", 1, true) then
