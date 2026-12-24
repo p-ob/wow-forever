@@ -656,6 +656,9 @@ function Extract-StagePartKit([string]$sheetPath, $gridSpec, $cellsSpec) {
         if ($kit.ContainsKey("SideLeg")) {
             $kit["SideLegFar"] = [StorybookCutoutBaker]::TintPart($kit["SideLeg"], 0.74, 0.74, 0.74, 1.0)
         }
+        if ($kit.ContainsKey("WingR")) {
+            $kit["WingRFar"] = [StorybookCutoutBaker]::TintPart($kit["WingR"], 0.80, 0.80, 0.84, 1.0)
+        }
         if ($kit.ContainsKey("BackBody")) {
             $kit["BackBodyHeadNormX"] = [double][StorybookCutoutBaker]::MeasureTopBandCenterX($kit["BackBody"], 0.35)
         }
@@ -827,9 +830,21 @@ function Render-CutoutCell(
             [float]$legAng1, [float]$legAng2,
             [float]$lift1, [float]$lift2,
             [float]$wingDeg,
-            [bool]$seated = $false
+            [bool]$seated = $false,
+            [bool]$flying = $false,
+            [float]$farWingDeg = 0.0,
+            [float]$wingScaleY = 1.0
         )
+        # In flight, draw a shaded far wing behind the torso so both wings read clearly in side profile
+        if ($flying -and $kit.ContainsKey("WingRFar")) {
+            [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["WingRFar"], $cx + 7.5 * $s, $footY - 46.0 * $s + $bodyOffY * $s, $wingW * 1.06, $wingH * 1.04, 0.10, 0.78, $farWingDeg, 1.0, $wingScaleY, $true)
+        }
+
         $hipY = $footY - 24.0 * $s + $bodyOffY * $s
+        $nearRearAng  = if ($flying) { $legAng1 } else { $legAng2 }
+        $nearRearLift = if ($flying) { $lift1   } else { $lift2   }
+        $nearFrntAng  = if ($flying) { $legAng2 } else { $legAng1 }
+        $nearFrntLift = if ($flying) { $lift2   } else { $lift1   }
         if ($kit.ContainsKey("SideLeg") -and -not $seated) {
             if ($locomotion -eq "quadruped") {
                 [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx - 18.0 * $s, $hipY - $lift1 * $s, $legW, $legH, 0.48, 0.20, -$legAng1, 1.0, 1.0, $false)
@@ -846,15 +861,19 @@ function Render-CutoutCell(
 
         if ($kit.ContainsKey("SideLeg") -and -not $seated) {
             if ($locomotion -eq "quadruped") {
-                [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx - 22.0 * $s, $hipY - $lift2 * $s, $legW, $legH, 0.48, 0.20, -$legAng2, 1.0, 1.0, $false)
-                [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx + 8.0 * $s,  $hipY - $lift1 * $s, $legW, $legH, 0.48, 0.20, -$legAng1, 1.0, 1.0, $false)
+                [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx - 22.0 * $s, $hipY - $nearRearLift * $s, $legW, $legH, 0.48, 0.20, -$nearRearAng, 1.0, 1.0, $false)
+                [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx + 8.0 * $s,  $hipY - $nearFrntLift * $s, $legW, $legH, 0.48, 0.20, -$nearFrntAng, 1.0, 1.0, $false)
             } elseif ($locomotion -eq "biped") {
                 [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx - 4.0 * $s, $hipY - $lift2 * $s, $legW, $legH, 0.48, 0.20, -$legAng2, 1.0, 1.0, $false)
             }
         }
 
         if ($kit.ContainsKey("WingR")) {
-            [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["WingR"], $cx + 4.0 * $s, $footY - 40.0 * $s + $bodyOffY * $s, $wingW * 0.84, $wingH * 0.82, 0.10, 0.78, $wingDeg, 1.0, 1.0, $true)
+            $wMulW = if ($flying) { 1.15 } else { 0.84 }
+            $wMulH = if ($flying) { 1.10 } else { 0.82 }
+            $wXOff = if ($flying) { 1.5 } else { 4.0 }
+            $wYOff = if ($flying) { 43.0 } else { 40.0 }
+            [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["WingR"], $cx + $wXOff * $s, $footY - $wYOff * $s + $bodyOffY * $s, $wingW * $wMulW, $wingH * $wMulH, 0.10, 0.78, $wingDeg, 1.0, $wingScaleY, $true)
         }
 
         # Scale each local socket offset with configured SideBody dimensions and rotate around SideBody's pivot
@@ -952,10 +971,16 @@ function Render-CutoutCell(
             $pt = & $drawSide $by -2.0 0.0 0.0 0.0 0.0 6.0 $true
         }
         "fly_side" {
-            $by  = @(-12.0, -17.0, -12.0, -8.0)[$f]
-            $pch = @(-4.0, -8.0, -4.0, 2.0)[$f]
-            $wf  = @(8.0, 34.0, 12.0, -16.0)[$f]
-            $pt = & $drawSide $by $pch -18.0 -18.0 4.0 4.0 $wf $false
+            # Expressive 4-frame soaring wingbeat: dual wings sweeping high -> downstroke -> low -> recovery,
+            # with legs streamlined & tucked aerodynamically under/behind the torso.
+            $by    = @(-10.0, -16.0, -20.0, -14.0)[$f]
+            $pch   = @(  4.0,  -4.0,  -9.0,  -2.0)[$f]
+            $wf    = @( 48.0,   6.0, -38.0,  14.0)[$f]
+            $wfFar = @( 58.0,  18.0, -22.0,  26.0)[$f]
+            $wScY  = @( 1.06,  0.94,  1.06,  0.96)[$f]
+            $hind  = @(-68.0, -62.0, -58.0, -64.0)[$f]
+            $front = @(-50.0, -46.0, -42.0, -48.0)[$f]
+            $pt = & $drawSide $by $pch $hind $front 9.0 7.0 $wf $false $true $wfFar $wScY
         }
         "idle_back" {
             $bob = @(0.0, -2.5, 0.0, -2.5)[$f]
