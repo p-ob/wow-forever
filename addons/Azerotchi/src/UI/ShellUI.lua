@@ -1408,7 +1408,8 @@ local function buildShellFrame()
                     end
                     visitorAnimator:Advance(dt or 0)
                     visitorPetTex:Show()
-                    visitorAnimator:ApplyToTextures(visitorPetTex, visitorOverlayTex, screen, visitorX, 4, visitorX + 14, 24, 22, visitorCosmeticTex)
+                    -- 56px visitor sprite: paperdoll projects worn gear linearly from the 64px reference (#469)
+                    visitorAnimator:ApplyToTextures(visitorPetTex, visitorOverlayTex, screen, visitorX, 4, visitorX + 14, 24, 22, visitorCosmeticTex, 56)
                 end
             end
             snap = animator:ApplyToTextures(petTex, overlayTex, screen, hostX, 4, hostX + 38, 26, 26, cosmeticTex)

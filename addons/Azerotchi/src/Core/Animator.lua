@@ -10,6 +10,14 @@ local PI = math.pi
 local IDLE_DWELL_MIN = 4.5
 local IDLE_DWELL_MAX = 9.0
 
+-- Reusable paperdoll placement outputs so per-frame layout never allocates (#469)
+---@type AzerotchiPaperdollPlacement
+---@diagnostic disable-next-line: missing-fields
+local wornPlacement = {}
+---@type AzerotchiPaperdollPlacement
+---@diagnostic disable-next-line: missing-fields
+local cosmeticPlacement = {}
+
 ---@return number
 local function nextIdleDwell()
     return IDLE_DWELL_MIN + math.random() * (IDLE_DWELL_MAX - IDLE_DWELL_MIN)
@@ -368,7 +376,8 @@ function Animator.Create(opts)
         local isCombatReaction = (type(reactionId) == "string" and string.sub(reactionId, 1, 7) == "combat_")
 
         -- Pinned cross-slot combat cosmetic override (e.g. wearing Conqueror's Crown or Champion's Halo in combat, #319)
-        local appliedCombatCosmetic = false
+        ---@type AzerotchiCosmeticDef?
+        local appliedCombatCosmetic = nil
         if self.stage ~= "egg" and isCombatReaction then
             local combatChoice = ns.Store and ns.Store.GetEquippedCombatCosmetic and ns.Store.GetEquippedCombatCosmetic() or "auto"
             if combatChoice ~= "auto" and combatChoice ~= "none" then
@@ -379,14 +388,7 @@ function Animator.Create(opts)
                         activeOverlayId = cosDef.id
                         ovTex, ou1, ou2, ov1, ov2, ovFilter = cTex, cu1, cu2, cv1, cv2, (cFilter or "NEAREST")
                         overlayMode = "worn"
-                        if ns.Assets.GetCosmeticPlacement then
-                            overlayX, overlayY, overlaySize = ns.Assets.GetCosmeticPlacement(cosDef, isSideRow)
-                        else
-                            overlayX = isSideRow and (cosDef.sideOverlayX or 2) or (cosDef.overlayX or 0)
-                            overlayY = isSideRow and (cosDef.sideOverlayY or cosDef.overlayY or 0) or (cosDef.overlayY or 0)
-                            overlaySize = cosDef.overlaySize
-                        end
-                        appliedCombatCosmetic = true
+                        appliedCombatCosmetic = cosDef
                     end
                 end
             end
@@ -396,28 +398,16 @@ function Animator.Create(opts)
             ovTex, ou1, ou2, ov1, ov2, ovFilter = ns.Assets.GetOverlayTexCoords(activeOverlayId, overlayMode == "worn" and flipX or false)
         end
 
-        -- Stage- and pose-aware headwear anchoring so worn helms, swim masks, and flight goggles
-        -- sit snugly on both Baby and Adult silhouettes (#371).
-        -- Excludes "boat" (hull sits under the companion, not on the head).
-        if overlayMode == "worn" and self.stage ~= "egg" and reactionId ~= "boat"
-            and ns.Assets and ns.Assets.GetWornHeadAnchor
-        then
-            local anchor = ns.Assets.GetWornHeadAnchor(self.stage, def.anim, self.species)
-            local frameBobY, frameShiftX = 0, 0
-            if ns.Assets.GetSpriteFrameHeadBobY then
-                local dy, dx = ns.Assets.GetSpriteFrameHeadBobY(def.anim, frameIndex, self.species, self.stage)
-                frameBobY = dy or 0
-                frameShiftX = dx or 0
+        -- Worn gear (combat helms, swim snorkel, flight goggles, rowboat hull, pinned combat cosmetics)
+        -- is laid out by the unified paperdoll engine on its rig socket for this stage/pose/frame (#371, #469).
+        if overlayMode == "worn" then
+            local placed
+            if appliedCombatCosmetic then
+                placed = ns.Paperdoll.PlaceCosmetic(appliedCombatCosmetic, self.species, self.stage, def.anim, frameIndex, flipX, isSideRow, wornPlacement)
+            else
+                placed = ns.Paperdoll.PlaceWornOverlay(def, activeOverlayId, self.species, self.stage, def.anim, frameIndex, flipX, wornPlacement)
             end
-            overlayX = math.floor(overlayX + anchor.dx + frameShiftX + 0.5)
-            overlayY = math.floor(overlayY + anchor.dy + frameBobY + 0.5)
-            if overlaySize then
-                overlaySize = math.floor(overlaySize * anchor.scale + 0.5)
-            end
-        end
-
-        if overlayMode == "worn" and flipX then
-            overlayX = -overlayX
+            overlayX, overlayY, overlaySize = placed.x, placed.y, placed.size
         end
 
         -- Dedicated worn casual cosmetic layer (#380): renders independently of reaction flares
@@ -444,32 +434,8 @@ function Animator.Create(opts)
                 if cTex then
                     cosmeticId = cosDef.id
                     cosTex, cu1, cu2, cv1, cv2, cosFilter = cTex, uA, uB, vA, vB, (cFilter or "NEAREST")
-                    if ns.Assets.GetCosmeticPlacement then
-                        cosmeticX, cosmeticY, cosmeticSize = ns.Assets.GetCosmeticPlacement(cosDef, isSideRow)
-                    else
-                        cosmeticX = isSideRow and (cosDef.sideOverlayX or 2) or (cosDef.overlayX or 0)
-                        cosmeticY = isSideRow and (cosDef.sideOverlayY or cosDef.overlayY or 0) or (cosDef.overlayY or 0)
-                        cosmeticSize = cosDef.overlaySize
-                    end
-                    if ns.Assets.GetWornHeadAnchor then
-                        -- Neckwear (tavern_scarf) should not inherit tall-head species headwear offsets (e.g. Murloc dorsal fin, #414)
-                        local anchorSpecies = (cosDef.id == "tavern_scarf") and nil or self.species
-                        local anchor = ns.Assets.GetWornHeadAnchor(self.stage, activeAnim, anchorSpecies)
-                        local frameBobY, frameShiftX = 0, 0
-                        if ns.Assets.GetSpriteFrameHeadBobY then
-                            local dy, dx = ns.Assets.GetSpriteFrameHeadBobY(activeAnim, frameIndex, self.species, self.stage)
-                            frameBobY = dy or 0
-                            frameShiftX = dx or 0
-                        end
-                        cosmeticX = math.floor(cosmeticX + anchor.dx + frameShiftX + 0.5)
-                        cosmeticY = math.floor(cosmeticY + anchor.dy + frameBobY + 0.5)
-                        if cosmeticSize then
-                            cosmeticSize = math.floor(cosmeticSize * anchor.scale + 0.5)
-                        end
-                    end
-                    if flipX then
-                        cosmeticX = -cosmeticX
-                    end
+                    local placed = ns.Paperdoll.PlaceCosmetic(cosDef, self.species, self.stage, activeAnim, frameIndex, flipX, isSideRow, cosmeticPlacement)
+                    cosmeticX, cosmeticY, cosmeticSize = placed.x, placed.y, placed.size
                 end
             end
         end
@@ -543,6 +509,8 @@ function Animator.Create(opts)
 
     ---Applies the current animation frame and offsets directly to WoW Texture regions,
     ---skipping redundant C++ SetTexture/SetTexCoord/SetVertexColor/SetPoint calls when unchanged.
+    ---Worn gear placement (reference 64px units in the snapshot) is projected linearly onto
+    ---`spriteSizePx` via ns.Paperdoll so e.g. 56px Playdate visitors match the 64px host (#469).
     ---@param petTex any
     ---@param overlayTex? any
     ---@param anchorFrame? any
@@ -552,9 +520,11 @@ function Animator.Create(opts)
     ---@param overlayBaseY? number
     ---@param defaultOverlaySize? number
     ---@param cosmeticTex? any
+    ---@param spriteSizePx? number
     ---@return AzerotchiRenderSnapshot
-    function inst:ApplyToTextures(petTex, overlayTex, anchorFrame, baseX, baseY, overlayBaseX, overlayBaseY, defaultOverlaySize, cosmeticTex)
+    function inst:ApplyToTextures(petTex, overlayTex, anchorFrame, baseX, baseY, overlayBaseX, overlayBaseY, defaultOverlaySize, cosmeticTex, spriteSizePx)
         local snap = fillRenderSnapshot(self, applySnap)
+        local project = ns.Paperdoll.Project
         local bx = baseX or 0
         local by = baseY or 0
         local petAlpha = snap.petAlpha or 1
@@ -612,7 +582,7 @@ function Animator.Create(opts)
                     cosmeticTex:SetTexCoord(snap.cu1, snap.cu2, snap.cv1, snap.cv2)
                 end
                 if cosmeticTex.SetSize then
-                    local csz = snap.cosmeticSize or defaultOverlaySize or 26
+                    local csz = snap.cosmeticSize and project(snap.cosmeticSize, spriteSizePx) or defaultOverlaySize or 26
                     if st.sz ~= csz then
                         st.sz = csz
                         cosmeticTex:SetSize(csz, csz)
@@ -625,8 +595,8 @@ function Animator.Create(opts)
                     end
                 end
                 if anchorFrame then
-                    local px = bx + snap.offsetX + snap.cosmeticX
-                    local py = by + snap.offsetY + snap.cosmeticY
+                    local px = bx + snap.offsetX + project(snap.cosmeticX, spriteSizePx)
+                    local py = by + snap.offsetY + project(snap.cosmeticY, spriteSizePx)
                     if st.anchor ~= anchorFrame or st.px ~= px or st.py ~= py then
                         st.anchor, st.px, st.py = anchorFrame, px, py
                         cosmeticTex:ClearAllPoints()
@@ -657,7 +627,12 @@ function Animator.Create(opts)
                     overlayTex:SetTexCoord(snap.ou1, snap.ou2, snap.ov1, snap.ov2)
                 end
                 if overlayTex.SetSize then
-                    local sz = snap.overlaySize or defaultOverlaySize or 26
+                    local sz
+                    if snap.overlaySize and snap.overlayMode == "worn" then
+                        sz = project(snap.overlaySize, spriteSizePx)
+                    else
+                        sz = snap.overlaySize or defaultOverlaySize or 26
+                    end
                     if st.sz ~= sz then
                         st.sz = sz
                         overlayTex:SetSize(sz, sz)
@@ -681,8 +656,8 @@ function Animator.Create(opts)
                 if anchorFrame then
                     local ox, oy
                     if snap.overlayMode == "worn" then
-                        ox = bx + snap.offsetX + snap.overlayX
-                        oy = by + snap.offsetY + snap.overlayY
+                        ox = bx + snap.offsetX + project(snap.overlayX, spriteSizePx)
+                        oy = by + snap.offsetY + project(snap.overlayY, spriteSizePx)
                     elseif snap.overlayMode == "scene" then
                         ox = snap.overlayX
                         oy = snap.overlayY + (snap.overlayOffsetY * 0.25)

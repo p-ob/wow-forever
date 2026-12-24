@@ -32,9 +32,9 @@
     "legW": 18,
     "legH": 22,
     "neckOffsetY": 37,
-    "crownOffsetY": 32,
+    "crownOffsetY": 26,
     "sideCrownNormX": 0.21,
-    "sideCrownNormY": -0.47
+    "sideCrownNormY": -0.37
   },
   "adultGeometry": {
     "scale": 1.0,
@@ -49,8 +49,8 @@
     "legW": 19,
     "legH": 26,
     "neckOffsetY": 40,
-    "crownOffsetY": 33,
+    "crownOffsetY": 27,
     "sideCrownNormX": 0.21,
-    "sideCrownNormY": -0.47
+    "sideCrownNormY": -0.37
   }
 }

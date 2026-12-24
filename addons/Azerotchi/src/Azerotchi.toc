@@ -14,6 +14,8 @@ Core\Events.lua
 Core\Species.lua
 Core\Sim.lua
 Core\Assets.lua
+Species\gryphon\StorybookRig.lua
+Core\Paperdoll.lua
 World\Environment.lua
 Core\Animator.lua
 Core\Sound.lua

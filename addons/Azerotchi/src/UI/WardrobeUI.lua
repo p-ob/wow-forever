@@ -23,6 +23,11 @@ local GRID_H = (BAG_ROWS * SLOT_SIZE) + ((BAG_ROWS - 1) * SLOT_GAP)
 
 local ROTATION_ANGLES = { "front", "right", "back", "left" }
 local PREVIEW_FRAME_SEC = 0.36
+-- Rendered paperdoll preview sprite size; worn gear is projected from the 64px reference (#469)
+local PREVIEW_SPRITE_PX = 96
+---@type AzerotchiPaperdollPlacement
+---@diagnostic disable-next-line: missing-fields
+local previewPlacement = {}
 
 local WELLNESS_BAR_DEFS = {
     { key = "fullness", label = "Fullness", icon = "snack", r = 0.95, g = 0.66, b = 0.26 },
@@ -751,7 +756,7 @@ local function buildFrame(parent)
     end
 
     previewPetTex = stageFrame:CreateTexture(nil, "ARTWORK")
-    previewPetTex:SetSize(96, 96)
+    previewPetTex:SetSize(PREVIEW_SPRITE_PX, PREVIEW_SPRITE_PX)
     previewPetTex:SetPoint("CENTER", stageFrame, "CENTER", 0, 2)
 
     previewCosTex = stageFrame:CreateTexture(nil, "OVERLAY")
@@ -1041,15 +1046,12 @@ local function renderPreviewSprite()
             ---@type "front"|"side"|"back"
             local cosView = "front"
             local cosFlip = false
-            local sideShiftX = 0
             if angle == "right" then
                 cosView = "side"
                 cosFlip = false
-                sideShiftX = 6
             elseif angle == "left" then
                 cosView = "side"
                 cosFlip = true
-                sideShiftX = -6
             elseif angle == "back" then
                 cosView = "back"
                 cosFlip = false
@@ -1060,41 +1062,15 @@ local function renderPreviewSprite()
                 ---@cast sp AzerotchiSpeciesId
                 ---@type AzerotchiAnimRow
                 local previewAnimRow = (angle == "right" or angle == "left") and "walk_side" or ((angle == "back") and "idle_back" or "idle")
-                local anchor = ns.Assets.GetWornHeadAnchor and ns.Assets.GetWornHeadAnchor(pet.stage, previewAnimRow, sp) or { dx = 0, dy = 0, scale = 1.0 }
+                -- Same unified paperdoll layout as the 64px shell, projected linearly onto the 96px preview (#469)
                 local rDef = activeCos.combatReaction and ns.Assets.REACTIONS and ns.Assets.REACTIONS[activeCos.combatReaction] or nil
-                local pCosX, pCosY, pCosSize
-                if ns.Assets.GetCosmeticPlacement then
-                    pCosX, pCosY, pCosSize = ns.Assets.GetCosmeticPlacement(activeCos, cosView == "side")
+                local placed
+                if rDef then
+                    placed = ns.Paperdoll.PlaceWornOverlay(rDef, rDef.overlay, sp, pet.stage, previewAnimRow, previewAnimFrame, cosFlip, previewPlacement)
                 else
-                    pCosX, pCosY, pCosSize = activeCos.overlayX or 0, activeCos.overlayY or 16, activeCos.overlaySize
+                    placed = ns.Paperdoll.PlaceCosmetic(activeCos, sp, pet.stage, previewAnimRow, previewAnimFrame, cosFlip, cosView == "side", previewPlacement)
                 end
-                local baseSize = (rDef and rDef.overlaySize) or pCosSize or 32
-                local baseX = (rDef and rDef.overlayX) or pCosX or 0
-                local baseY = (rDef and rDef.overlayY) or pCosY or 16
-                local scale = rDef and 1.5 or 1.45
-                local sz = math.floor(baseSize * scale * anchor.scale + 0.5)
-                previewCosTex:SetSize(sz, sz)
-                previewCosTex:ClearAllPoints()
-                local frameHeadBobY = 0
-                local frameHeadShiftX = 0
-                if ns.Assets.GetSpriteFrameHeadBobY then
-                    local dy, dx = ns.Assets.GetSpriteFrameHeadBobY(previewAnimRow, previewAnimFrame, sp, pet.stage)
-                    local previewScale = 96 / 64
-                    frameHeadBobY = math.floor((dy or 0) * previewScale + 0.5)
-                    frameHeadShiftX = math.floor((dx or 0) * previewScale + 0.5)
-                    if cosFlip then
-                        frameHeadShiftX = -frameHeadShiftX
-                    end
-                end
-                local anchorX = math.floor((baseX + anchor.dx) * scale + 0.5)
-                if cosFlip then
-                    anchorX = -anchorX
-                end
-                local ox = anchorX + sideShiftX + frameHeadShiftX
-                local oy = rDef
-                    and (math.floor((baseY + anchor.dy) * 1.5 + 0.5) + frameHeadBobY)
-                    or (2 + math.floor(baseY * 1.15 + anchor.dy * 1.5 + 0.5) + frameHeadBobY)
-                previewCosTex:SetPoint("CENTER", previewPetTex, "CENTER", ox, oy)
+                ns.Paperdoll.Apply(previewCosTex, previewPetTex, PREVIEW_SPRITE_PX, placed, 0, 0, 32)
                 previewCosTex:SetTexture(cTex, "CLAMP", "CLAMP", cFilter or "NEAREST")
                 previewCosTex:SetTexCoord(u1, u2, v1, v2)
                 previewCosTex:Show()

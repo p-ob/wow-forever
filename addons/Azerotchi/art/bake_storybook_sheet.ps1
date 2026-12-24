@@ -7,14 +7,15 @@
     with defringing + connected-component speckle removal, poses all 20 Azerotchi animation rows
     across Baby (cols 0..3) and Adult (cols 4..7) into an 8x20 sprite sheet with bleed-free
     transparent cell gutters, encodes the sheet as RLE Type-10 .tga (or uncompressed .tga / .png),
-    and emits exact per-frame (dy, dx) headwear anchor tables in 64x64 shell-px (Y-up) for
-    Assets.STORYBOOK_PETS.
+    and emits exact per-stage, per-pose, per-frame rig sockets (`crown`, `eyes`, `neck`, `hull`)
+    as normalized [-0.5, +0.5] sprite coordinates (Y-up, relative to the sampled cell center) into
+    a generated `src/Species/<species>/StorybookRig.lua` consumed by `ns.Paperdoll` (#469).
 .PARAMETER Config
     Path to a species rig JSON manifest describing the species id, source part sheet(s),
     grid layout, part cell indices, locomotion style ("quadruped" | "biped" | "hover"),
     and optional stage geometry overrides.
 .PARAMETER OutputDir
-    Output directory for the baked sprite sheet and anchor JSON/Lua files.
+    Output directory for the baked sprite sheet and generated StorybookRig.lua.
     Defaults to addons/Azerotchi/src/Species/<species>/ when -Config is provided.
 .PARAMETER Format
     Output texture format: "tga_rle" (RLE Type-10 32-bit BGRA TGA, default),
@@ -26,6 +27,12 @@
     LINEAR texture filtering never bleeds across neighboring frames (default: 2).
 .PARAMETER PreviewPng
     Optional output path for a labeled contact-sheet PNG preview of all 20 rows.
+.PARAMETER SocketPreviewPng
+    Optional output path for a contact-sheet PNG with every baked rig socket drawn as a
+    colored marker (crown = gold, eyes = cyan, neck = magenta, hull = green) for rig QA.
+.PARAMETER RigOnly
+    Re-poses every cell to recompute rig sockets and regenerates StorybookRig.lua / the rig
+    JSON without rewriting the sprite sheet texture.
 .PARAMETER SelfTest
     Runs a built-in deterministic smoke test using a synthesized #FF00FF modular part kit
     in %TEMP%, verifying chroma-key extraction, 8x20 sheet dimensions, transparent cell gutters,
@@ -44,6 +51,8 @@ param(
     [int]$CellSize = 128,
     [int]$GutterPx = 2,
     [string]$PreviewPng,
+    [string]$SocketPreviewPng,
+    [switch]$RigOnly,
     [switch]$SelfTest
 )
 
@@ -634,8 +643,8 @@ function Dispose-PartKit($kit) {
 }
 
 <#
-    Draws one 128x128 cell for (stage, animRow, frameIndex 0..3) and returns the exact
-    head-crown world point (crownX, crownY) in cell-pixel coordinates (Y-down, origin top-left).
+    Draws one 128x128 cell for (stage, animRow, frameIndex 0..3) and returns the exact rig
+    socket world points (crown, eyes, neck, hull) in cell-pixel coordinates (Y-down, origin top-left).
 #>
 function Render-CutoutCell(
     [hashtable]$kit,
@@ -670,11 +679,27 @@ function Render-CutoutCell(
     $legH   = [float](Get-PropOrDefault $geom "legH"   26.0) * $s
     $neckY  = [float](Get-PropOrDefault $geom "neckOffsetY" 40.0) * $s
     $crownH = [float](Get-PropOrDefault $geom "crownOffsetY" 33.0) * $s
+    # Rig sockets (#469): eye line above the head pivot, neck/collar drop below it, and the hull
+    # (ground/water contact) lift above the feet, all in 128px adult cell units before stage scale.
+    $eyesH    = [float](Get-PropOrDefault $geom "eyesOffsetY" 18.0) * $s
+    $neckDrop = [float](Get-PropOrDefault $geom "neckDropY" 13.0) * $s
+    $hullLift = [float](Get-PropOrDefault $geom "hullLiftY" 10.0) * $s
 
     $crownX = $cx
     $crownY = $footY - $neckY - $crownH
 
-    # Helper to draw front-facing rig and compute exact crown point
+    # Rotates a Y-down cell point clockwise (GDI+ RotateTransform convention) around a pivot.
+    $rotatePt = {
+        param([double]$px, [double]$py, [double]$pivX, [double]$pivY, [double]$deg)
+        $r = $deg * [Math]::PI / 180.0
+        $c = [Math]::Cos($r)
+        $sn = [Math]::Sin($r)
+        $lx = $px - $pivX
+        $ly = $py - $pivY
+        return @(($pivX + $lx * $c - $ly * $sn), ($pivY + $lx * $sn + $ly * $c))
+    }
+
+    # Helper to draw front-facing rig and compute exact rig socket points
     $drawFront = {
         param(
             [string]$headKey,
@@ -689,10 +714,10 @@ function Render-CutoutCell(
         )
         $fy = $footY - $hopY * $s + $dy * $s
         $bx = $cx + $dx * $s
+        $rotPivotY = $fy - 28.0 * $s
 
         $st = $g.Save()
         if ([Math]::Abs($bodyAngleDeg) -gt 0.01) {
-            $rotPivotY = $fy - 28.0 * $s
             $g.TranslateTransform($bx, $rotPivotY)
             $g.RotateTransform($bodyAngleDeg)
             $g.TranslateTransform(-$bx, -$rotPivotY)
@@ -724,10 +749,23 @@ function Render-CutoutCell(
         }
         $g.Restore($st)
 
-        $rad = ($headTiltDeg + $bodyAngleDeg) * [Math]::PI / 180.0
-        $outX = $hx + [float]([Math]::Sin($rad) * $crownH)
-        $outY = $hy - [float]([Math]::Cos($rad) * $crownH)
-        return @($outX, $outY)
+        # Head-local sockets rotate with the head tilt around the head pivot (hx, hy), then the
+        # whole rig rotates with the body (death topple) around the torso pivot.
+        $hr = $headTiltDeg * [Math]::PI / 180.0
+        $sinH = [Math]::Sin($hr)
+        $cosH = [Math]::Cos($hr)
+        $pts = @{
+            crown = @(($hx + $sinH * $crownH), ($hy - $cosH * $crownH))
+            eyes  = @(($hx + $sinH * $eyesH), ($hy - $cosH * $eyesH))
+            neck  = @(($hx - $sinH * $neckDrop), ($hy + $cosH * $neckDrop))
+            hull  = @([double]$bx, [double]($fy - $hullLift))
+        }
+        if ([Math]::Abs($bodyAngleDeg) -gt 0.01) {
+            foreach ($k in @("crown", "eyes", "neck", "hull")) {
+                $pts[$k] = & $rotatePt $pts[$k][0] $pts[$k][1] $bx $rotPivotY $bodyAngleDeg
+            }
+        }
+        return $pts
     }
 
     # Helper to draw right-facing side-profile rig
@@ -768,20 +806,33 @@ function Render-CutoutCell(
             [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["WingR"], $cx + 4.0 * $s, $footY - 40.0 * $s + $bodyOffY * $s, $wingW * 0.84, $wingH * 0.82, 0.10, 0.78, $wingDeg, 1.0, 1.0, $true)
         }
 
-        # Scale local crown offset with configured SideBody dimensions and rotate around SideBody's pivot
+        # Scale each local socket offset with configured SideBody dimensions and rotate around SideBody's pivot
         $pivX = $cx - 3.0 * $s
         $pivY = $bodyY
-        $localCrownX = [float](Get-PropOrDefault $geom "sideCrownNormX" 0.21) * $sideBW
-        $localCrownY = [float](Get-PropOrDefault $geom "sideCrownNormY" -0.47) * $sideBH
         $rad = $pitchDeg * [Math]::PI / 180.0
         $cosP = [Math]::Cos($rad)
         $sinP = [Math]::Sin($rad)
-        $outX = $pivX + [float]($localCrownX * $cosP - $localCrownY * $sinP)
-        $outY = $pivY + [float]($localCrownX * $sinP + $localCrownY * $cosP)
-        return @($outX, $outY)
+        $sideNorm = @{
+            crown = @([double](Get-PropOrDefault $geom "sideCrownNormX" 0.21), [double](Get-PropOrDefault $geom "sideCrownNormY" -0.47))
+            eyes  = @([double](Get-PropOrDefault $geom "sideEyesNormX" 0.30), [double](Get-PropOrDefault $geom "sideEyesNormY" -0.33))
+            neck  = @([double](Get-PropOrDefault $geom "sideNeckNormX" 0.21), [double](Get-PropOrDefault $geom "sideNeckNormY" 0.12))
+            hull  = @([double](Get-PropOrDefault $geom "sideHullNormX" 0.00), [double](Get-PropOrDefault $geom "sideHullNormY" 0.40))
+        }
+        $pts = @{}
+        foreach ($k in @("crown", "eyes", "neck", "hull")) {
+            $lx = $sideNorm[$k][0] * $sideBW
+            $ly = $sideNorm[$k][1] * $sideBH
+            $pts[$k] = @(($pivX + $lx * $cosP - $ly * $sinP), ($pivY + $lx * $sinP + $ly * $cosP))
+        }
+        return $pts
     }
 
-    $pt = @($crownX, $crownY)
+    $pt = @{
+        crown = @([double]$crownX, [double]$crownY)
+        eyes  = @([double]$crownX, [double]($crownY + $crownH - $eyesH))
+        neck  = @([double]$crownX, [double]($crownY + $crownH + $neckDrop))
+        hull  = @([double]$crownX, [double]($footY - $hullLift))
+    }
     switch ($animRow) {
         "idle" {
             $bob = @(0.0, -2.5, -2.5, 0.0)[$f]
@@ -882,7 +933,7 @@ function Render-CutoutCell(
             $spiritBmp = [StorybookCutoutBaker]::DesaturateSpirit($bmp)
             $bmp.Dispose()
             [StorybookCutoutBaker]::EnforceTransparentGutter($spiritBmp, $gutterPx)
-            return @{ Bitmap = $spiritBmp; CrownX = [float]$pt[0]; CrownY = [float]$pt[1] }
+            return @{ Bitmap = $spiritBmp; Sockets = $pt }
         }
         "idle_look" {
             # Frame 0 and Frame 3 match neutral idle for seamless loop (#395)
@@ -917,7 +968,7 @@ function Render-CutoutCell(
 
     $g.Dispose()
     [StorybookCutoutBaker]::EnforceTransparentGutter($bmp, $gutterPx)
-    return @{ Bitmap = $bmp; CrownX = [float]$pt[0]; CrownY = [float]$pt[1] }
+    return @{ Bitmap = $bmp; Sockets = $pt }
 }
 
 function Bake-SpeciesSheet(
@@ -931,7 +982,10 @@ function Bake-SpeciesSheet(
     [string]$format,
     [int]$cellSize,
     [int]$gutterPx,
-    [string]$previewPngPath
+    [string]$previewPngPath,
+    [string]$socketPreviewPath = "",
+    [bool]$rigOnly = $false,
+    [string]$rigLuaDir = ""
 ) {
     $cols = 8
     $rows = $ANIM_ROWS.Count # 20
@@ -943,59 +997,49 @@ function Bake-SpeciesSheet(
     $gs.Clear([System.Drawing.Color]::Transparent)
     $gs.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceCopy
 
-    # Scale from cell pixels to 64x64 shell pixels
-    $toShellPx = 64.0 / [double]$cellSize
-    # Standard adult-front neutral baseline crown point in cell pixels (matches WORN_HEAD_ANCHORS.adult.front = 0,0)
-    $unit = [double]$cellSize / 128.0
-    $stdBaseX = [double]$cellSize * 0.5
-    $stdBaseY = ([double]$cellSize - [double]$gutterPx - (8.0 * $unit)) - (40.0 * $unit) - (33.0 * $unit)
-
-    $POSE_ROWS = @("sleep", "walk_side", "sit_side", "work_side", "fly_side")
-    $stageHeadAnchor = [ordered]@{
+    # Rig sockets (#469) are normalized against the sampled UV window (cell minus the gutters the
+    # runtime insets), centered on the cell, Y-up, so `ns.Paperdoll` can scale them linearly to any
+    # rendered sprite size: px = norm * spriteSizePx.
+    $SOCKET_IDS = @("crown", "eyes", "neck", "hull")
+    $sampleSize = [double]($cellSize - 2 * $gutterPx)
+    $half = [double]$cellSize * 0.5
+    $toNorm = {
+        param($pt)
+        return @(
+            [Math]::Round(([double]$pt[0] - $half) / $sampleSize, 4),
+            [Math]::Round(($half - [double]$pt[1]) / $sampleSize, 4)
+        )
+    }
+    $stageScale = [ordered]@{ baby = 0.85; adult = 1.0 }
+    $sockets = [ordered]@{
         baby  = [ordered]@{}
         adult = [ordered]@{}
     }
-    $frameHeadBob = [ordered]@{
-        baby  = [ordered]@{}
-        adult = [ordered]@{}
-    }
+    # Raw cell-px socket points for the optional QA marker preview
+    $rawSockets = @{}
 
     foreach ($stage in @("baby", "adult")) {
         $colBase = if ($stage -eq "adult") { 4 } else { 0 }
         $kit  = if ($stage -eq "adult") { $adultKit } else { $babyKit }
         $geom = if ($stage -eq "adult") { $adultGeom } else { $babyGeom }
-        $anchorScale = if ($stage -eq "baby") { 0.85 } else { 1.0 }
-        $poseBase = @{}
 
         for ($r = 0; $r -lt $rows; $r++) {
             $animRow = $ANIM_ROWS[$r]
-            $poseKey = if ($POSE_ROWS -contains $animRow) { $animRow } else { "front" }
-            $rowOffsets = @()
+            $rowFrames = @()
             for ($f = 0; $f -lt 4; $f++) {
                 $res = Render-CutoutCell $kit $stage $animRow $f $cellSize $gutterPx $locomotion $geom
                 $cellBmp = $res.Bitmap
                 $gs.DrawImage($cellBmp, ($colBase + $f) * $cellSize, $r * $cellSize, $cellSize, $cellSize)
                 $cellBmp.Dispose()
 
-                # Capture neutral pose anchor from frame 0 of idle (for "front") or each dedicated pose row
-                if (($animRow -eq "idle" -or $POSE_ROWS -contains $animRow) -and $f -eq 0) {
-                    $poseBase[$poseKey] = @{ X = [double]$res.CrownX; Y = [double]$res.CrownY }
-                    $aDx = [int][Math]::Round(([double]$res.CrownX - $stdBaseX) * $toShellPx)
-                    $aDy = [int][Math]::Round(($stdBaseY - [double]$res.CrownY) * $toShellPx)
-                    $stageHeadAnchor[$stage][$poseKey] = [ordered]@{
-                        dx       = $aDx
-                        dy       = $aDy
-                        scale    = $anchorScale
-                        absolute = $true
-                    }
+                $frame = [ordered]@{}
+                foreach ($sid in $SOCKET_IDS) {
+                    $frame[$sid] = & $toNorm $res.Sockets[$sid]
+                    $rawSockets["$($colBase + $f),$r,$sid"] = $res.Sockets[$sid]
                 }
-                $basePt = $poseBase[$poseKey]
-                # Per-frame displacement relative to this pose's frame 0 in 64x64 shell px (Y-up)
-                $dxShell = [int][Math]::Round(([double]$res.CrownX - $basePt.X) * $toShellPx)
-                $dyShell = [int][Math]::Round(($basePt.Y - [double]$res.CrownY) * $toShellPx)
-                $rowOffsets += ,@($dyShell, $dxShell)
+                $rowFrames += ,$frame
             }
-            $frameHeadBob[$stage][$animRow] = $rowOffsets
+            $sockets[$stage][$animRow] = $rowFrames
         }
     }
 
@@ -1007,7 +1051,9 @@ function Bake-SpeciesSheet(
 
     $ext = if ($format -eq "png") { "png" } else { "tga" }
     $sheetPath = Join-Path $outDir ("sprite_storybook." + $ext)
-    if ($format -eq "tga_rle") {
+    if ($rigOnly) {
+        # Sockets only: leave the shipped sprite sheet texture untouched
+    } elseif ($format -eq "tga_rle") {
         [StorybookCutoutBaker]::SaveTgaRle10($sheet, $sheetPath)
     } elseif ($format -eq "tga") {
         [StorybookCutoutBaker]::SaveTgaUncompressed($sheet, $sheetPath)
@@ -1042,77 +1088,111 @@ function Bake-SpeciesSheet(
         $prev.Dispose()
     }
 
-    $anchorsObj = [ordered]@{
-        species         = $speciesId
-        texture         = "Interface\\AddOns\\Azerotchi\\Species\\$speciesId\\sprite_storybook.$ext"
-        cols            = $cols
-        rows            = $rows
-        cellWidth       = $cellSize
-        cellHeight      = $cellSize
-        gutterPx        = $gutterPx
-        absoluteAnchors = $true
-        stageHeadAnchor = $stageHeadAnchor
-        frameHeadBob    = $frameHeadBob
+    if ($socketPreviewPath) {
+        $spDir = Split-Path -Parent $socketPreviewPath
+        if ($spDir -and -not (Test-Path -LiteralPath $spDir)) {
+            New-Item -ItemType Directory -Path $spDir -Force | Out-Null
+        }
+        $sp = [System.Drawing.Bitmap]::new($sheetW, $sheetH, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        $gsp = [System.Drawing.Graphics]::FromImage($sp)
+        $gsp.Clear([System.Drawing.Color]::FromArgb(255, 40, 44, 56))
+        $gsp.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $gsp.DrawImage($sheet, 0, 0, $sheetW, $sheetH)
+        $markerColors = @{
+            crown = [System.Drawing.Color]::FromArgb(255, 255, 204, 64)
+            eyes  = [System.Drawing.Color]::FromArgb(255, 64, 224, 255)
+            neck  = [System.Drawing.Color]::FromArgb(255, 255, 72, 200)
+            hull  = [System.Drawing.Color]::FromArgb(255, 96, 240, 96)
+        }
+        $outline = [System.Drawing.Pen]::new([System.Drawing.Color]::Black, 1.5)
+        foreach ($key in $rawSockets.Keys) {
+            $parts = $key.Split(",")
+            $c = [int]$parts[0]; $r = [int]$parts[1]; $sid = $parts[2]
+            $p = $rawSockets[$key]
+            $mx = [float]($c * $cellSize + [double]$p[0])
+            $my = [float]($r * $cellSize + [double]$p[1])
+            $br = [System.Drawing.SolidBrush]::new($markerColors[$sid])
+            $gsp.FillEllipse($br, $mx - 3.5, $my - 3.5, 7, 7)
+            $gsp.DrawEllipse($outline, $mx - 3.5, $my - 3.5, 7, 7)
+            $br.Dispose()
+        }
+        $outline.Dispose(); $gsp.Dispose()
+        $sp.Save($socketPreviewPath, [System.Drawing.Imaging.ImageFormat]::Png)
+        $sp.Dispose()
     }
-    $anchorDir = if ($outDir -match '[\\/]src[\\/]Species[\\/]') {
+
+    $inv = [System.Globalization.CultureInfo]::InvariantCulture
+    $fmtNum = { param([double]$v) return $v.ToString("0.0000", $inv) }
+
+    $rigObj = [ordered]@{
+        species    = $speciesId
+        texture    = "Interface\\AddOns\\Azerotchi\\Species\\$speciesId\\sprite_storybook.$ext"
+        cols       = $cols
+        rows       = $rows
+        cellWidth  = $cellSize
+        cellHeight = $cellSize
+        gutterPx   = $gutterPx
+        stageScale = $stageScale
+        sockets    = $sockets
+    }
+    $rigJsonDir = if ($outDir -match '[\\/]src[\\/]Species[\\/]') {
         Join-Path $PSScriptRoot "rigs"
     } else {
         $outDir
     }
-    if (-not (Test-Path -LiteralPath $anchorDir)) {
-        New-Item -ItemType Directory -Path $anchorDir -Force | Out-Null
+    if (-not (Test-Path -LiteralPath $rigJsonDir)) {
+        New-Item -ItemType Directory -Path $rigJsonDir -Force | Out-Null
     }
-    $anchorsJsonPath = Join-Path $anchorDir "${speciesId}_storybook_anchors.json"
-    [System.IO.File]::WriteAllText($anchorsJsonPath, ($anchorsObj | ConvertTo-Json -Depth 8), [System.Text.UTF8Encoding]::new($false))
+    $rigJsonPath = Join-Path $rigJsonDir "${speciesId}_storybook_rig.json"
+    [System.IO.File]::WriteAllText($rigJsonPath, ($rigObj | ConvertTo-Json -Depth 10), [System.Text.UTF8Encoding]::new($false))
 
-    # Build a ready-to-paste Lua table snippet for Assets.STORYBOOK_PETS.<species>
+    # Generated runtime rig module consumed by ns.Paperdoll (listed in Azerotchi.toc after Core\Assets.lua)
     $sb = [System.Text.StringBuilder]::new()
-    [void]$sb.AppendLine("Assets.STORYBOOK_PETS.$speciesId = {")
-    [void]$sb.AppendLine("    texture = SPECIES_ROOT .. `"$speciesId\\sprite_storybook.$ext`",")
-    [void]$sb.AppendLine("    cols = $cols,")
-    [void]$sb.AppendLine("    rows = $rows,")
-    [void]$sb.AppendLine("    cellWidth = $cellSize,")
-    [void]$sb.AppendLine("    cellHeight = $cellSize,")
-    [void]$sb.AppendLine("    gutterPx = $gutterPx,")
-    [void]$sb.AppendLine("    absoluteAnchors = true,")
-    [void]$sb.AppendLine("    stageHeadAnchor = {")
-    foreach ($st in @("baby", "adult")) {
-        [void]$sb.AppendLine("        $st = {")
-        foreach ($pk in @("front", "sleep", "walk_side", "sit_side", "work_side", "fly_side")) {
-            $a = $stageHeadAnchor[$st][$pk]
-            if ($null -ne $a) {
-                [void]$sb.AppendLine("            $pk = { dx = $($a.dx), dy = $($a.dy), scale = $($a.scale), absolute = true },")
-            }
-        }
-        [void]$sb.AppendLine("        },")
-    }
-    [void]$sb.AppendLine("    },")
-    [void]$sb.AppendLine("    frameHeadBob = {")
+    [void]$sb.AppendLine("-- GENERATED by addons/Azerotchi/art/bake_storybook_sheet.ps1 from art/rigs/$speciesId.json (#469).")
+    [void]$sb.AppendLine("-- Do not edit by hand: re-run the baker (add -RigOnly to skip rewriting the sprite sheet).")
+    [void]$sb.AppendLine("-- Per-stage, per-pose, per-frame rig sockets as normalized { x, y } sprite coordinates in")
+    [void]$sb.AppendLine("-- [-0.5, +0.5] (Y-up, relative to the sampled cell center). ns.Paperdoll scales them linearly")
+    [void]$sb.AppendLine("-- to any rendered sprite size, so wearables never drift between Shell, Roam, Wardrobe, and Daycare.")
+    [void]$sb.AppendLine("---@type string, AzerotchiNS")
+    [void]$sb.AppendLine("local _, ns = ...")
+    [void]$sb.AppendLine("")
+    [void]$sb.AppendLine("ns.Assets.STORYBOOK_RIGS.$speciesId = {")
+    [void]$sb.AppendLine("    stageScale = { baby = $(& $fmtNum $stageScale.baby), adult = $(& $fmtNum $stageScale.adult) },")
+    [void]$sb.AppendLine("    sockets = {")
     foreach ($st in @("baby", "adult")) {
         [void]$sb.AppendLine("        $st = {")
         foreach ($rowName in $ANIM_ROWS) {
-            $pairs = @($frameHeadBob[$st][$rowName] | ForEach-Object { "{ $($_[0]), $($_[1]) }" })
-            [void]$sb.AppendLine("            $rowName = { $($pairs -join ', ') },")
+            [void]$sb.AppendLine("            $rowName = {")
+            foreach ($fr in $sockets[$st][$rowName]) {
+                $cells = @($SOCKET_IDS | ForEach-Object { "$_ = { $(& $fmtNum $fr[$_][0]), $(& $fmtNum $fr[$_][1]) }" })
+                [void]$sb.AppendLine("                { $($cells -join ', ') },")
+            }
+            [void]$sb.AppendLine("            },")
         }
         [void]$sb.AppendLine("        },")
     }
     [void]$sb.AppendLine("    },")
     [void]$sb.AppendLine("}")
-    $anchorsLuaPath = Join-Path $anchorDir "${speciesId}_storybook_anchors.lua.txt"
-    [System.IO.File]::WriteAllText($anchorsLuaPath, $sb.ToString(), [System.Text.UTF8Encoding]::new($false))
+    $luaDir = if ($rigLuaDir) { $rigLuaDir } else { $outDir }
+    if (-not (Test-Path -LiteralPath $luaDir)) {
+        New-Item -ItemType Directory -Path $luaDir -Force | Out-Null
+    }
+    $rigLuaPath = Join-Path $luaDir "StorybookRig.lua"
+    [System.IO.File]::WriteAllText($rigLuaPath, $sb.ToString().Replace("`r`n", "`n"), [System.Text.UTF8Encoding]::new($false))
 
     $guttersClean = [StorybookCutoutBaker]::VerifyCellGuttersTransparent($sheet, $cols, $rows, $cellSize, $gutterPx)
     $sheet.Dispose()
 
-    $fi = Get-Item -LiteralPath $sheetPath
+    $sheetBytes = if (Test-Path -LiteralPath $sheetPath) { (Get-Item -LiteralPath $sheetPath).Length } else { 0 }
     return [ordered]@{
-        SheetPath       = $sheetPath
-        SheetBytes      = $fi.Length
-        Width           = $sheetW
-        Height          = $sheetH
-        GuttersClean    = $guttersClean
-        AnchorsJsonPath = $anchorsJsonPath
-        AnchorsLuaPath  = $anchorsLuaPath
+        SheetPath    = $sheetPath
+        SheetBytes   = $sheetBytes
+        Width        = $sheetW
+        Height       = $sheetH
+        GuttersClean = $guttersClean
+        RigJsonPath  = $rigJsonPath
+        RigLuaPath   = $rigLuaPath
+        Sockets      = $sockets
     }
 }
 
@@ -1193,7 +1273,28 @@ if ($SelfTest) {
                 }
             }
             $kb = [Math]::Round($res.SheetBytes / 1024.0, 1)
-            Write-Host "PASS: Storybook Cutout Baker self-test ($($res.Width)x$($res.Height), format=$Format, ${kb} KB, gutters=${GutterPx}px clean)" -ForegroundColor Green
+            # Every stage/row/frame must carry all 4 normalized rig sockets inside the sampled cell window
+            foreach ($st in @("baby", "adult")) {
+                foreach ($rowName in $ANIM_ROWS) {
+                    $frames = @($res.Sockets[$st][$rowName])
+                    if ($frames.Count -ne 4) { throw "Expected 4 socket frames for $st/$rowName, got $($frames.Count)" }
+                    foreach ($fr in $frames) {
+                        foreach ($sid in @("crown", "eyes", "neck", "hull")) {
+                            $p = $fr[$sid]
+                            if ($null -eq $p -or [Math]::Abs([double]$p[0]) -gt 0.5 -or [Math]::Abs([double]$p[1]) -gt 0.5) {
+                                throw "Socket $sid out of normalized range for $st/$rowName"
+                            }
+                        }
+                        if ([double]$fr.crown[1] -le [double]$fr.eyes[1] -and $rowName -eq "idle") {
+                            throw "Crown socket must sit above the eye socket on the idle pose"
+                        }
+                    }
+                }
+            }
+            if (-not (Test-Path -LiteralPath $res.RigLuaPath)) {
+                throw "StorybookRig.lua was not generated!"
+            }
+            Write-Host "PASS: Storybook Cutout Baker self-test ($($res.Width)x$($res.Height), format=$Format, ${kb} KB, gutters=${GutterPx}px clean, 4 rig sockets x 160 frames)" -ForegroundColor Green
         } finally {
             Dispose-PartKit $babyKit
             Dispose-PartKit $adultKit
@@ -1254,14 +1355,18 @@ if (-not $OutputDir) {
 $babyKit  = Extract-StagePartKit $babySheetPath  $gridSpec $cellsSpec
 $adultKit = Extract-StagePartKit $adultSheetPath $gridSpec $cellsSpec
 try {
-    $res = Bake-SpeciesSheet $speciesId $babyKit $adultKit $locomotion $babyGeom $adultGeom $OutputDir $Format $CellSize $GutterPx $PreviewPng
+    $res = Bake-SpeciesSheet $speciesId $babyKit $adultKit $locomotion $babyGeom $adultGeom $OutputDir $Format $CellSize $GutterPx $PreviewPng $SocketPreviewPng $RigOnly.IsPresent
     $kb = [Math]::Round($res.SheetBytes / 1024.0, 1)
-    Write-Host "Baked $speciesId ($($res.Width)x$($res.Height), format=$Format, ${kb} KB, gutters=${GutterPx}px clean):" -ForegroundColor Green
-    Write-Host "  Sheet:   $($res.SheetPath)"
-    Write-Host "  Anchors: $($res.AnchorsJsonPath)"
-    Write-Host "  Lua:     $($res.AnchorsLuaPath)"
+    $verb = if ($RigOnly) { "Re-rigged" } else { "Baked" }
+    Write-Host "$verb $speciesId ($($res.Width)x$($res.Height), format=$Format, ${kb} KB, gutters=${GutterPx}px clean):" -ForegroundColor Green
+    Write-Host "  Sheet:   $($res.SheetPath)$(if ($RigOnly) { ' (unchanged)' })"
+    Write-Host "  Rig:     $($res.RigJsonPath)"
+    Write-Host "  Lua:     $($res.RigLuaPath)"
     if ($PreviewPng) {
         Write-Host "  Preview: $PreviewPng"
+    }
+    if ($SocketPreviewPng) {
+        Write-Host "  Sockets: $SocketPreviewPng"
     }
 } finally {
     Dispose-PartKit $babyKit

@@ -13,6 +13,11 @@ local PANEL_H = 524
 local ROW_W = 452
 local PLAYPEN_W = 452
 local PLAYPEN_H = 132
+-- Rendered Daycare actor sprite size; worn gear is projected from the 64px reference (#469)
+local PLAYPEN_SPRITE_PX = 38
+---@type AzerotchiPaperdollPlacement
+---@diagnostic disable-next-line: missing-fields
+local playpenPlacement = {}
 
 ---@type any
 local frame = nil
@@ -185,7 +190,7 @@ local function createPlaypenActor(parent, index)
     btn:SetPoint("BOTTOMLEFT", parent, "BOTTOMLEFT", 20 + (index - 1) * 40, 12)
 
     local tex = btn:CreateTexture(nil, "ARTWORK")
-    tex:SetSize(38, 38)
+    tex:SetSize(PLAYPEN_SPRITE_PX, PLAYPEN_SPRITE_PX)
     tex:SetPoint("BOTTOM", btn, "BOTTOM", 0, 2)
 
     local cosTex = btn:CreateTexture(nil, "OVERLAY")
@@ -247,41 +252,16 @@ local function updatePlaypenActorVisual(actor)
     end
     applyPetSprite(actor.tex, pet, state, actor.animFrame, flipX)
 
-    -- Render worn casual cosmetic hat if equipped and unlocked, using shared pose/stage anchors
-    -- scaled to the 38px playpen sprite (38 / 64 vs 64px shell) so hats follow sleep/happy/walk_side frames.
+    -- Render worn casual cosmetic if equipped and unlocked through the same unified paperdoll layout
+    -- as the 64px shell, projected linearly onto the 38px playpen sprite (#469).
     local eqId = (not isEgg) and pet.equippedCosmetic or nil
     if eqId and ns.Store.IsCosmeticUnlocked(eqId) and ns.Milestones and ns.Milestones.GetCosmeticDef then
         local cDef = ns.Milestones.GetCosmeticDef(eqId)
         local isSide = (state == "walk_side")
         local cTex, u1, u2, v1, v2, cFilter = ns.Assets.GetCosmeticTexCoords(eqId, isSide, flipX)
         if cDef and cTex then
-            local playpenScale = 38 / 64
-            local anchor = ns.Assets.GetWornHeadAnchor and ns.Assets.GetWornHeadAnchor(pet.stage, state, pet.species)
-                or { dx = 0, dy = 0, scale = 1.0 }
-            local frameBobY, frameShiftX = 0, 0
-            if ns.Assets.GetSpriteFrameHeadBobY then
-                local dy, dx = ns.Assets.GetSpriteFrameHeadBobY(state, actor.animFrame, pet.species, pet.stage)
-                frameBobY = dy or 0
-                frameShiftX = dx or 0
-            end
-            local baseX, baseY, baseSize
-            if ns.Assets.GetCosmeticPlacement then
-                baseX, baseY, baseSize = ns.Assets.GetCosmeticPlacement(cDef, isSide)
-            else
-                baseX = isSide and (cDef.sideOverlayX or 4) or (cDef.overlayX or 0)
-                baseY = isSide and (cDef.sideOverlayY or cDef.overlayY or 16) or (cDef.overlayY or 16)
-                baseSize = cDef.overlaySize
-            end
-            local rawX = baseX + anchor.dx + frameShiftX
-            local rawY = baseY + anchor.dy + frameBobY
-            local rawSize = (baseSize or 30) * anchor.scale
-            local sz = math.max(12, math.floor(rawSize * playpenScale + 0.5))
-            local ox = math.floor(rawX * playpenScale + 0.5)
-            if flipX then ox = -ox end
-            local oy = math.floor(rawY * playpenScale + 0.5)
-            actor.cosTex:SetSize(sz, sz)
-            actor.cosTex:ClearAllPoints()
-            actor.cosTex:SetPoint("CENTER", actor.tex, "CENTER", ox, oy)
+            local placed = ns.Paperdoll.PlaceCosmetic(cDef, pet.species, pet.stage, state, actor.animFrame, flipX, isSide, playpenPlacement)
+            ns.Paperdoll.Apply(actor.cosTex, actor.tex, PLAYPEN_SPRITE_PX, placed, 0, 0, 30)
             actor.cosTex:SetTexture(cTex, "CLAMP", "CLAMP", cFilter or "NEAREST")
             actor.cosTex:SetTexCoord(u1, u2, v1, v2)
             actor.cosTex:Show()

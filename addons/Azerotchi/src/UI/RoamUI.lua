@@ -993,7 +993,8 @@ function RoamUI.Step(dt)
                 if visitorPetTex.SetAlpha then visitorPetTex:SetAlpha(math.max(0.1, 1 - frac)) end
             end
             visitorAnimator:Advance(dt or 0)
-            visitorAnimator:ApplyToTextures(visitorPetTex, visitorOverlayTex, roamFrame, ox, 0, ox + 12, 22, 22, visitorCosmeticTex)
+            -- 56px visitor sprite: paperdoll projects worn gear linearly from the 64px reference (#469)
+            visitorAnimator:ApplyToTextures(visitorPetTex, visitorOverlayTex, roamFrame, ox, 0, ox + 12, 22, 22, visitorCosmeticTex, 56)
         end
     end
 end
