@@ -4776,6 +4776,39 @@ return function(T)
                 pet.growthXP = 9001
                 ns.Milestones.EvaluateAll(pet, 250130)
                 T.assertTrue(ns.Store.IsMilestoneUnlocked("over_9000"), "9,001 Growth XP discovers It's Over 9,000!")
+                local over9k = ns.Milestones.Get("over_9000")
+                T.assertTrue(over9k and string.find(over9k.desc or "", "total Growth XP", 1, true) ~= nil, "It's Over 9,000! clarifies total Growth XP (#475)")
+
+                -- Baby Growth card shows cumulative Total XP and consistent stage/remaining rounding (#475)
+                pet.stage = "baby"
+                pet.growthXP = 9009.4 -- 3,000 Egg XP + 6,009.4 Baby XP
+                ns.WardrobeUI.Init()
+                ns.WardrobeUI.Show()
+                local wf = _G.AzerotchiWardrobeFrame
+                T.assertTrue(string.find(wf._growthPctFS.text or "", "9,009 Total XP", 1, true) ~= nil, "Baby growth card shows cumulative Total XP (#475)")
+                T.assertEqual(wf._growthLeftFS.text, "6,009 / 27,000 XP", "Baby growth card shows floored stage XP")
+                T.assertEqual(wf._growthRightFS.text, "20,991 XP to Adult", "Baby remaining XP sums cleanly with stage XP (#475)")
+                local tipLines = {}
+                _G.GameTooltip = {
+                    SetOwner = function() end,
+                    SetText = function(_, t) tipLines[#tipLines + 1] = t end,
+                    AddLine = function(_, t) tipLines[#tipLines + 1] = t end,
+                    AddDoubleLine = function(_, l, r) tipLines[#tipLines + 1] = tostring(l) .. " " .. tostring(r) end,
+                    Show = function() end,
+                    Hide = function() end,
+                }
+                local sf = _G.AzerotchiShellFrame
+                if sf and sf.scripts and sf.scripts.OnEnter then
+                    sf.scripts.OnEnter(sf)
+                end
+                local sawTotalTip = false
+                for i = 1, #tipLines do
+                    if string.find(tipLines[i], "9,009 total", 1, true) then
+                        sawTotalTip = true
+                    end
+                end
+                T.assertTrue(sawTotalTip, "ShellUI Baby tooltip includes cumulative total XP (#475)")
+                ns.WardrobeUI.Hide()
 
                 for i = 1, 42 do
                     ns.Events.Emit(ns.C.EVENT.ON_COMBAT_END, 250200 + i)

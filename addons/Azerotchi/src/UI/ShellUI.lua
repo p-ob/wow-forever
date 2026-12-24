@@ -837,7 +837,11 @@ local function showShellTooltip(owner)
             GameTooltip:AddLine(string.format("Toasty Egg: 2x hatch speed (%dm remaining)", remMin), 1.0, 0.72, 0.30, true)
         end
     elseif pet.stage == "baby" then
-        GameTooltip:AddLine(string.format("Growth to Adult: %d%% (%d / %d XP)", pct, math.floor(prog), target), 0.72, 0.90, 1.0, true)
+        local totalXP = math.floor(pet.growthXP or 0)
+        local xpText = (ns.Milestones and ns.Milestones.FormatNumber)
+            and ns.Milestones.FormatNumber(totalXP)
+            or tostring(totalXP)
+        GameTooltip:AddLine(string.format("Growth to Adult: %d%% (%d / %d XP • %s total)", pct, math.floor(prog), target, xpText), 0.72, 0.90, 1.0, true)
     else
         local xpText = (ns.Milestones and ns.Milestones.FormatNumber)
             and ns.Milestones.FormatNumber(pet.growthXP or 0)

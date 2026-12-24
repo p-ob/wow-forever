@@ -854,6 +854,9 @@ local function buildFrame(parent)
     bagContainer = buildBagPane(f)
     f._wellnessContainer = wellnessContainer
     f._bagContainer = bagContainer
+    f._growthPctFS = growthPctFS
+    f._growthLeftFS = growthLeftFS
+    f._growthRightFS = growthRightFS
     f._bagSlots = bagSlots
     f._bagScrollBar = bagScrollBar
     f._wellnessBars = wellnessBars
@@ -1287,16 +1290,19 @@ local function refreshWellnessPane(pet)
     local prog, target = ns.Sim.GetStageProgress(pet)
     local ratio = (target > 0) and ns.Sim.Clamp(prog / target, 0, 1) or 1
     local pct = math.floor(ratio * 100 + 0.5)
+    local shownProg = math.floor(prog)
+    local remaining = math.max(0, math.floor(target) - shownProg)
     if pet.stage == STAGE.EGG then
         if growthTitleFS then growthTitleFS:SetText("Egg Incubation") end
         if growthPctFS then growthPctFS:SetText("|cff8ecae6" .. tostring(pct) .. "%|r") end
-        if growthLeftFS then growthLeftFS:SetText(formatNum(prog) .. " / " .. formatNum(target) .. " XP") end
-        if growthRightFS then growthRightFS:SetText(formatNum(math.max(0, target - prog)) .. " XP to Hatch") end
+        if growthLeftFS then growthLeftFS:SetText(formatNum(shownProg) .. " / " .. formatNum(target) .. " XP") end
+        if growthRightFS then growthRightFS:SetText(formatNum(remaining) .. " XP to Hatch") end
     elseif pet.stage == STAGE.BABY then
+        local totalXP = math.floor(pet.growthXP or 0)
         if growthTitleFS then growthTitleFS:SetText("Growth to Adult") end
-        if growthPctFS then growthPctFS:SetText("|cff8ecae6" .. tostring(pct) .. "%|r") end
-        if growthLeftFS then growthLeftFS:SetText(formatNum(prog) .. " / " .. formatNum(target) .. " XP") end
-        if growthRightFS then growthRightFS:SetText(formatNum(math.max(0, target - prog)) .. " XP to Adult") end
+        if growthPctFS then growthPctFS:SetText("|cff9aa8b8" .. formatNum(totalXP) .. " Total XP|r  •  |cff8ecae6" .. tostring(pct) .. "%|r") end
+        if growthLeftFS then growthLeftFS:SetText(formatNum(shownProg) .. " / " .. formatNum(target) .. " XP") end
+        if growthRightFS then growthRightFS:SetText(formatNum(remaining) .. " XP to Adult") end
     else
         if growthTitleFS then growthTitleFS:SetText("Adult Companion") end
         if growthPctFS then growthPctFS:SetText("|cff6ee87aMax|r") end
