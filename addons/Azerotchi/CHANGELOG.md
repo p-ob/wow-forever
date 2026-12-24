@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **Campfire Nearby False Positive (#473):** Ignored the WoW: Forever ambient **Campfire Nearby** buff (`1283391`) in both the spell-ID table and name-matching fallback so passing near a campfire no longer locks the companion into the campfire scene or grants **Campfire Rested** (2x XP & slower decay) / **Toasty Egg** without actually resting at a fire.
+
 ### Changed
 - **Shell Bezel Ambient Clipping (`SkyRenderer`):** Kept Duskwood (`spooky`) ground mist banks and wide drifting `sky` / `forest` / `daycare` clouds strictly inside the LCD screen bounds with smooth edge fade-in/fade-out so mist no longer bleeds out over the shell bezel.
 - **Expressive Storybook Flight Animation (`fly_side`):** Upgraded the cutout baker's `fly_side` pose (`art/bake_storybook_sheet.ps1`) with a full dual-wingbeat cycle (shaded far wing behind the torso + larger `1.15×` near wing sweeping from high upstroke to low downstroke), aerodynamically tucked & streamlined legs, and synced soaring body pitch, and rebaked the Stormwind Gryphon (`Species/gryphon/sprite_storybook.tga` + `StorybookRig.lua`).
