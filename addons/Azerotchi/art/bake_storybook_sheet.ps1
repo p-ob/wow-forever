@@ -276,6 +276,33 @@ public static class StorybookCutoutBaker
         return trimmed;
     }
 
+    /// <summary>
+    /// Returns the horizontal alpha centroid (normalized 0..1) of the top portion of a part
+    /// (default top 35%), so BackBody silhouettes with asymmetric tails still center head/spine
+    /// sockets on the actual skull instead of the trimmed bounding box (#469).
+    /// </summary>
+    public static float MeasureTopBandCenterX(Bitmap part, float maxYFrac = 0.35f)
+    {
+        if (part == null || part.Width <= 0 || part.Height <= 0) return 0.5f;
+        int w = part.Width, h = part.Height;
+        int maxY = Math.Max(1, (int)Math.Round(h * maxYFrac));
+        var bd = part.LockBits(new Rectangle(0, 0, w, maxY), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        byte[] buf = new byte[bd.Stride * maxY];
+        Marshal.Copy(bd.Scan0, buf, 0, buf.Length);
+        part.UnlockBits(bd);
+        double sumX = 0;
+        long count = 0;
+        for (int y = 0; y < maxY; y++)
+        {
+            int rowOff = y * bd.Stride;
+            for (int x = 0; x < w; x++)
+            {
+                if (buf[rowOff + x * 4 + 3] > 128) { sumX += x; count++; }
+            }
+        }
+        return count > 0 ? (float)((sumX / count) / w) : 0.5f;
+    }
+
     public static Bitmap TintPart(Bitmap src, float rScale, float gScale, float bScale, float aScale = 1.0f)
     {
         var dst = new Bitmap(src.Width, src.Height, PixelFormat.Format32bppArgb);
@@ -629,6 +656,9 @@ function Extract-StagePartKit([string]$sheetPath, $gridSpec, $cellsSpec) {
         if ($kit.ContainsKey("SideLeg")) {
             $kit["SideLegFar"] = [StorybookCutoutBaker]::TintPart($kit["SideLeg"], 0.74, 0.74, 0.74, 1.0)
         }
+        if ($kit.ContainsKey("BackBody")) {
+            $kit["BackBodyHeadNormX"] = [double][StorybookCutoutBaker]::MeasureTopBandCenterX($kit["BackBody"], 0.35)
+        }
         return $kit
     } finally {
         $src.Dispose()
@@ -729,18 +759,23 @@ function Render-CutoutCell(
         }
 
         if ($isBack -and $kit.ContainsKey("BackBody")) {
+            $backW = $torsoW * 1.15
             $backH = $torsoH + $headH * 0.55
-            [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["BackBody"], $bx, $fy, $torsoW * 1.15, $backH, 0.50, 0.96, 0.0, $sqX, $sqY, $false)
+            [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["BackBody"], $bx, $fy, $backW, $backH, 0.50, 0.96, 0.0, $sqX, $sqY, $false)
             $g.Restore($st)
             # BackBody is a single combined torso+head silhouette whose top sits at fy - 0.96*backH*sqY,
-            # so derive its sockets directly from BackBody's drawn height rather than front Torso+Head (#469).
+            # and whose trimmed bounding box may be wider on one side because of a tail. Derive X from
+            # the top-35% head centroid (or backCenterNormX override) and Y from BackBody's height (#469).
+            $defaultBackCx = if ($kit.ContainsKey("BackBodyHeadNormX")) { [double]$kit["BackBodyHeadNormX"] } else { 0.50 }
+            $backCx = [double](Get-PropOrDefault $geom "backCenterNormX" $defaultBackCx)
+            $backX = [double]$bx + ($backCx - 0.50) * $backW * $sqX
             $backTopY = $fy - 0.96 * $backH * $sqY
             $backSpan = $backH * $sqY
             $pts = @{
-                crown = @([double]$bx, [double]($backTopY + [double](Get-PropOrDefault $geom "backCrownNormY" 0.19) * $backSpan))
-                eyes  = @([double]$bx, [double]($backTopY + [double](Get-PropOrDefault $geom "backEyesNormY"  0.34) * $backSpan))
-                neck  = @([double]$bx, [double]($backTopY + [double](Get-PropOrDefault $geom "backNeckNormY"  0.56) * $backSpan))
-                hull  = @([double]$bx, [double]($backTopY + [double](Get-PropOrDefault $geom "backHullNormY"  0.84) * $backSpan))
+                crown = @($backX, [double]($backTopY + [double](Get-PropOrDefault $geom "backCrownNormY" 0.19) * $backSpan))
+                eyes  = @($backX, [double]($backTopY + [double](Get-PropOrDefault $geom "backEyesNormY"  0.34) * $backSpan))
+                neck  = @($backX, [double]($backTopY + [double](Get-PropOrDefault $geom "backNeckNormY"  0.56) * $backSpan))
+                hull  = @($backX, [double]($backTopY + [double](Get-PropOrDefault $geom "backHullNormY"  0.84) * $backSpan))
             }
             if ([Math]::Abs($bodyAngleDeg) -gt 0.01) {
                 foreach ($k in @("crown", "eyes", "neck", "hull")) {
