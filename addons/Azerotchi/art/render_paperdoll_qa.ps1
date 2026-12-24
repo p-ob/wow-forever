@@ -311,7 +311,7 @@ $dim = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(255, 16
 
 $items = @($layout.poses[0].items | ForEach-Object { $_.id })
 $allRows = @($layout.poses | ForEach-Object { $_.row } | Select-Object -Unique)
-$rowList = if ($Rows) { @($allRows | Where-Object { $Rows -contains $_ }) } else { $allRows }
+$rowList = @(if ($Rows) { $allRows | Where-Object { $Rows -contains $_ } } else { $allRows })
 
 function Draw-PoseCell($g, $pose, $item, [int]$x0, [int]$y0, [bool]$alt) {
     $bg = [System.Drawing.SolidBrush]::new($(if ($alt) { $bgCellAlt } else { $bgCell }))
