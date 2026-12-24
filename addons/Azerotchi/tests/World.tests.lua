@@ -4045,6 +4045,33 @@ return function(T)
                 T.assertNotEqual(ns.Hooks.GetPersistentReaction(), "flight", "Soul of the Graceful does not falsely trigger slow-fall flight")
                 T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "Ice Block (11958) suppresses falling panic")
                 _G.IsFalling = nil
+
+                -- 8. Ambient 'Campfire Nearby' buff (1283391) must NOT trigger campfire scene, Campfire Rested, or ON_CAMPFIRE (#473)
+                locPet.campfireRestedUntil = nil
+                locPet.lastTickAt = 96100
+                ns.Hooks.ResetStateForTest()
+                ns.ShellUI.GetAnimator():ClearReaction()
+                local sawCampfireEvent = false
+                local offCampfire = ns.Events.On(ns.C.EVENT.ON_CAMPFIRE, function() sawCampfireEvent = true end)
+                buffs = {
+                    { name = "Campfire Nearby", spellId = 1283391, duration = 0, expirationTime = 0, auraInstanceID = 810 },
+                }
+                ns.Hooks.CheckPlayerAuras(96110, 700)
+                T.assertFalse(ns.Hooks.IsAtCampfire(), "Campfire Nearby (1283391) does not set atCampfire")
+                T.assertFalse(ns.Sim.IsCampfireRested(locPet, 96110), "Campfire Nearby (1283391) does not grant Campfire Rested")
+                T.assertFalse(sawCampfireEvent, "Campfire Nearby (1283391) does not emit ON_CAMPFIRE")
+
+                -- Localized Campfire Nearby (by spellId) and name-only fallback without spellId are also ignored
+                buffs = {
+                    { name = "Feu de camp proche", spellId = 1283391, duration = 0, expirationTime = 0, auraInstanceID = 811 },
+                    { name = "Campfire Nearby", duration = 0, expirationTime = 0, auraInstanceID = 812 },
+                }
+                ns.Hooks.CheckPlayerAuras(96120, 710)
+                offCampfire()
+                T.assertFalse(ns.Hooks.IsAtCampfire(), "localized / fallback Campfire Nearby does not set atCampfire")
+                T.assertFalse(ns.Sim.IsCampfireRested(locPet, 96120), "localized / fallback Campfire Nearby does not grant Campfire Rested")
+                T.assertFalse(sawCampfireEvent, "localized / fallback Campfire Nearby does not emit ON_CAMPFIRE")
+
                 _G.C_UnitAuras = nil
             end,
         },

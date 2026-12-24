@@ -127,8 +127,13 @@ local CAMPFIRE_PROXIMITY_SPELLS = {
     [1229736] = true, -- Campfire (Forever)
     [1229739] = true, -- Welcoming Campfire (Forever 60s sitting countdown)
     [1232234] = true, -- Cozy Fire (Forever)
-    [1283391] = true, -- Campfire Nearby (Forever)
     [1289723] = true, -- Welcoming Campfire (Forever)
+}
+
+-- Ambient campfire indicators that must NOT trigger campfire resting / Campfire Rested
+-- (and must also bypass the name-matching fallback below).
+local CAMPFIRE_IGNORED_SPELLS = {
+    [1283391] = true, -- Campfire Nearby (Forever ambient smoke indicator, not resting at a fire)
 }
 
 -- Long-lived walk-away camp / bonfire buffs that grant Campfire Rested / Toasty Egg once
@@ -922,7 +927,9 @@ function Hooks.CheckPlayerAuras(now, monoNow)
                 local campfireKind = nil -- "proximity" | "timed"
 
                 if safeSpellId then
-                    if CAMPFIRE_PROXIMITY_SPELLS[safeSpellId] then
+                    if CAMPFIRE_IGNORED_SPELLS[safeSpellId] then
+                        matchedById = true
+                    elseif CAMPFIRE_PROXIMITY_SPELLS[safeSpellId] then
                         campfireKind = "proximity"
                         matchedById = true
                     elseif CAMPFIRE_TIMED_SPELLS[safeSpellId] then
@@ -953,9 +960,10 @@ function Hooks.CheckPlayerAuras(now, monoNow)
                     local name = aura.name
                     if not isSecret(name) and type(name) == "string" then
                         local lower = string.lower(name)
-                        if string.find(lower, "cozy fire", 1, true)
+                        if (string.find(lower, "cozy fire", 1, true)
                             or string.find(lower, "campfire", 1, true)
-                            or string.find(lower, "bonfire", 1, true)
+                            or string.find(lower, "bonfire", 1, true))
+                            and not string.find(lower, "campfire nearby", 1, true)
                         then
                             local dur = (not isSecret(aura.duration) and type(aura.duration) == "number") and aura.duration or 0
                             local exp = (not isSecret(aura.expirationTime) and type(aura.expirationTime) == "number") and aura.expirationTime or 0
