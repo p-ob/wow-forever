@@ -429,7 +429,7 @@ function Animator.Create(opts)
             end
             local cosDef = equippedId and ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(equippedId) or nil
             if cosDef and ns.Assets and ns.Assets.GetCosmeticTexCoords then
-                local cosView = (def.anim == "idle_back") and "back" or isSideRow
+                local cosView = (activeAnim == "idle_back") and "back" or isSideRow
                 local cTex, uA, uB, vA, vB, cFilter = ns.Assets.GetCosmeticTexCoords(cosDef.id, cosView, flipX)
                 if cTex then
                     cosmeticId = cosDef.id

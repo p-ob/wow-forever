@@ -729,23 +729,39 @@ function Render-CutoutCell(
         }
 
         if ($isBack -and $kit.ContainsKey("BackBody")) {
-            [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["BackBody"], $bx, $fy, $torsoW * 1.15, ($torsoH + $headH * 0.55), 0.50, 0.96, 0.0, $sqX, $sqY, $false)
-            $hx = $bx + $lookX * $s
-            $hy = $fy - $neckY * $sqY
-        } else {
-            if ($kit.ContainsKey("Torso")) {
-                [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["Torso"], $bx, $fy, $torsoW, $torsoH, 0.48, 0.96, 0.0, $sqX, $sqY, $false)
+            $backH = $torsoH + $headH * 0.55
+            [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["BackBody"], $bx, $fy, $torsoW * 1.15, $backH, 0.50, 0.96, 0.0, $sqX, $sqY, $false)
+            $g.Restore($st)
+            # BackBody is a single combined torso+head silhouette whose top sits at fy - 0.96*backH*sqY,
+            # so derive its sockets directly from BackBody's drawn height rather than front Torso+Head (#469).
+            $backTopY = $fy - 0.96 * $backH * $sqY
+            $backSpan = $backH * $sqY
+            $pts = @{
+                crown = @([double]$bx, [double]($backTopY + [double](Get-PropOrDefault $geom "backCrownNormY" 0.19) * $backSpan))
+                eyes  = @([double]$bx, [double]($backTopY + [double](Get-PropOrDefault $geom "backEyesNormY"  0.34) * $backSpan))
+                neck  = @([double]$bx, [double]($backTopY + [double](Get-PropOrDefault $geom "backNeckNormY"  0.56) * $backSpan))
+                hull  = @([double]$bx, [double]($backTopY + [double](Get-PropOrDefault $geom "backHullNormY"  0.84) * $backSpan))
             }
-            $hx = $bx + $lookX * $s
-            $hy = $fy - $neckY * $sqY
-            $hPart = if ($kit.ContainsKey($headKey)) { $kit[$headKey] } else { $kit["HeadNeutral"] }
-            if ($isBack -and $null -ne $hPart) {
-                $darkHead = [StorybookCutoutBaker]::TintPart($hPart, 0.86, 0.84, 0.82, 1.0)
-                [StorybookCutoutBaker]::DrawCutoutPart($g, $darkHead, $hx, $hy, $headW, $headH, 0.50, 0.78, $headTiltDeg, 1.0, 1.0, $false)
-                $darkHead.Dispose()
-            } elseif ($null -ne $hPart) {
-                [StorybookCutoutBaker]::DrawCutoutPart($g, $hPart, $hx, $hy, $headW, $headH, 0.50, 0.78, $headTiltDeg, 1.0, 1.0, $false)
+            if ([Math]::Abs($bodyAngleDeg) -gt 0.01) {
+                foreach ($k in @("crown", "eyes", "neck", "hull")) {
+                    $pts[$k] = & $rotatePt $pts[$k][0] $pts[$k][1] $bx $rotPivotY $bodyAngleDeg
+                }
             }
+            return $pts
+        }
+
+        if ($kit.ContainsKey("Torso")) {
+            [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["Torso"], $bx, $fy, $torsoW, $torsoH, 0.48, 0.96, 0.0, $sqX, $sqY, $false)
+        }
+        $hx = $bx + $lookX * $s
+        $hy = $fy - $neckY * $sqY
+        $hPart = if ($kit.ContainsKey($headKey)) { $kit[$headKey] } else { $kit["HeadNeutral"] }
+        if ($isBack -and $null -ne $hPart) {
+            $darkHead = [StorybookCutoutBaker]::TintPart($hPart, 0.86, 0.84, 0.82, 1.0)
+            [StorybookCutoutBaker]::DrawCutoutPart($g, $darkHead, $hx, $hy, $headW, $headH, 0.50, 0.78, $headTiltDeg, 1.0, 1.0, $false)
+            $darkHead.Dispose()
+        } elseif ($null -ne $hPart) {
+            [StorybookCutoutBaker]::DrawCutoutPart($g, $hPart, $hx, $hy, $headW, $headH, 0.50, 0.78, $headTiltDeg, 1.0, 1.0, $false)
         }
         $g.Restore($st)
 
