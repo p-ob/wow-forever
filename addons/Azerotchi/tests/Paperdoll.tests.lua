@@ -296,5 +296,48 @@ return function(T)
                 end
             end,
         },
+        {
+            name = "Classic Pixel mode preserves legacy Wardrobe preview and Playdate visitor surface output",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 30500 })
+                T.assertEqual(ns.Store.GetArtStyle(), "pixel", "starts in Classic Pixel mode")
+
+                local g = ns.Store.AdoptEgg("gryphon", "Aurelia", 30500)
+                g.stage = "adult"
+                ns.Store.UnlockMilestone("merrymaker", g, 30501)
+                ns.Store.SetEquippedCosmetic("winter_hat", g)
+
+                -- WardrobeUI 96px preview preserves legacy 1.45 size / 1.15 Y + 2 projection
+                ns.HubUI.Show("wardrobe")
+                local wf = env.frames.AzerotchiWardrobeFrame
+                ns.WardrobeUI.RotatePreview(0)
+                local wCos = wf._previewCosTex
+                T.assertEqual(wCos.width, 46, "Classic Pixel Wardrobe winter_hat size remains 46px (32 * 1.45)")
+                T.assertEqual(wCos.point[4], 0, "Classic Pixel Wardrobe front winter_hat x remains 0")
+                T.assertEqual(wCos.point[5], 25, "Classic Pixel Wardrobe front winter_hat y remains 25px (2 + 20 * 1.15)")
+
+                -- Right-facing side view keeps legacy sideShiftX (+6) on top of rounded 1.45 anchor
+                ns.WardrobeUI.RotatePreview(1)
+                T.assertEqual(wCos.point[4], 9, "Classic Pixel Wardrobe right-facing winter_hat x remains 9px (round(2*1.45)+6)")
+
+                -- Playdate visitor in Classic Pixel mode keeps unscaled 32px size at y=20 (visSize = nil)
+                local anim = ns.Animator.Create({ species = "gryphon", stage = "adult", baseState = "idle" })
+                local visCos = {
+                    SetTexture = function() end, SetTexCoord = function() end, SetVertexColor = function() end,
+                    SetSize = function(self, w) self.size = w end,
+                    ClearAllPoints = function() end,
+                    SetPoint = function(self, _, _, _, x, y) self.x = x; self.y = y end,
+                    Show = function() end, Hide = function() end, IsShown = function() return true end,
+                }
+                local dummyPet = {
+                    SetTexture = function() end, SetTexCoord = function() end, SetVertexColor = function() end,
+                    ClearAllPoints = function() end, SetPoint = function() end,
+                }
+                local visSize = ns.Assets.IsStorybookEnabled() and 56 or nil
+                anim:ApplyToTextures(dummyPet, nil, {}, 0, 0, 0, 0, 22, visCos, visSize)
+                T.assertEqual(visCos.size, 32, "Classic Pixel visitor winter_hat size remains 32px")
+                T.assertEqual(visCos.y, 20, "Classic Pixel visitor winter_hat y remains 20px")
+            end,
+        },
     })
 end

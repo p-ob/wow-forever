@@ -993,8 +993,9 @@ function RoamUI.Step(dt)
                 if visitorPetTex.SetAlpha then visitorPetTex:SetAlpha(math.max(0.1, 1 - frac)) end
             end
             visitorAnimator:Advance(dt or 0)
-            -- 56px visitor sprite: paperdoll projects worn gear linearly from the 64px reference (#469)
-            visitorAnimator:ApplyToTextures(visitorPetTex, visitorOverlayTex, roamFrame, ox, 0, ox + 12, 22, 22, visitorCosmeticTex, 56)
+            -- 56px visitor sprite: project worn gear linearly in Storybook mode while preserving Classic Pixel placement (#469)
+            local visSize = ns.Assets.IsStorybookEnabled() and 56 or nil
+            visitorAnimator:ApplyToTextures(visitorPetTex, visitorOverlayTex, roamFrame, ox, 0, ox + 12, 22, 22, visitorCosmeticTex, visSize)
         end
     end
 end

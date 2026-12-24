@@ -141,7 +141,9 @@ function Stamp-CosmeticCell([System.Drawing.Bitmap]$part, [int]$cellIdx, [double
         $part = [StorybookMannequinKeyer]::KeyAndTrim($part, 14, 92, 168)
     }
     $inner = $CellSize - ($GutterPx * 2)
-    $rimPx = [double]$CANONICAL_RIM[$socket] * $CellSize
+    # Assets.GetCosmeticTexCoords insets UVs by GutterPx on all 4 edges, so stamp the canonical
+    # rim within the sampled inner area (GutterPx .. CellSize - GutterPx) rather than the full cell.
+    $rimPx = $GutterPx + [double]$CANONICAL_RIM[$socket] * $inner
     $maxW = $inner * $fillRatio
     $maxH = $inner * $fillRatio
     $above = $rimPx - $GutterPx

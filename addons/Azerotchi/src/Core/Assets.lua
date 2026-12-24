@@ -103,6 +103,11 @@ Assets.STORYBOOK_COSMETICS = {
         cellWidth = 64,
         cellHeight = 64,
         gutterPx = 2,
+        -- Fallback offsets for unmigrated species in Storybook mode (ignored on rigged species, which use the neck socket)
+        overlayX = 0,
+        overlayY = -16,
+        sideOverlayX = 4,
+        sideOverlayY = -13,
         overlaySize = 26,
         canonicalRim = true,
     },
