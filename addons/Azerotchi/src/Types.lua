@@ -1046,6 +1046,8 @@ AzerotchiDB = nil
 ---@field fireflies table[]
 ---@field weatherParticles table[]
 ---@field ambientParticles table[]
+---@field flameTex1? any
+---@field flameTex2? any
 ---@field SetTransitionAlpha fun(self: AzerotchiSkyRendererInstance, alpha: number)
 ---@field HideAll fun(self: AzerotchiSkyRendererInstance)
 ---@field Apply fun(self: AzerotchiSkyRendererInstance, backdropId?: AzerotchiBackdropId|"daycare")

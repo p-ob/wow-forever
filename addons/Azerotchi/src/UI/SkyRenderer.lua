@@ -138,6 +138,8 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
         fireflies = fireflies,
         weatherParticles = weatherParticles,
         ambientParticles = ambientParticles,
+        flameTex1 = flameTex1,
+        flameTex2 = flameTex2,
     }
 
     ---@param p table
@@ -218,14 +220,17 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
         usedFlame2 = false
 
         if modeId == "daycare" then
-            -- 3 slow-drifting pixel clouds across upper sky
+            -- 3 slow-drifting pixel clouds across upper sky (bounded strictly inside screenW with soft edge fade)
             for i = 1, 3 do
                 used = used + 1
                 local p = ambientParticles[used]
                 local cw = (i == 2) and 18 or 14
-                local px = -halfW + ((p.seedX * spanW + animClock * (3.2 + i * 0.8)) % spanW)
+                local cHalf = math.max(1, (screenW * 0.5) - (cw * 0.5) - 2)
+                local cSpan = cHalf * 2
+                local ct = ((p.seedX * cSpan + animClock * (3.2 + i * 0.8)) % cSpan) / cSpan
+                local px = -cHalf + ct * cSpan
                 local py = halfH - (6 + i * 7)
-                placeAmbient(p, cw, 4, 0.94 * tintR, 0.96 * tintG, 1.0 * tintB, 0.42, px, py)
+                placeAmbient(p, cw, 4, 0.94 * tintR, 0.96 * tintG, 1.0 * tintB, 0.42 * math.sin(ct * math.pi), px, py)
             end
             -- 3 gentle rising chimney smoke puffs from the Daycare cottage chimney mouth
             -- (34.5, 22) in the 224x64 artwork -> nx = -0.3460, ny = +0.1563 relative to full backdrop center
@@ -260,9 +265,12 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
             for i = 1, 2 do
                 used = used + 1
                 local p = ambientParticles[used]
-                local px = -halfW + ((p.seedX * spanW + animClock * (3.0 + i * 1.1)) % spanW)
+                local cHalf = math.max(1, (screenW * 0.5) - 9)
+                local cSpan = cHalf * 2
+                local ct = ((p.seedX * cSpan + animClock * (3.0 + i * 1.1)) % cSpan) / cSpan
+                local px = -cHalf + ct * cSpan
                 local py = halfH - (7 + i * 8)
-                placeAmbient(p, 14, 4, 0.94 * tintR, 0.96 * tintG, 1.0 * tintB, 0.38, px, py)
+                placeAmbient(p, 14, 4, 0.94 * tintR, 0.96 * tintG, 1.0 * tintB, 0.38 * math.sin(ct * math.pi), px, py)
             end
             if isDay then
                 for i = 1, 2 do
@@ -358,17 +366,24 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                 placeAmbient(p, sz, sz, 0.74, 0.94, 1.0, 0.55 * (1.0 - life * 0.35), px, py)
             end
         elseif modeId == "spooky" then
-            -- Two soft, feathered pixel-art Duskwood ground mist banks creeping slowly across the bog (#408)
-            local mistSpan = spanW + 44
-            local m1x = -halfW - 22 + ((animClock * 4.2 + 12) % mistSpan)
+            -- Two soft, feathered Duskwood ground mist banks creeping slowly across the bog (#408).
+            -- Keep each mist sprite's full width inside [-screenW/2, +screenW/2] and fade alpha
+            -- smoothly at both edges so mist never bleeds out over the shell bezel.
+            local m1Half = math.max(1, (screenW * 0.5) - 28)
+            local m1Span = m1Half * 2
+            local m1t = ((animClock * 4.2 + 12) % m1Span) / m1Span
+            local m1x = -m1Half + m1t * m1Span
             local m1y = -halfH + 11 + math.sin(animClock * 0.7) * 1.5
-            local m1a = 0.44 + 0.10 * math.sin(animClock * 0.9)
+            local m1a = (0.44 + 0.10 * math.sin(animClock * 0.9)) * math.sin(m1t * math.pi)
             usedFlame1 = true
             placeOverlaySprite(flameTex1, flame1State, "spooky_mist", 56, 26, m1x, m1y, false, m1a)
 
-            local m2x = -halfW - 22 + ((animClock * 2.8 + mistSpan * 0.52) % mistSpan)
+            local m2Half = math.max(1, (screenW * 0.5) - 24)
+            local m2Span = m2Half * 2
+            local m2t = ((animClock * 2.8 + m2Span * 0.52) % m2Span) / m2Span
+            local m2x = -m2Half + m2t * m2Span
             local m2y = -halfH + 18 + math.sin(animClock * 0.55 + 2.1) * 1.5
-            local m2a = 0.34 + 0.08 * math.sin(animClock * 0.75 + 1.4)
+            local m2a = (0.34 + 0.08 * math.sin(animClock * 0.75 + 1.4)) * math.sin(m2t * math.pi)
             usedFlame2 = true
             placeOverlaySprite(flameTex2, flame2State, "spooky_mist", 48, 22, m2x, m2y, true, m2a)
 
@@ -454,13 +469,16 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                 placeAmbient(p, 2, 2, 0.95 * tintR, 0.98 * tintG, 1.0 * tintB, 0.58, px, py)
             end
         elseif modeId == "sky" then
-            -- High-altitude drifting clouds
+            -- High-altitude drifting clouds (bounded strictly inside screenW with soft edge fade)
             for i = 1, 3 do
                 used = used + 1
                 local p = ambientParticles[used]
-                local px = -halfW + ((p.seedX * spanW - animClock * (18 + i * 5)) % spanW)
+                local cHalf = math.max(1, (screenW * 0.5) - 10)
+                local cSpan = cHalf * 2
+                local ct = ((p.seedX * cSpan - animClock * (18 + i * 5)) % cSpan) / cSpan
+                local px = -cHalf + ct * cSpan
                 local py = -halfH + ((p.seedY * spanH) % spanH)
-                placeAmbient(p, 16, 4, 0.96, 0.98, 1.0, 0.45, px, py)
+                placeAmbient(p, 16, 4, 0.96, 0.98, 1.0, 0.45 * math.sin(ct * math.pi), px, py)
             end
         end
 

@@ -3759,6 +3759,35 @@ return function(T)
                     wSky:Apply(biomes[i])
                     T.assertTrue(countShown(wSky.ambientParticles) >= 2, biomes[i] .. " activates ambient particles")
                 end
+
+                -- Spooky mist banks and sky/forest clouds stay strictly inside the LCD screen bounds (no bezel bleed)
+                local screenW = 114
+                local mockScreen = CreateFrame("Frame")
+                local mockBg = mockScreen:CreateTexture()
+                local shellSky = ns.SkyRenderer.Create(mockScreen, mockBg, screenW, 92)
+                for step = 1, 40 do
+                    shellSky:Step(0.65, "spooky")
+                    for _, ft in ipairs({ shellSky.flameTex1, shellSky.flameTex2 }) do
+                        T.assertTrue(ft.shown, "spooky mist bank visible at step " .. step)
+                        local cx = ft.point[4]
+                        local hw = (ft.width or 0) * 0.5
+                        T.assertTrue(cx - hw >= -(screenW * 0.5) - 1e-6, "spooky mist left edge stays inside bezel")
+                        T.assertTrue(cx + hw <= (screenW * 0.5) + 1e-6, "spooky mist right edge stays inside bezel")
+                    end
+                end
+                for _, mode in ipairs({ "sky", "forest" }) do
+                    for _ = 1, 20 do
+                        shellSky:Step(0.5, mode)
+                        for _, ap in ipairs(shellSky.ambientParticles) do
+                            if ap.tex.shown and ap.tex.point then
+                                local cx = ap.tex.point[4]
+                                local hw = (ap.tex.width or 0) * 0.5
+                                T.assertTrue(cx - hw >= -(screenW * 0.5) - 1e-6, mode .. " particle left edge inside bezel")
+                                T.assertTrue(cx + hw <= (screenW * 0.5) + 1e-6, mode .. " particle right edge inside bezel")
+                            end
+                        end
+                    end
+                end
             end,
         },
         {
