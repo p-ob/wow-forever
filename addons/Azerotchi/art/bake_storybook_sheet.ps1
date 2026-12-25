@@ -823,12 +823,18 @@ function Render-CutoutCell(
         $hx = $bx + $lookX * $s
         $hy = $fy - $neckY * $sqY
         $hPart = if ($kit.ContainsKey($headKey)) { $kit[$headKey] } else { $kit["HeadNeutral"] }
+        $drawHW = $headW
+        if ($headKey -eq "HeadScared" -and $null -ne $hPart -and $kit.ContainsKey("HeadNeutral") -and $kit["HeadNeutral"].Width -gt 0) {
+            # Preserve skull width when startled ears splay wider than HeadNeutral's trimmed bounding box
+            $wRatio = [Math]::Min(1.24, [Math]::Max(1.0, [double]$hPart.Width / [double]$kit["HeadNeutral"].Width))
+            $drawHW = [float]($headW * $wRatio)
+        }
         if ($isBack -and $null -ne $hPart) {
             $darkHead = [StorybookCutoutBaker]::TintPart($hPart, 0.86, 0.84, 0.82, 1.0)
-            [StorybookCutoutBaker]::DrawCutoutPart($g, $darkHead, $hx, $hy, $headW, $headH, 0.50, 0.78, $headTiltDeg, 1.0, 1.0, $false)
+            [StorybookCutoutBaker]::DrawCutoutPart($g, $darkHead, $hx, $hy, $drawHW, $headH, 0.50, 0.78, $headTiltDeg, 1.0, 1.0, $false)
             $darkHead.Dispose()
         } elseif ($null -ne $hPart) {
-            [StorybookCutoutBaker]::DrawCutoutPart($g, $hPart, $hx, $hy, $headW, $headH, 0.50, 0.78, $headTiltDeg, 1.0, 1.0, $false)
+            [StorybookCutoutBaker]::DrawCutoutPart($g, $hPart, $hx, $hy, $drawHW, $headH, 0.50, 0.78, $headTiltDeg, 1.0, 1.0, $false)
         }
         $g.Restore($st)
 
@@ -862,7 +868,10 @@ function Render-CutoutCell(
             [bool]$seated = $false,
             [bool]$flying = $false,
             [float]$farWingDeg = 0.0,
-            [float]$wingScaleY = 1.0
+            [float]$wingScaleY = 1.0,
+            # Optional independent per-leg poses for a 4-beat quadruped walk (keys farRear, farFront,
+            # nearRear, nearFront -> @(angleDeg, liftPx)). Overrides the paired diagonal legAng1/legAng2.
+            [hashtable]$legs4 = $null
         )
         # In flight, draw a shaded far wing behind the torso so both wings read clearly in side profile
         if ($flying -and $kit.ContainsKey("WingRFar")) {
@@ -874,10 +883,18 @@ function Render-CutoutCell(
         $nearRearLift = if ($flying) { $lift1   } else { $lift2   }
         $nearFrntAng  = if ($flying) { $legAng2 } else { $legAng1 }
         $nearFrntLift = if ($flying) { $lift2   } else { $lift1   }
+        $farRearAng = $legAng1; $farRearLift = $lift1
+        $farFrntAng = $legAng2; $farFrntLift = $lift2
+        if ($null -ne $legs4) {
+            $farRearAng   = [float]$legs4.farRear[0];   $farRearLift  = [float]$legs4.farRear[1]
+            $farFrntAng   = [float]$legs4.farFront[0];  $farFrntLift  = [float]$legs4.farFront[1]
+            $nearRearAng  = [float]$legs4.nearRear[0];  $nearRearLift = [float]$legs4.nearRear[1]
+            $nearFrntAng  = [float]$legs4.nearFront[0]; $nearFrntLift = [float]$legs4.nearFront[1]
+        }
         if ($kit.ContainsKey("SideLeg") -and -not $seated) {
             if ($locomotion -eq "quadruped") {
-                [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx - 18.0 * $s, $hipY - $lift1 * $s, $legW, $legH, 0.48, 0.20, -$legAng1, 1.0, 1.0, $false)
-                [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx + 12.0 * $s, $hipY - $lift2 * $s, $legW, $legH, 0.48, 0.20, -$legAng2, 1.0, 1.0, $false)
+                [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx - 18.0 * $s, $hipY - $farRearLift * $s, $legW, $legH, 0.48, 0.20, -$farRearAng, 1.0, 1.0, $false)
+                [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx + 12.0 * $s, $hipY - $farFrntLift * $s, $legW, $legH, 0.48, 0.20, -$farFrntAng, 1.0, 1.0, $false)
             } elseif ($locomotion -eq "biped") {
                 [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx - 2.0 * $s, $hipY - $lift1 * $s, $legW, $legH, 0.48, 0.20, -$legAng1, 1.0, 1.0, $false)
             }
@@ -994,7 +1011,25 @@ function Render-CutoutCell(
             $l1    = [float]([Math]::Max(0.0, -[Math]::Cos($phase)) * 3.8)
             $l2    = [float]([Math]::Max(0.0, -[Math]::Cos($phase + [Math]::PI)) * 3.8)
             $wf    = [float](14.0 + [Math]::Sin($phase * 2.0) * 7.0)
-            $pt = & $drawSide $bob $pch $a1 $a2 $l1 $l2 $wf $false
+            $legs4 = $null
+            if ($locomotion -eq "quadruped" -and [string](Get-PropOrDefault $geom "walkGait" "trot") -eq "walk4") {
+                # 4-beat lateral-sequence walk (#461): far hind -> far fore -> near hind -> near fore, each leg a
+                # quarter-cycle apart so exactly one paw is lifted per frame instead of diagonal pairs (trot).
+                $legPose = {
+                    param([double]$off)
+                    $p = $phase + $off
+                    return @([float]([Math]::Sin($p) * 25.0), [float]([Math]::Max(0.0, -[Math]::Cos($p)) * 3.8))
+                }
+                $legs4 = @{
+                    farRear   = & $legPose 0.0
+                    farFront  = & $legPose ([Math]::PI * 0.5)
+                    nearRear  = & $legPose ([Math]::PI)
+                    nearFront = & $legPose ([Math]::PI * 1.5)
+                }
+                # Gentler, steadier body bob: one supporting paw changes per beat instead of two
+                $bob = [float](-[Math]::Abs([Math]::Sin($phase * 2.0)) * 2.0)
+            }
+            $pt = & $drawSide $bob $pch $a1 $a2 $l1 $l2 $wf $false $false 0.0 1.0 $legs4
         }
         "sit_side" {
             $by = @(10.0, 10.5, 11.5, 10.5)[$f]

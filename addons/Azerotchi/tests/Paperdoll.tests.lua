@@ -121,7 +121,10 @@ return function(T)
             name = "every Storybook species rig ships 4 normalized sockets in anatomical order with centered front/back axes",
             fn = function()
                 local ns = loadAzerotchi({ now = 30100 })
-                T.assertNotNil(ns.Assets.STORYBOOK_RIGS.gryphon, "gryphon rig registered by generated StorybookRig.lua")
+                for _, migratedId in ipairs({ "gryphon", "ram", "clockwork", "wolf", "pug" }) do
+                    T.assertNotNil(ns.Assets.STORYBOOK_PETS[migratedId], migratedId .. " pet sheet registered in STORYBOOK_PETS")
+                    T.assertNotNil(ns.Assets.STORYBOOK_RIGS[migratedId], migratedId .. " rig registered by generated StorybookRig.lua")
+                end
                 T.assertNil(ns.Paperdoll.GetRig("gryphon"), "rig inactive in Classic Pixel mode")
                 local uprightRows = { "idle", "happy", "walk", "work_side", "walk_side", "sit_side", "fly_side", "idle_back" }
                 local rigCount = 0
@@ -160,7 +163,7 @@ return function(T)
                         T.assertTrue(walk.crown[1] > 0 and walk.eyes[1] > 0, spId .. " " .. st .. " side-profile head sockets sit forward of body center")
                     end
                 end
-                T.assertTrue(rigCount >= 1, "at least one Storybook species rig validated")
+                T.assertTrue(rigCount >= 5, "all migrated Storybook species rigs validated")
             end,
         },
         {
@@ -208,35 +211,37 @@ return function(T)
                 T.assertTrue(sleepScarf.y < idleScarf.y, "scarf follows the lowered sleep pose")
 
                 -- All 20 Storybook wearables (crown, eyes, neck) + all 10 worn reaction overlays (crown, eyes, hull)
-                -- land their canonical contact rim directly on the matching rig socket
-                for cosId in pairs(ns.Assets.STORYBOOK_COSMETICS) do
-                    local def = ns.Milestones.GetCosmeticDef(cosId)
-                    local expectedSocket = P.GetSocket(def)
-                    for _, st in ipairs({ "baby", "adult" }) do
-                        for _, row in ipairs({ "idle", "walk_side", "fly_side", "idle_back", "sleep" }) do
-                            local isSide = SIDE_ROWS[row] == true
-                            local p = P.PlaceCosmetic(def, "gryphon", st, row, 1, false, isSide, out)
-                            local sx, sy = P.GetSocketPoint("gryphon", st, row, 1, expectedSocket)
-                            T.assertEqual(p.mode, "socket", cosId .. " uses rig socket")
-                            T.assertEqual(p.socket, expectedSocket, cosId .. " socket tag")
-                            T.assertEqual(p.x, sx, cosId .. " x on socket")
-                            local rimY = p.y - (P.CANONICAL_RIM[expectedSocket] - 0.5) * p.size
-                            T.assertTrue(math.abs(rimY - sy) < 1e-9, cosId .. " rim on socket y")
+                -- land their canonical contact rim directly on the matching rig socket across every migrated species
+                for _, spId in ipairs({ "gryphon", "ram", "clockwork", "wolf", "pug" }) do
+                    for cosId in pairs(ns.Assets.STORYBOOK_COSMETICS) do
+                        local def = ns.Milestones.GetCosmeticDef(cosId)
+                        local expectedSocket = P.GetSocket(def)
+                        for _, st in ipairs({ "baby", "adult" }) do
+                            for _, row in ipairs({ "idle", "walk_side", "fly_side", "idle_back", "sleep" }) do
+                                local isSide = SIDE_ROWS[row] == true
+                                local p = P.PlaceCosmetic(def, spId, st, row, 1, false, isSide, out)
+                                local sx, sy = P.GetSocketPoint(spId, st, row, 1, expectedSocket)
+                                T.assertEqual(p.mode, "socket", spId .. " " .. cosId .. " uses rig socket")
+                                T.assertEqual(p.socket, expectedSocket, spId .. " " .. cosId .. " socket tag")
+                                T.assertEqual(p.x, sx, spId .. " " .. cosId .. " x on socket")
+                                local rimY = p.y - (P.CANONICAL_RIM[expectedSocket] - 0.5) * p.size
+                                T.assertTrue(math.abs(rimY - sy) < 1e-9, spId .. " " .. cosId .. " rim on socket y")
+                            end
                         end
                     end
-                end
-                for _, rid in ipairs({ "swimming", "flight", "boat", "combat_tank", "combat_healer", "combat_caster", "combat_hunter", "combat_dualwield", "combat_twohand", "holiday_winter_veil" }) do
-                    local rDef = ns.Assets.REACTIONS[rid]
-                    local expectedSocket = P.GetSocket(rDef)
-                    for _, st in ipairs({ "baby", "adult" }) do
-                        local p = P.PlaceWornOverlay(rDef, rDef.overlay, "gryphon", st, rDef.anim, 1, false, out)
-                        local sx, sy, sScale = P.GetSocketPoint("gryphon", st, rDef.anim, 1, expectedSocket)
-                        T.assertEqual(p.mode, "socket", rid .. " worn overlay uses rig socket")
-                        T.assertEqual(p.socket, expectedSocket, rid .. " worn overlay socket")
-                        T.assertEqual(p.x, sx, rid .. " worn overlay x on socket")
-                        local rimY = p.y - (P.CANONICAL_RIM[expectedSocket] - 0.5) * p.size
-                        T.assertTrue(math.abs(rimY - sy) < 1e-9, rid .. " worn overlay rim on socket y")
-                        T.assertTrue(math.abs(p.size - ns.Assets.STORYBOOK_OVERLAYS[rDef.overlay].overlaySize * sScale) < 1e-9, rid .. " Storybook worn overlay size")
+                    for _, rid in ipairs({ "swimming", "flight", "boat", "combat_tank", "combat_healer", "combat_caster", "combat_hunter", "combat_dualwield", "combat_twohand", "holiday_winter_veil" }) do
+                        local rDef = ns.Assets.REACTIONS[rid]
+                        local expectedSocket = P.GetSocket(rDef)
+                        for _, st in ipairs({ "baby", "adult" }) do
+                            local p = P.PlaceWornOverlay(rDef, rDef.overlay, spId, st, rDef.anim, 1, false, out)
+                            local sx, sy, sScale = P.GetSocketPoint(spId, st, rDef.anim, 1, expectedSocket)
+                            T.assertEqual(p.mode, "socket", spId .. " " .. rid .. " worn overlay uses rig socket")
+                            T.assertEqual(p.socket, expectedSocket, spId .. " " .. rid .. " worn overlay socket")
+                            T.assertEqual(p.x, sx, spId .. " " .. rid .. " worn overlay x on socket")
+                            local rimY = p.y - (P.CANONICAL_RIM[expectedSocket] - 0.5) * p.size
+                            T.assertTrue(math.abs(rimY - sy) < 1e-9, spId .. " " .. rid .. " worn overlay rim on socket y")
+                            T.assertTrue(math.abs(p.size - ns.Assets.STORYBOOK_OVERLAYS[rDef.overlay].overlaySize * sScale) < 1e-9, spId .. " " .. rid .. " Storybook worn overlay size")
+                        end
                     end
                 end
 
@@ -251,29 +256,37 @@ return function(T)
 
                 -- Unmigrated species in Storybook mode convert canonical-rim wearables & worn overlays
                 -- onto legacy crown / eyes / neck / hull baselines instead of using raw pixel offsets
+                local savedMurlocRig = ns.Assets.STORYBOOK_RIGS.murloc
+                local savedWyvernRig = ns.Assets.STORYBOOK_RIGS.wyvern
+                ns.Assets.STORYBOOK_RIGS.murloc = nil
+                ns.Assets.STORYBOOK_RIGS.wyvern = nil
+
                 local mp = P.PlaceCosmetic(crown, "murloc", "adult", "idle", 1, false, false, {})
                 T.assertEqual(mp.mode, "legacy", "unmigrated murloc uses legacy anchors")
                 local murlocCrownY = P.LEGACY_CROWN_BASELINE_Y + 3 -- murloc dorsal-fin headAnchor.front.dy = +3
                 local mpRimY = mp.y - (P.CANONICAL_RIM.crown - 0.5) * mp.size
                 T.assertTrue(math.abs(mpRimY - murlocCrownY) <= 0.6, "unrigged murloc crown rim lands on legacy crown +3")
 
-                -- Large-quad canonical hat (winter_hat size=46) still seats its 0.78 rim on the crown (not down over the eyes)
-                local ramHat = P.PlaceCosmetic(hat, "ram", "adult", "idle", 1, false, false, {})
-                local ramHatRimY = ramHat.y - (P.CANONICAL_RIM.crown - 0.5) * ramHat.size
-                T.assertTrue(math.abs(ramHatRimY - P.LEGACY_CROWN_BASELINE_Y) <= 0.6, "unrigged ram winter_hat rim lands on legacy crown")
+                -- Large-quad canonical hat (winter_hat size=48) still seats its 0.78 rim on the crown (not down over the eyes)
+                local wyvHat = P.PlaceCosmetic(hat, "wyvern", "adult", "idle", 1, false, false, {})
+                local wyvHatRimY = wyvHat.y - (P.CANONICAL_RIM.crown - 0.5) * wyvHat.size
+                T.assertTrue(math.abs(wyvHatRimY - P.LEGACY_CROWN_BASELINE_Y) <= 0.6, "unrigged wyvern winter_hat rim lands on legacy crown")
 
                 -- Canonical eyewear (explorer_goggles + flight goggles) lands on legacy eyes baseline (not crown)
                 local gogDef = ns.Milestones.GetCosmeticDef("explorer_goggles")
-                local ramGog = P.PlaceCosmetic(gogDef, "ram", "adult", "idle", 1, false, false, {})
-                T.assertEqual(ramGog.y, math.floor(P.LEGACY_EYES_BASELINE_Y + 0.5), "unrigged ram goggles sit at eye level")
-                local ramFlight = P.PlaceWornOverlay(ns.Assets.REACTIONS.flight, "wind", "ram", "adult", "fly_side", 1, false, {})
-                T.assertEqual(ramFlight.x, P.LEGACY_SIDE_EYES_X, "unrigged ram flight goggles shift forward on side profile")
-                T.assertEqual(ramFlight.y, math.floor(P.LEGACY_EYES_BASELINE_Y + 0.5), "unrigged ram flight goggles sit at eye level")
+                local wyvGog = P.PlaceCosmetic(gogDef, "wyvern", "adult", "idle", 1, false, false, {})
+                T.assertEqual(wyvGog.y, math.floor(P.LEGACY_EYES_BASELINE_Y + 0.5), "unrigged wyvern goggles sit at eye level")
+                local wyvFlight = P.PlaceWornOverlay(ns.Assets.REACTIONS.flight, "wind", "wyvern", "adult", "fly_side", 1, false, {})
+                T.assertEqual(wyvFlight.x, P.LEGACY_SIDE_EYES_X, "unrigged wyvern flight goggles shift forward on side profile")
+                T.assertEqual(wyvFlight.y, math.floor(P.LEGACY_EYES_BASELINE_Y + 0.5), "unrigged wyvern flight goggles sit at eye level")
 
                 -- Canonical hull (rowboat) lands its stamped 0.35 floor at the companion's paws (-23), not -8.7 across its chest
-                local ramBoat = P.PlaceWornOverlay(ns.Assets.REACTIONS.boat, "lifering", "ram", "adult", "idle", 1, false, {})
-                local boatFloorY = ramBoat.y - (P.CANONICAL_RIM.hull - 0.5) * ramBoat.size
-                T.assertTrue(math.abs(boatFloorY - P.LEGACY_HULL_BASELINE_Y) <= 0.6, "unrigged ram boat floor lands at paws")
+                local wyvBoat = P.PlaceWornOverlay(ns.Assets.REACTIONS.boat, "lifering", "wyvern", "adult", "idle", 1, false, {})
+                local boatFloorY = wyvBoat.y - (P.CANONICAL_RIM.hull - 0.5) * wyvBoat.size
+                T.assertTrue(math.abs(boatFloorY - P.LEGACY_HULL_BASELINE_Y) <= 0.6, "unrigged wyvern boat floor lands at paws")
+
+                ns.Assets.STORYBOOK_RIGS.murloc = savedMurlocRig
+                ns.Assets.STORYBOOK_RIGS.wyvern = savedWyvernRig
             end,
         },
         {

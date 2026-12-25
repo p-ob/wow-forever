@@ -53,6 +53,38 @@ Assets.STORYBOOK_PETS = {
         cellHeight = 128,
         gutterPx = 2,
     },
+    ram = {
+        texture = SPECIES_ROOT .. "ram\\sprite_storybook.tga",
+        cols = 8,
+        rows = 20,
+        cellWidth = 128,
+        cellHeight = 128,
+        gutterPx = 2,
+    },
+    clockwork = {
+        texture = SPECIES_ROOT .. "clockwork\\sprite_storybook.tga",
+        cols = 8,
+        rows = 20,
+        cellWidth = 128,
+        cellHeight = 128,
+        gutterPx = 2,
+    },
+    wolf = {
+        texture = SPECIES_ROOT .. "wolf\\sprite_storybook.tga",
+        cols = 8,
+        rows = 20,
+        cellWidth = 128,
+        cellHeight = 128,
+        gutterPx = 2,
+    },
+    pug = {
+        texture = SPECIES_ROOT .. "pug\\sprite_storybook.tga",
+        cols = 8,
+        rows = 20,
+        cellWidth = 128,
+        cellHeight = 128,
+        gutterPx = 2,
+    },
 }
 -- Baked per-stage/per-pose/per-frame rig sockets (crown, eyes, neck, hull) keyed by species.
 -- Populated by the generated Species\<id>\StorybookRig.lua files loaded right after this module.
@@ -360,7 +392,7 @@ do
     local WORN_OVERLAY_SIZE = {
         wind               = 15,
         lifering           = 70,
-        bubbles            = 25,
+        bubbles            = 18,
         gear_tank          = 38,
         gear_healer        = 46,
         gear_caster        = 46,
