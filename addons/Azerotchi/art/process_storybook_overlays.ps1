@@ -75,24 +75,40 @@ function Stamp-CenteredOverlayCell([System.Drawing.Bitmap]$part, [int]$idx, [dou
     $cellBmp.Dispose()
 }
 
+function Get-MannequinCellScale([System.Drawing.Bitmap]$part, [double]$ax, [double]$ay, [double]$fillRatio, [string]$socket) {
+    $rimPx = $GutterPx + [double]$CANONICAL_RIM[$socket] * $inner
+    $halfInnerW = ($inner * $fillRatio) * 0.5
+    $above = ($rimPx - $GutterPx) * ([Math]::Min(1.0, $fillRatio + 0.08))
+    $below = ($CellSize - $GutterPx) - $rimPx
+    $leftExt  = [Math]::Max(1.0, $ax)
+    $rightExt = [Math]::Max(1.0, $part.Width - $ax)
+    $topExt   = [Math]::Max(1.0, $ay)
+    $botExt   = [Math]::Max(0.5, $part.Height - $ay)
+    $scX = [Math]::Min($halfInnerW / $leftExt, $halfInnerW / $rightExt)
+    $scY = [Math]::Min($above / $topExt, $below / $botExt)
+    $scBox = [Math]::Min(($inner * $fillRatio) / $part.Width, ($inner * $fillRatio) / $part.Height)
+    return [Math]::Min($scBox, [Math]::Min($scX, $scY))
+}
+
 function Stamp-MannequinWornCell([System.Drawing.Bitmap]$srcSheet, [int]$col, [int]$row, [int]$sCols, [int]$sRows, [int]$idx, [double]$fillRatio, [string]$socket, [bool]$isSide) {
+    # Compute the same 3-view uniform scale as process_storybook_cosmetics.ps1 so combat/holiday worn cells in
+    # overlays_storybook.tga match cosmetics_storybook.tga to the pixel.
+    $uniformSc = 999.0
+    for ($vc = 0; $vc -lt $sCols; $vc++) {
+        [float]$vax = 0.0; [float]$vay = 0.0
+        $vp = [StorybookMannequinKeyer]::ExtractMannequinCell($srcSheet, $vc, $row, $sCols, $sRows, $socket, ($vc -eq 1), [ref]$vax, [ref]$vay, 6)
+        try {
+            $vsc = Get-MannequinCellScale $vp ([double]$vax) ([double]$vay) $fillRatio $socket
+            if ($vsc -lt $uniformSc) { $uniformSc = $vsc }
+        } finally {
+            $vp.Dispose()
+        }
+    }
     [float]$ax = 0.0; [float]$ay = 0.0
     $part = [StorybookMannequinKeyer]::ExtractMannequinCell($srcSheet, $col, $row, $sCols, $sRows, $socket, $isSide, [ref]$ax, [ref]$ay, 6)
     try {
         $rimPx = $GutterPx + [double]$CANONICAL_RIM[$socket] * $inner
-        $halfInnerW = ($inner * $fillRatio) * 0.5
-        $above = ($rimPx - $GutterPx) * ([Math]::Min(1.0, $fillRatio + 0.08))
-        $below = ($CellSize - $GutterPx) - $rimPx
-
-        $leftExt  = [Math]::Max(1.0, [double]$ax)
-        $rightExt = [Math]::Max(1.0, $part.Width - [double]$ax)
-        $topExt   = [Math]::Max(1.0, [double]$ay)
-        $botExt   = [Math]::Max(0.5, $part.Height - [double]$ay)
-
-        $scX = [Math]::Min($halfInnerW / $leftExt, $halfInnerW / $rightExt)
-        $scY = [Math]::Min($above / $topExt, $below / $botExt)
-        $scBox = [Math]::Min(($inner * $fillRatio) / $part.Width, ($inner * $fillRatio) / $part.Height)
-        $sc = [Math]::Min($scBox, [Math]::Min($scX, $scY))
+        $sc = $uniformSc
 
         $dw = [Math]::Max(1, [int][Math]::Round($part.Width * $sc))
         $dh = [Math]::Max(1, [int][Math]::Round($part.Height * $sc))

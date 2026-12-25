@@ -581,6 +581,7 @@ AzerotchiDB = nil
 ---@field sideOverlayX? number
 ---@field sideOverlayY? number
 ---@field overlaySize? number
+---@field sideOverlaySize? number
 ---@field canonicalRim? boolean
 
 ---@class AzerotchiStorybookEggEntry
