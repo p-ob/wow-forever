@@ -823,12 +823,18 @@ function Render-CutoutCell(
         $hx = $bx + $lookX * $s
         $hy = $fy - $neckY * $sqY
         $hPart = if ($kit.ContainsKey($headKey)) { $kit[$headKey] } else { $kit["HeadNeutral"] }
+        $drawHW = $headW
+        if ($headKey -eq "HeadScared" -and $null -ne $hPart -and $kit.ContainsKey("HeadNeutral") -and $kit["HeadNeutral"].Width -gt 0) {
+            # Preserve skull width when startled ears splay wider than HeadNeutral's trimmed bounding box
+            $wRatio = [Math]::Min(1.24, [Math]::Max(1.0, [double]$hPart.Width / [double]$kit["HeadNeutral"].Width))
+            $drawHW = [float]($headW * $wRatio)
+        }
         if ($isBack -and $null -ne $hPart) {
             $darkHead = [StorybookCutoutBaker]::TintPart($hPart, 0.86, 0.84, 0.82, 1.0)
-            [StorybookCutoutBaker]::DrawCutoutPart($g, $darkHead, $hx, $hy, $headW, $headH, 0.50, 0.78, $headTiltDeg, 1.0, 1.0, $false)
+            [StorybookCutoutBaker]::DrawCutoutPart($g, $darkHead, $hx, $hy, $drawHW, $headH, 0.50, 0.78, $headTiltDeg, 1.0, 1.0, $false)
             $darkHead.Dispose()
         } elseif ($null -ne $hPart) {
-            [StorybookCutoutBaker]::DrawCutoutPart($g, $hPart, $hx, $hy, $headW, $headH, 0.50, 0.78, $headTiltDeg, 1.0, 1.0, $false)
+            [StorybookCutoutBaker]::DrawCutoutPart($g, $hPart, $hx, $hy, $drawHW, $headH, 0.50, 0.78, $headTiltDeg, 1.0, 1.0, $false)
         }
         $g.Restore($st)
 

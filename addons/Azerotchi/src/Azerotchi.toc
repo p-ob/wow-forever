@@ -15,6 +15,10 @@ Core\Species.lua
 Core\Sim.lua
 Core\Assets.lua
 Species\gryphon\StorybookRig.lua
+Species\ram\StorybookRig.lua
+Species\clockwork\StorybookRig.lua
+Species\wolf\StorybookRig.lua
+Species\pug\StorybookRig.lua
 Core\Paperdoll.lua
 World\Environment.lua
 Core\Animator.lua

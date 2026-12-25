@@ -1306,12 +1306,22 @@ return function(T)
                 T.assertEqual(ssz, 31, "Storybook tavern_scarf overlaySize")
                 local gryphScarf = ns.Paperdoll.PlaceCosmetic(scarfDef, "gryphon", "adult", "idle", 1, false, false, {})
                 T.assertEqual(gryphScarf.mode, "socket", "rigged gryphon places tavern_scarf via the neck socket")
-                local ramScarf = ns.Paperdoll.PlaceCosmetic(scarfDef, "ram", "adult", "idle", 1, false, false, {})
-                T.assertEqual(ramScarf.mode, "legacy", "unmigrated species falls back to legacy placement")
-                T.assertEqual(ramScarf.y, -16, "unmigrated species retains Storybook tavern_scarf -16 front neck fallback")
-                local ramScarfSide = ns.Paperdoll.PlaceCosmetic(scarfDef, "ram", "adult", "walk_side", 1, false, true, {})
-                T.assertEqual(ramScarfSide.x, 4, "unmigrated species retains Storybook tavern_scarf +4 side X fallback")
-                T.assertEqual(ramScarfSide.y, -13, "unmigrated species retains Storybook tavern_scarf -13 side Y fallback")
+                for _, p4aId in ipairs({ "ram", "clockwork", "wolf", "pug" }) do
+                    local pTex, _, _, _, _, pFilter = ns.Assets.GetPetTexCoords(p4aId, "adult", "idle", 1, false)
+                    T.assertTrue(string.find(pTex, "Species\\" .. p4aId .. "\\sprite_storybook.tga", 1, true) ~= nil, p4aId .. " resolves shipped Storybook sheet")
+                    T.assertEqual(pFilter, "LINEAR", p4aId .. " uses LINEAR filtering")
+                    local pScarf = ns.Paperdoll.PlaceCosmetic(scarfDef, p4aId, "adult", "idle", 1, false, false, {})
+                    T.assertEqual(pScarf.mode, "socket", p4aId .. " places tavern_scarf via the neck socket")
+                end
+                local savedWyvRig = ns.Assets.STORYBOOK_RIGS.wyvern
+                ns.Assets.STORYBOOK_RIGS.wyvern = nil
+                local wyvScarf = ns.Paperdoll.PlaceCosmetic(scarfDef, "wyvern", "adult", "idle", 1, false, false, {})
+                T.assertEqual(wyvScarf.mode, "legacy", "unmigrated species falls back to legacy placement")
+                T.assertEqual(wyvScarf.y, -16, "unmigrated species retains Storybook tavern_scarf -16 front neck fallback")
+                local wyvScarfSide = ns.Paperdoll.PlaceCosmetic(scarfDef, "wyvern", "adult", "walk_side", 1, false, true, {})
+                T.assertEqual(wyvScarfSide.x, 4, "unmigrated species retains Storybook tavern_scarf +4 side X fallback")
+                T.assertEqual(wyvScarfSide.y, -13, "unmigrated species retains Storybook tavern_scarf -13 side Y fallback")
+                ns.Assets.STORYBOOK_RIGS.wyvern = savedWyvRig
 
                 -- WardrobeUI left-facing preview mirrors the complete rounded anchor offset symmetrically
                 local g = ns.Store.AdoptEgg("gryphon", "Aurelia", 26000)
