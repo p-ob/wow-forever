@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Extracts #FF00FF chroma-keyed Storybook reaction, combat-helm, travel & scene overlays and
     packs all 63 cells into addons/Azerotchi/src/Textures/overlays_storybook.tga (4x16 atlas of
@@ -90,7 +90,7 @@ function Get-MannequinCellScale([System.Drawing.Bitmap]$part, [double]$ax, [doub
     return [Math]::Min($scBox, [Math]::Min($scX, $scY))
 }
 
-function Stamp-MannequinWornCell([System.Drawing.Bitmap]$srcSheet, [int]$col, [int]$row, [int]$sCols, [int]$sRows, [int]$idx, [double]$fillRatio, [string]$socket, [bool]$isSide) {
+function Stamp-MannequinWornCell([System.Drawing.Bitmap]$srcSheet, [int]$col, [int]$row, [int]$sCols, [int]$sRows, [int]$idx, [double]$fillRatio, [string]$socket, [bool]$isSide, [double]$anchorXBiasFrac = 0.0, [double]$anchorYBiasFrac = 0.0) {
     # Compute the same 3-view uniform scale as process_storybook_cosmetics.ps1 so combat/holiday worn cells in
     # overlays_storybook.tga match cosmetics_storybook.tga to the pixel.
     $uniformSc = 999.0
@@ -98,7 +98,9 @@ function Stamp-MannequinWornCell([System.Drawing.Bitmap]$srcSheet, [int]$col, [i
         [float]$vax = 0.0; [float]$vay = 0.0
         $vp = [StorybookMannequinKeyer]::ExtractMannequinCell($srcSheet, $vc, $row, $sCols, $sRows, $socket, ($vc -eq 1), [ref]$vax, [ref]$vay, 6)
         try {
-            $vsc = Get-MannequinCellScale $vp ([double]$vax) ([double]$vay) $fillRatio $socket
+            $vAxAdj = if ($vc -eq $col -and $anchorXBiasFrac -ne 0.0) { [double]$vax + ($vp.Width * $anchorXBiasFrac) } else { [double]$vax }
+            $vAyAdj = if ($vc -eq $col -and $anchorYBiasFrac -ne 0.0) { [double]$vay + ($vp.Height * $anchorYBiasFrac) } else { [double]$vay }
+            $vsc = Get-MannequinCellScale $vp $vAxAdj $vAyAdj $fillRatio $socket
             if ($vsc -lt $uniformSc) { $uniformSc = $vsc }
         } finally {
             $vp.Dispose()
@@ -107,6 +109,12 @@ function Stamp-MannequinWornCell([System.Drawing.Bitmap]$srcSheet, [int]$col, [i
     [float]$ax = 0.0; [float]$ay = 0.0
     $part = [StorybookMannequinKeyer]::ExtractMannequinCell($srcSheet, $col, $row, $sCols, $sRows, $socket, $isSide, [ref]$ax, [ref]$ay, 6)
     try {
+        if ($anchorXBiasFrac -ne 0.0) {
+            $ax = [float]([double]$ax + ($part.Width * $anchorXBiasFrac))
+        }
+        if ($anchorYBiasFrac -ne 0.0) {
+            $ay = [float]([double]$ay + ($part.Height * $anchorYBiasFrac))
+        }
         $rimPx = $GutterPx + [double]$CANONICAL_RIM[$socket] * $inner
         $sc = $uniformSc
 
@@ -183,8 +191,8 @@ $sheetFiles = @(
 )
 $hullPath = Join-Path $ovDir "lifering_master.png"
 $mannequinWorn = @(
-    @{ sheet = "cosmetics_m7_master.png"; col = 1; row = 2; idx = 17; fill = 0.88; socket = "eyes";  isSide = $true  }, # wind (Flight Goggles on fly_side)
-    @{ sheet = "cosmetics_m7_master.png"; col = 1; row = 1; idx = 19; fill = 0.88; socket = "eyes";  isSide = $true  }, # bubbles (Swim Snorkel on fly_side)
+    @{ sheet = "cosmetics_m7_master.png"; col = 1; row = 2; idx = 17; fill = 0.88; socket = "eyes";  isSide = $true;  axBias = 0.0;   ayBias = 0.0   }, # wind (Flight Goggles on fly_side)
+    @{ sheet = "cosmetics_m7_master.png"; col = 1; row = 1; idx = 19; fill = 0.92; socket = "eyes";  isSide = $true;  axBias = -0.13; ayBias = 0.025 }, # bubbles (Swim Snorkel on fly_side — match wind/explorer_goggles projected lens offset so mask covers eye while tube trails behind temple)
     @{ sheet = "cosmetics_m5_master.png"; col = 0; row = 1; idx = 24; fill = 0.88; socket = "crown"; isSide = $false }, # gear_tank
     @{ sheet = "cosmetics_m5_master.png"; col = 0; row = 2; idx = 25; fill = 0.88; socket = "crown"; isSide = $false }, # gear_healer
     @{ sheet = "cosmetics_m6_master.png"; col = 0; row = 0; idx = 26; fill = 0.90; socket = "crown"; isSide = $false }, # gear_caster
@@ -246,7 +254,9 @@ try {
         if (-not $loadedOv.ContainsKey($p)) {
             $loadedOv[$p] = [System.Drawing.Bitmap]::new($p)
         }
-        Stamp-MannequinWornCell $loadedOv[$p] $ov.col $ov.row 3 3 $ov.idx $ov.fill $ov.socket ([bool]$ov.isSide)
+        $biasX = if ($ov.ContainsKey("axBias")) { [double]$ov.axBias } else { 0.0 }
+        $biasY = if ($ov.ContainsKey("ayBias")) { [double]$ov.ayBias } else { 0.0 }
+        Stamp-MannequinWornCell $loadedOv[$p] $ov.col $ov.row 3 3 $ov.idx $ov.fill $ov.socket ([bool]$ov.isSide) $biasX $biasY
     }
 } finally {
     foreach ($bmp in $loadedOv.Values) { $bmp.Dispose() }

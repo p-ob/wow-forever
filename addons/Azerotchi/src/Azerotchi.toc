@@ -19,6 +19,10 @@ Species\ram\StorybookRig.lua
 Species\clockwork\StorybookRig.lua
 Species\wolf\StorybookRig.lua
 Species\pug\StorybookRig.lua
+Species\wyvern\StorybookRig.lua
+Species\moonkin\StorybookRig.lua
+Species\duskbat\StorybookRig.lua
+Species\galestrider\StorybookRig.lua
 Core\Paperdoll.lua
 World\Environment.lua
 Core\Animator.lua
