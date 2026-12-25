@@ -84,28 +84,28 @@ Assets.STORYBOOK_BACKDROPS = {
 Assets.STORYBOOK_COSMETICS = {}
 do
     local COS_TEX = TEX_ROOT .. "cosmetics_storybook.tga"
-    ---@type { id: AzerotchiCosmeticId, row: integer, size: number, ox?: number, oy?: number, sx?: number, sy?: number }[]
+    ---@type { id: AzerotchiCosmeticId, row: integer, size: number, sideSize?: number, ox?: number, oy?: number, sx?: number, sy?: number }[]
     local COS_ROWS = {
-        { id = "dungeon_crown",      row = 0,  size = 32 },
-        { id = "tavern_scarf",       row = 1,  size = 31, ox = 0, oy = -16, sx = 4, sy = -13 },
-        { id = "winter_hat",         row = 2,  size = 48 },
-        { id = "laurel_wreath",      row = 3,  size = 33 },
-        { id = "champion_halo",      row = 4,  size = 28 },
-        { id = "explorer_goggles",   row = 5,  size = 29 },
-        { id = "adventurer_cap",     row = 6,  size = 43 },
-        { id = "angler_hat",         row = 7,  size = 37 },
-        { id = "artisan_loupe",      row = 8,  size = 29 },
-        { id = "kobold_candle",      row = 9,  size = 35 },
-        { id = "elder_starlight",    row = 10, size = 32 },
-        { id = "legend_solar_crown", row = 11, size = 32 },
-        { id = "paper_partyhat",     row = 12, size = 32 },
-        { id = "brewfest_hat",       row = 13, size = 38 },
-        { id = "gear_tank",          row = 14, size = 38 },
-        { id = "gear_healer",        row = 15, size = 46 },
-        { id = "gear_caster",        row = 16, size = 46 },
-        { id = "gear_hunter",        row = 17, size = 45 },
-        { id = "gear_dualwield",     row = 18, size = 45 },
-        { id = "gear_twohand",       row = 19, size = 37 },
+        { id = "dungeon_crown",      row = 0,  size = 32, sideSize = 27 },
+        { id = "tavern_scarf",       row = 1,  size = 31, sideSize = 29, ox = 0, oy = -16, sx = 4, sy = -13 },
+        { id = "winter_hat",         row = 2,  size = 48, sideSize = 31 },
+        { id = "laurel_wreath",      row = 3,  size = 33, sideSize = 27 },
+        { id = "champion_halo",      row = 4,  size = 28, sideSize = 24 },
+        { id = "explorer_goggles",   row = 5,  size = 29, sideSize = 24 },
+        { id = "adventurer_cap",     row = 6,  size = 43, sideSize = 35 },
+        { id = "angler_hat",         row = 7,  size = 37, sideSize = 31 },
+        { id = "artisan_loupe",      row = 8,  size = 29, sideSize = 25 },
+        { id = "kobold_candle",      row = 9,  size = 35, sideSize = 30 },
+        { id = "elder_starlight",    row = 10, size = 32, sideSize = 26 },
+        { id = "legend_solar_crown", row = 11, size = 32, sideSize = 24 },
+        { id = "paper_partyhat",     row = 12, size = 32, sideSize = 27 },
+        { id = "brewfest_hat",       row = 13, size = 38, sideSize = 31 },
+        { id = "gear_tank",          row = 14, size = 38, sideSize = 34 },
+        { id = "gear_healer",        row = 15, size = 46, sideSize = 38 },
+        { id = "gear_caster",        row = 16, size = 46, sideSize = 38 },
+        { id = "gear_hunter",        row = 17, size = 45, sideSize = 36 },
+        { id = "gear_dualwield",     row = 18, size = 45, sideSize = 36 },
+        { id = "gear_twohand",       row = 19, size = 37, sideSize = 33 },
     }
     for i = 1, #COS_ROWS do
         local c = COS_ROWS[i]
@@ -125,6 +125,7 @@ do
             sideOverlayX = c.sx,
             sideOverlayY = c.sy,
             overlaySize = c.size,
+            sideOverlaySize = c.sideSize,
             canonicalRim = true,
         }
     end
@@ -357,9 +358,9 @@ do
     local OV_TEX = TEX_ROOT .. "overlays_storybook.tga"
     ---@type table<AzerotchiOverlayId, number>
     local WORN_OVERLAY_SIZE = {
-        wind               = 28,
+        wind               = 24,
         lifering           = 70,
-        bubbles            = 35,
+        bubbles            = 33,
         gear_tank          = 38,
         gear_healer        = 46,
         gear_caster        = 46,
@@ -1270,7 +1271,9 @@ function Assets.GetCosmeticPlacement(cosDef, isSide)
         local sy = (sb and sb.sideOverlayY ~= nil) and sb.sideOverlayY
             or (sb and sb.overlayY ~= nil) and sb.overlayY
             or (cosDef.sideOverlayY or cosDef.overlayY or 0)
-        local sz = (sb and sb.overlaySize ~= nil) and sb.overlaySize or cosDef.overlaySize
+        local sz = (sb and sb.sideOverlaySize ~= nil) and sb.sideOverlaySize
+            or (sb and sb.overlaySize ~= nil) and sb.overlaySize
+            or cosDef.overlaySize
         return sx, sy, sz
     end
     local fx = (sb and sb.overlayX ~= nil) and sb.overlayX or (cosDef.overlayX or 0)

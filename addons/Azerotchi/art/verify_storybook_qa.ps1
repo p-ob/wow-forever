@@ -767,8 +767,8 @@ foreach ($sp in $Species) {
                         [int][Math]::Round($eyY - 5),  [int][Math]::Round($eyY + 5),
                         105, [ref]$opCnt, [ref]$darkCnt, [ref]$minL, [ref]$maxL)
                 } else {
-                    # Side eyewear lens sits ~+16px (Baby) to +18px (Adult) in front of the head-centered eyes socket
-                    $lensOffX = if ($st -eq "baby") { 15.0 } else { 17.0 }
+                    # Side eyewear (sideSize=24) places its glass lens ~+13.5px (Baby) to +14.5px (Adult) in front of the side-head eyes socket
+                    $lensOffX = if ($st -eq "baby") { 13.0 } else { 14.0 }
                     $projLensX = $eyX + $lensOffX
                     [StorybookQaScanner]::MeasureEyeFeatureBox($buf, $stride, $cx0, $cy0, 128, 128,
                         [int][Math]::Round($projLensX - 5), [int][Math]::Round($projLensX + 5),
@@ -784,7 +784,23 @@ foreach ($sp in $Species) {
                 }
             }
 
-            # 4) Neck & Hull sockets on idle f1
+            # 4) Side-profile rear skull overhang check on walk_side f1: rigid crowns, hats & eyewear straps must not
+            #    extend far behind the back of the side skull out over the companion's wings/back!
+            if ($rn -eq "walk_side" -and $fr -eq 1) {
+                $minAllowedBackX = if ($st -eq "adult") { 52.0 } else { 44.0 }
+                foreach ($chkId in @("legend_solar_crown", "winter_hat", "artisan_loupe", "explorer_goggles", "dungeon_crown", "elder_starlight", "paper_partyhat")) {
+                    $it = $pose.items | Where-Object { $_.id -eq $chkId } | Select-Object -First 1
+                    if ($null -eq $it) { continue }
+                    # Item width inside its 60px inner window (~0.84 fill -> ~0.42 half-span of projected item.size)
+                    $approxLeftX = 64.0 + [double]$it.x - (0.42 * [double]$it.size)
+                    if ($approxLeftX -lt $minAllowedBackX) {
+                        Add-Err ("$sp [$st/walk_side f1] {0} extends too far behind skull over wings/back (projLeftX={1:F1} < {2:F1}, size={3})" -f $chkId, $approxLeftX, $minAllowedBackX, $it.size)
+                        $spIssues++
+                    }
+                }
+            }
+
+            # 5) Neck & Hull sockets on idle f1
             if ($rn -eq "idle" -and $fr -eq 1) {
                 [int]$nOp = 0; [int]$nDark = 0; [int]$nMin = 0; [int]$nMax = 0
                 [StorybookQaScanner]::MeasureEyeFeatureBox($buf, $stride, $cx0, $cy0, 128, 128,

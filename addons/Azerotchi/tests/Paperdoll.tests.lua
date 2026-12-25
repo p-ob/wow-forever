@@ -184,7 +184,10 @@ return function(T)
                                 T.assertEqual(p.x, sx, st .. "/" .. row .. " centered on socket x")
                                 local rimY = p.y - (P.CANONICAL_RIM[item[2]] - 0.5) * p.size
                                 T.assertTrue(math.abs(rimY - sy) < 1e-9, st .. "/" .. row .. " rim on socket y")
-                                T.assertTrue(math.abs(p.size - ns.Assets.STORYBOOK_COSMETICS[item[1].id].overlaySize * sScale) < 1e-9, "stage-scaled size")
+                                local expectedBaseSize = isSide
+                                    and (ns.Assets.STORYBOOK_COSMETICS[item[1].id].sideOverlaySize or ns.Assets.STORYBOOK_COSMETICS[item[1].id].overlaySize)
+                                    or ns.Assets.STORYBOOK_COSMETICS[item[1].id].overlaySize
+                                T.assertTrue(math.abs(p.size - expectedBaseSize * sScale) < 1e-9, "stage-scaled size")
                                 -- Sockets never leave the visible sprite (regression: scarf dropping off-screen in sleep)
                                 T.assertTrue(math.abs(sx) <= 32 and math.abs(sy) <= 32, st .. "/" .. row .. " " .. item[2] .. " socket on the sprite")
                             end

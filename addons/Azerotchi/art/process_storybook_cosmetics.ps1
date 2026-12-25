@@ -621,15 +621,17 @@ public static class StorybookMannequinKeyer
         {
             if (isSideView)
             {
-                // Side-view eyewear spans from back-of-skull (left strap) to front-of-eye (right lens),
-                // centered horizontally on mCenterX (matching sideEyesNormX at the side-head midpoint),
-                // while vertical Y centers on the front tinted glass lens/visor (ignoring tall yellow snorkel tubes).
+                // Side-view eyewear spans from back-of-skull (left strap) to front-of-eye (right lens).
+                // Center horizontally on the item's own bounding-box midpoint (so compact side straps never
+                // shift off-center) and vertically on the main lower eye lens (weighting by row glass count^2
+                // so a small flipped-up auxiliary jeweler's lens above the main monocle never pulls Y up!).
                 int itemW = Math.Max(1, maxX - minX + 1);
-                int lensX0 = maxX - Math.Max(6, (int)Math.Round(itemW * 0.38));
+                int lensX0 = maxX - Math.Max(6, (int)Math.Round(itemW * 0.42));
                 int lensMinY = ch, lensMaxY = -1;
-                int glassMinY = ch, glassMaxY = -1;
+                double weightedGlassY = 0.0, weightSum = 0.0;
                 for (int y = minY; y <= maxY; y++)
                 {
+                    int rowGlassCnt = 0;
                     for (int x = lensX0; x <= maxX; x++)
                     {
                         int pi = y * bd2.Stride + x * 4;
@@ -640,16 +642,21 @@ public static class StorybookMannequinKeyer
                             if (y > lensMaxY) lensMaxY = y;
                             if (pa > 140 && ((pb - pr) > 15 || (pg - pr) > 12))
                             {
-                                if (y < glassMinY) glassMinY = y;
-                                if (y > glassMaxY) glassMaxY = y;
+                                rowGlassCnt++;
                             }
                         }
                     }
+                    if (rowGlassCnt > 0)
+                    {
+                        double w = (double)rowGlassCnt * rowGlassCnt;
+                        weightedGlassY += y * w;
+                        weightSum += w;
+                    }
                 }
-                cellAnchorX = mCenterX;
-                if (glassMaxY >= glassMinY)
+                cellAnchorX = (minX + maxX) * 0.5f;
+                if (weightSum > 0.0)
                 {
-                    cellAnchorY = (glassMinY + glassMaxY) * 0.5f;
+                    cellAnchorY = (float)(weightedGlassY / weightSum);
                 }
                 else
                 {
