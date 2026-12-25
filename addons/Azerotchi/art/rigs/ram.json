@@ -20,6 +20,7 @@
     "HeadGrumpy":  [2, 2]
   },
   "babyGeometry": {
+    "walkGait": "walk4",
     "scale": 0.85,
     "headW": 60,
     "headH": 52,
@@ -44,6 +45,7 @@
     "backNeckNormY": 0.42
   },
   "adultGeometry": {
+    "walkGait": "walk4",
     "scale": 1.0,
     "headW": 64,
     "headH": 52,
