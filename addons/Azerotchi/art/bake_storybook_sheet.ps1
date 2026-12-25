@@ -75,13 +75,23 @@ public static class StorybookCutoutBaker
 {
     private static bool IsMagenta(byte r, byte g, byte b)
     {
-        return r > 135 && b > 135 && g < 125 && (r - g) > 50 && (b - g) > 50;
+        // True #FF00FF chroma-key background (and its warm/orange edge blends where R >= B)
+        // always has suppressed G; capping (B - R) <= 52 protects cool blue-violet arcane portals
+        // (where B >> R) while still stripping warm fire/gold edge glows against #FF00FF cleanly.
+        return r > 135 && b > 135 && g < 120 && (b - r) <= 52 && (r - g) > 50 && (b - g) > 50;
+    }
+
+    private static bool IsPureChromaSeed(byte r, byte g, byte b)
+    {
+        // Unmistakable pure #FF00FF chroma-key pixels used to seed enclosed interior holes
+        // (padlock shackles, halos, goggle/crown loops, mug handles) without touching purple art.
+        return r >= 236 && b >= 236 && g <= 26;
     }
 
     /// <summary>
     /// Extracts a single cell from a #FF00FF chroma-keyed modular part sheet using
-    /// border flood-fill, 3-pass halo defringing, largest connected-component filtering
-    /// (to remove stray specks), and tight alpha-trimmed bounding-box cropping.
+    /// border + interior-hole flood-fill, 2-pass border-only halo defringing, multi-part
+    /// foreground component filtering, and tight alpha-trimmed bounding-box cropping.
     /// </summary>
     public static Bitmap ExtractMagentaCell(Bitmap src, int col, int row, int cols, int rows, int insetPx = 4)
     {
@@ -123,6 +133,23 @@ public static class StorybookCutoutBaker
         for (int x = 0; x < cw; x++) { trySeed(x, 0); trySeed(x, ch - 1); }
         for (int y = 0; y < ch; y++) { trySeed(0, y); trySeed(cw - 1, y); }
 
+        // Also seed enclosed pure #FF00FF chroma-key holes (inside halos, padlocks, mug handles, rings)
+        for (int y = 1; y < ch - 1; y++)
+        {
+            int rowOff = y * bd.Stride;
+            for (int x = 1; x < cw - 1; x++)
+            {
+                int p = y * cw + x;
+                if (visited[p]) continue;
+                int idx = rowOff + x * 4;
+                if (IsPureChromaSeed(buf[idx + 2], buf[idx + 1], buf[idx]))
+                {
+                    visited[p] = true;
+                    q.Enqueue(p);
+                }
+            }
+        }
+
         int[] dx = { -1, 1, 0, 0 };
         int[] dy = { 0, 0, -1, 1 };
         while (q.Count > 0)
@@ -150,51 +177,45 @@ public static class StorybookCutoutBaker
             }
         }
 
-        // 3-pass chroma defringe around transparent borders
-        for (int pass = 0; pass < 3; pass++)
+        // 2-pass chroma defringe strictly along transparent borders (never punches holes inside purple/arcane art)
+        for (int pass = 0; pass < 2; pass++)
         {
+            byte[] snap = (byte[])buf.Clone();
             for (int y = 0; y < ch; y++)
             {
                 for (int x = 0; x < cw; x++)
                 {
                     int idx = y * bd.Stride + x * 4;
-                    byte b = buf[idx], g = buf[idx + 1], r = buf[idx + 2], a = buf[idx + 3];
+                    byte b = snap[idx], g = snap[idx + 1], r = snap[idx + 2], a = snap[idx + 3];
                     if (a == 0) continue;
-                    if (pass == 0 && r > 165 && b > 165 && g < 95 && (r - g) > 75 && (b - g) > 75)
-                    {
-                        buf[idx] = buf[idx + 1] = buf[idx + 2] = buf[idx + 3] = 0;
-                        continue;
-                    }
                     bool nearTrans = false;
                     for (int d = 0; d < 4; d++)
                     {
                         int nx = x + dx[d], ny = y + dy[d];
                         if (nx >= 0 && nx < cw && ny >= 0 && ny < ch)
                         {
-                            if (buf[ny * bd.Stride + nx * 4 + 3] == 0) { nearTrans = true; break; }
+                            if (snap[ny * bd.Stride + nx * 4 + 3] == 0) { nearTrans = true; break; }
                         }
                     }
-                    if (nearTrans && r > 100 && b > 100 && g < 110 && (r - g) > 28 && (b - g) > 28)
+                    if (!nearTrans) continue;
+                    if (pass == 0 && r > 150 && b > 150 && g < 98 && (b - r) <= 52 && (r - g) > 60 && (b - g) > 60)
                     {
-                        if (pass == 1)
-                        {
-                            buf[idx] = buf[idx + 1] = buf[idx + 2] = buf[idx + 3] = 0;
-                        }
-                        else
-                        {
-                            buf[idx + 2] = (byte)((r + g) / 2);
-                            buf[idx]     = (byte)((b + g) / 2);
-                            buf[idx + 3] = (byte)(a * 0.45);
-                        }
+                        buf[idx] = buf[idx + 1] = buf[idx + 2] = buf[idx + 3] = 0;
+                    }
+                    else if (pass == 1 && r > 100 && b > 100 && g < 110 && (b - r) <= 60 && (r - g) > 28 && (b - g) > 28)
+                    {
+                        buf[idx + 2] = (byte)((r + g) / 2);
+                        buf[idx]     = (byte)((b + g) / 2);
+                        buf[idx + 3] = (byte)(a * 0.45);
                     }
                 }
             }
         }
 
-        // Retain only the largest connected foreground component
+        // Retain significant foreground components (filters out tiny stray border specks while preserving multi-part icons like !, Zzz, confetti, laurel wreaths)
         int[] compId = new int[cw * ch];
+        var compCounts = new List<int> { 0 };
         int nextComp = 0;
-        int bestComp = 0;
         int bestCount = 0;
         for (int y = 0; y < ch; y++)
         {
@@ -230,22 +251,24 @@ public static class StorybookCutoutBaker
                         }
                     }
                 }
+                compCounts.Add(count);
                 if (count > bestCount)
                 {
                     bestCount = count;
-                    bestComp = nextComp;
                 }
             }
         }
 
+        int minKeep = Math.Max(35, (int)(bestCount * 0.03));
         int minX = cw, minY = ch, maxX = 0, maxY = 0;
         for (int y = 0; y < ch; y++)
         {
             for (int x = 0; x < cw; x++)
             {
                 int p = y * cw + x;
+                int cid = compId[p];
                 int idx = y * bd.Stride + x * 4;
-                if (compId[p] != bestComp)
+                if (cid == 0 || compCounts[cid] < minKeep)
                 {
                     buf[idx] = buf[idx + 1] = buf[idx + 2] = buf[idx + 3] = 0;
                 }

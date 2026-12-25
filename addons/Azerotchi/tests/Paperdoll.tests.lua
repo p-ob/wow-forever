@@ -186,15 +186,73 @@ return function(T)
                 T.assertTrue(crownIdle - idleScarf.y > 15, "scarf sits well below the crown")
                 T.assertTrue(sleepScarf.y < idleScarf.y, "scarf follows the lowered sleep pose")
 
-                -- Legacy pixel art (unmigrated winter_hat) on the Storybook rig stays crown-relative
+                -- All 20 Storybook wearables (crown, eyes, neck) + all 10 worn reaction overlays (crown, eyes, hull)
+                -- land their canonical contact rim directly on the matching rig socket
+                for cosId in pairs(ns.Assets.STORYBOOK_COSMETICS) do
+                    local def = ns.Milestones.GetCosmeticDef(cosId)
+                    local expectedSocket = P.GetSocket(def)
+                    for _, st in ipairs({ "baby", "adult" }) do
+                        for _, row in ipairs({ "idle", "walk_side", "fly_side", "idle_back", "sleep" }) do
+                            local isSide = SIDE_ROWS[row] == true
+                            local p = P.PlaceCosmetic(def, "gryphon", st, row, 1, false, isSide, out)
+                            local sx, sy = P.GetSocketPoint("gryphon", st, row, 1, expectedSocket)
+                            T.assertEqual(p.mode, "socket", cosId .. " uses rig socket")
+                            T.assertEqual(p.socket, expectedSocket, cosId .. " socket tag")
+                            T.assertEqual(p.x, sx, cosId .. " x on socket")
+                            local rimY = p.y - (P.CANONICAL_RIM[expectedSocket] - 0.5) * p.size
+                            T.assertTrue(math.abs(rimY - sy) < 1e-9, cosId .. " rim on socket y")
+                        end
+                    end
+                end
+                for _, rid in ipairs({ "swimming", "flight", "boat", "combat_tank", "combat_healer", "combat_caster", "combat_hunter", "combat_dualwield", "combat_twohand", "holiday_winter_veil" }) do
+                    local rDef = ns.Assets.REACTIONS[rid]
+                    local expectedSocket = P.GetSocket(rDef)
+                    for _, st in ipairs({ "baby", "adult" }) do
+                        local p = P.PlaceWornOverlay(rDef, rDef.overlay, "gryphon", st, rDef.anim, 1, false, out)
+                        local sx, sy, sScale = P.GetSocketPoint("gryphon", st, rDef.anim, 1, expectedSocket)
+                        T.assertEqual(p.mode, "socket", rid .. " worn overlay uses rig socket")
+                        T.assertEqual(p.socket, expectedSocket, rid .. " worn overlay socket")
+                        T.assertEqual(p.x, sx, rid .. " worn overlay x on socket")
+                        local rimY = p.y - (P.CANONICAL_RIM[expectedSocket] - 0.5) * p.size
+                        T.assertTrue(math.abs(rimY - sy) < 1e-9, rid .. " worn overlay rim on socket y")
+                        T.assertTrue(math.abs(p.size - ns.Assets.STORYBOOK_OVERLAYS[rDef.overlay].overlaySize * sScale) < 1e-9, rid .. " Storybook worn overlay size")
+                    end
+                end
+
+                -- Legacy pixel fallback art (simulated unmigrated cosmetic) on the Storybook rig stays crown-relative
                 local hat = ns.Milestones.GetCosmeticDef("winter_hat")
+                local savedHat = ns.Assets.STORYBOOK_COSMETICS.winter_hat
+                ns.Assets.STORYBOOK_COSMETICS.winter_hat = nil
                 local hp = P.PlaceCosmetic(hat, "gryphon", "adult", "idle", 1, false, false, {})
+                ns.Assets.STORYBOOK_COSMETICS.winter_hat = savedHat
                 T.assertEqual(hp.mode, "rig", "pixel fallback art seats on the rig crown")
                 T.assertTrue(math.abs(hp.y - (crownIdle + hat.overlayY - P.LEGACY_CROWN_BASELINE_Y)) < 1e-9, "crown-relative legacy offset")
 
-                -- Unmigrated species in Storybook mode keep exact legacy anchoring
+                -- Unmigrated species in Storybook mode convert canonical-rim wearables & worn overlays
+                -- onto legacy crown / eyes / neck / hull baselines instead of using raw pixel offsets
                 local mp = P.PlaceCosmetic(crown, "murloc", "adult", "idle", 1, false, false, {})
                 T.assertEqual(mp.mode, "legacy", "unmigrated murloc uses legacy anchors")
+                local murlocCrownY = P.LEGACY_CROWN_BASELINE_Y + 3 -- murloc dorsal-fin headAnchor.front.dy = +3
+                local mpRimY = mp.y - (P.CANONICAL_RIM.crown - 0.5) * mp.size
+                T.assertTrue(math.abs(mpRimY - murlocCrownY) <= 0.6, "unrigged murloc crown rim lands on legacy crown +3")
+
+                -- Large-quad canonical hat (winter_hat size=46) still seats its 0.78 rim on the crown (not down over the eyes)
+                local ramHat = P.PlaceCosmetic(hat, "ram", "adult", "idle", 1, false, false, {})
+                local ramHatRimY = ramHat.y - (P.CANONICAL_RIM.crown - 0.5) * ramHat.size
+                T.assertTrue(math.abs(ramHatRimY - P.LEGACY_CROWN_BASELINE_Y) <= 0.6, "unrigged ram winter_hat rim lands on legacy crown")
+
+                -- Canonical eyewear (explorer_goggles + flight goggles) lands on legacy eyes baseline (not crown)
+                local gogDef = ns.Milestones.GetCosmeticDef("explorer_goggles")
+                local ramGog = P.PlaceCosmetic(gogDef, "ram", "adult", "idle", 1, false, false, {})
+                T.assertEqual(ramGog.y, math.floor(P.LEGACY_EYES_BASELINE_Y + 0.5), "unrigged ram goggles sit at eye level")
+                local ramFlight = P.PlaceWornOverlay(ns.Assets.REACTIONS.flight, "wind", "ram", "adult", "fly_side", 1, false, {})
+                T.assertEqual(ramFlight.x, P.LEGACY_SIDE_EYES_X, "unrigged ram flight goggles shift forward on side profile")
+                T.assertEqual(ramFlight.y, math.floor(P.LEGACY_EYES_BASELINE_Y + 0.5), "unrigged ram flight goggles sit at eye level")
+
+                -- Canonical hull (rowboat) lands its stamped 0.35 floor at the companion's paws (-23), not -8.7 across its chest
+                local ramBoat = P.PlaceWornOverlay(ns.Assets.REACTIONS.boat, "lifering", "ram", "adult", "idle", 1, false, {})
+                local boatFloorY = ramBoat.y - (P.CANONICAL_RIM.hull - 0.5) * ramBoat.size
+                T.assertTrue(math.abs(boatFloorY - P.LEGACY_HULL_BASELINE_Y) <= 0.6, "unrigged ram boat floor lands at paws")
             end,
         },
         {
