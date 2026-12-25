@@ -121,7 +121,7 @@ return function(T)
             name = "every Storybook species rig ships 4 normalized sockets in anatomical order with centered front/back axes",
             fn = function()
                 local ns = loadAzerotchi({ now = 30100 })
-                for _, migratedId in ipairs({ "gryphon", "ram", "clockwork", "wolf", "pug" }) do
+                for _, migratedId in ipairs({ "gryphon", "ram", "clockwork", "wolf", "pug", "wyvern", "moonkin", "duskbat", "galestrider" }) do
                     T.assertNotNil(ns.Assets.STORYBOOK_PETS[migratedId], migratedId .. " pet sheet registered in STORYBOOK_PETS")
                     T.assertNotNil(ns.Assets.STORYBOOK_RIGS[migratedId], migratedId .. " rig registered by generated StorybookRig.lua")
                 end
@@ -163,7 +163,7 @@ return function(T)
                         T.assertTrue(walk.crown[1] > 0 and walk.eyes[1] > 0, spId .. " " .. st .. " side-profile head sockets sit forward of body center")
                     end
                 end
-                T.assertTrue(rigCount >= 5, "all migrated Storybook species rigs validated")
+                T.assertTrue(rigCount >= 9, "all migrated Storybook species rigs validated")
             end,
         },
         {
@@ -212,7 +212,7 @@ return function(T)
 
                 -- All 20 Storybook wearables (crown, eyes, neck) + all 10 worn reaction overlays (crown, eyes, hull)
                 -- land their canonical contact rim directly on the matching rig socket across every migrated species
-                for _, spId in ipairs({ "gryphon", "ram", "clockwork", "wolf", "pug" }) do
+                for _, spId in ipairs({ "gryphon", "ram", "clockwork", "wolf", "pug", "wyvern", "moonkin", "duskbat", "galestrider" }) do
                     for cosId in pairs(ns.Assets.STORYBOOK_COSMETICS) do
                         local def = ns.Milestones.GetCosmeticDef(cosId)
                         local expectedSocket = P.GetSocket(def)
@@ -257,9 +257,9 @@ return function(T)
                 -- Unmigrated species in Storybook mode convert canonical-rim wearables & worn overlays
                 -- onto legacy crown / eyes / neck / hull baselines instead of using raw pixel offsets
                 local savedMurlocRig = ns.Assets.STORYBOOK_RIGS.murloc
-                local savedWyvernRig = ns.Assets.STORYBOOK_RIGS.wyvern
+                local savedRaptorRig = ns.Assets.STORYBOOK_RIGS.raptor
                 ns.Assets.STORYBOOK_RIGS.murloc = nil
-                ns.Assets.STORYBOOK_RIGS.wyvern = nil
+                ns.Assets.STORYBOOK_RIGS.raptor = nil
 
                 local mp = P.PlaceCosmetic(crown, "murloc", "adult", "idle", 1, false, false, {})
                 T.assertEqual(mp.mode, "legacy", "unmigrated murloc uses legacy anchors")
@@ -268,25 +268,25 @@ return function(T)
                 T.assertTrue(math.abs(mpRimY - murlocCrownY) <= 0.6, "unrigged murloc crown rim lands on legacy crown +3")
 
                 -- Large-quad canonical hat (winter_hat size=48) still seats its 0.78 rim on the crown (not down over the eyes)
-                local wyvHat = P.PlaceCosmetic(hat, "wyvern", "adult", "idle", 1, false, false, {})
-                local wyvHatRimY = wyvHat.y - (P.CANONICAL_RIM.crown - 0.5) * wyvHat.size
-                T.assertTrue(math.abs(wyvHatRimY - P.LEGACY_CROWN_BASELINE_Y) <= 0.6, "unrigged wyvern winter_hat rim lands on legacy crown")
+                local rapHat = P.PlaceCosmetic(hat, "raptor", "adult", "idle", 1, false, false, {})
+                local rapHatRimY = rapHat.y - (P.CANONICAL_RIM.crown - 0.5) * rapHat.size
+                T.assertTrue(math.abs(rapHatRimY - P.LEGACY_CROWN_BASELINE_Y) <= 0.6, "unrigged raptor winter_hat rim lands on legacy crown")
 
                 -- Canonical eyewear (explorer_goggles + flight goggles) lands on legacy eyes baseline (not crown)
                 local gogDef = ns.Milestones.GetCosmeticDef("explorer_goggles")
-                local wyvGog = P.PlaceCosmetic(gogDef, "wyvern", "adult", "idle", 1, false, false, {})
-                T.assertEqual(wyvGog.y, math.floor(P.LEGACY_EYES_BASELINE_Y + 0.5), "unrigged wyvern goggles sit at eye level")
-                local wyvFlight = P.PlaceWornOverlay(ns.Assets.REACTIONS.flight, "wind", "wyvern", "adult", "fly_side", 1, false, {})
-                T.assertEqual(wyvFlight.x, P.LEGACY_SIDE_EYES_X, "unrigged wyvern flight goggles shift forward on side profile")
-                T.assertEqual(wyvFlight.y, math.floor(P.LEGACY_EYES_BASELINE_Y + 0.5), "unrigged wyvern flight goggles sit at eye level")
+                local rapGog = P.PlaceCosmetic(gogDef, "raptor", "adult", "idle", 1, false, false, {})
+                T.assertEqual(rapGog.y, math.floor(P.LEGACY_EYES_BASELINE_Y + 0.5), "unrigged raptor goggles sit at eye level")
+                local rapFlight = P.PlaceWornOverlay(ns.Assets.REACTIONS.flight, "wind", "raptor", "adult", "fly_side", 1, false, {})
+                T.assertEqual(rapFlight.x, P.LEGACY_SIDE_EYES_X, "unrigged raptor flight goggles shift forward on side profile")
+                T.assertEqual(rapFlight.y, math.floor(P.LEGACY_EYES_BASELINE_Y + 0.5), "unrigged raptor flight goggles sit at eye level")
 
                 -- Canonical hull (rowboat) lands its stamped 0.35 floor at the companion's paws (-23), not -8.7 across its chest
-                local wyvBoat = P.PlaceWornOverlay(ns.Assets.REACTIONS.boat, "lifering", "wyvern", "adult", "idle", 1, false, {})
-                local boatFloorY = wyvBoat.y - (P.CANONICAL_RIM.hull - 0.5) * wyvBoat.size
-                T.assertTrue(math.abs(boatFloorY - P.LEGACY_HULL_BASELINE_Y) <= 0.6, "unrigged wyvern boat floor lands at paws")
+                local rapBoat = P.PlaceWornOverlay(ns.Assets.REACTIONS.boat, "lifering", "raptor", "adult", "idle", 1, false, {})
+                local boatFloorY = rapBoat.y - (P.CANONICAL_RIM.hull - 0.5) * rapBoat.size
+                T.assertTrue(math.abs(boatFloorY - P.LEGACY_HULL_BASELINE_Y) <= 0.6, "unrigged raptor boat floor lands at paws")
 
                 ns.Assets.STORYBOOK_RIGS.murloc = savedMurlocRig
-                ns.Assets.STORYBOOK_RIGS.wyvern = savedWyvernRig
+                ns.Assets.STORYBOOK_RIGS.raptor = savedRaptorRig
             end,
         },
         {

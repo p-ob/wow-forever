@@ -85,6 +85,38 @@ Assets.STORYBOOK_PETS = {
         cellHeight = 128,
         gutterPx = 2,
     },
+    wyvern = {
+        texture = SPECIES_ROOT .. "wyvern\\sprite_storybook.tga",
+        cols = 8,
+        rows = 20,
+        cellWidth = 128,
+        cellHeight = 128,
+        gutterPx = 2,
+    },
+    moonkin = {
+        texture = SPECIES_ROOT .. "moonkin\\sprite_storybook.tga",
+        cols = 8,
+        rows = 20,
+        cellWidth = 128,
+        cellHeight = 128,
+        gutterPx = 2,
+    },
+    duskbat = {
+        texture = SPECIES_ROOT .. "duskbat\\sprite_storybook.tga",
+        cols = 8,
+        rows = 20,
+        cellWidth = 128,
+        cellHeight = 128,
+        gutterPx = 2,
+    },
+    galestrider = {
+        texture = SPECIES_ROOT .. "galestrider\\sprite_storybook.tga",
+        cols = 8,
+        rows = 20,
+        cellWidth = 128,
+        cellHeight = 128,
+        gutterPx = 2,
+    },
 }
 -- Baked per-stage/per-pose/per-frame rig sockets (crown, eyes, neck, hull) keyed by species.
 -- Populated by the generated Species\<id>\StorybookRig.lua files loaded right after this module.
