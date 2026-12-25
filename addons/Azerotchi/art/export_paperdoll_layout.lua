@@ -118,16 +118,30 @@ if not ns.Assets.STORYBOOK_COSMETICS.winter_hat then
 end
 
 -- 1) Full pose matrix: every stage x row x frame x wearable through ns.Paperdoll
+--    Also exports `walk_side_left` (flipX = true on walk_side) so Wardrobe's 4th rotation angle ("left")
+--    and left-walking RoamUI perches are verified identically to in-game rendering.
 local poses = {}
+local EXPORT_ROWS = {}
+for i = 1, #ROWS do
+    EXPORT_ROWS[#EXPORT_ROWS + 1] = { key = ROWS[i], animRow = ROWS[i], flipX = false }
+    if ROWS[i] == "walk_side" then
+        EXPORT_ROWS[#EXPORT_ROWS + 1] = { key = "walk_side_left", animRow = "walk_side", flipX = true }
+    end
+end
 for _, stage in ipairs({ "baby", "adult" }) do
-    for _, row in ipairs(ROWS) do
+    for _, rSpec in ipairs(EXPORT_ROWS) do
+        local row = rSpec.animRow
+        local rowKey = rSpec.key
+        local flipX = rSpec.flipX
         local isSide = SIDE_ROWS[row] == true
         local view = (row == "idle_back") and "back" or isSide
         for f = 1, 4 do
-            local pTex, pu1, pu2, pv1, pv2, pFilter = ns.Assets.GetPetTexCoords(speciesId, stage, row, f, false)
+            local pTex, pu1, pu2, pv1, pv2, pFilter = ns.Assets.GetPetTexCoords(speciesId, stage, row, f, flipX)
             local entry = {
                 stage = stage,
-                row = row,
+                row = rowKey,
+                animRow = row,
+                flipX = flipX,
                 frame = f,
                 pet = region(pTex, pu1, pu2, pv1, pv2, pFilter),
                 sockets = {},
@@ -136,14 +150,14 @@ for _, stage in ipairs({ "baby", "adult" }) do
             for _, sid in ipairs(P.SOCKETS) do
                 local sx, sy = P.GetSocketPoint(speciesId, stage, row, f, sid)
                 if sx then
-                    entry.sockets[sid] = { x = P.Project(sx, spriteSizePx), y = P.Project(sy, spriteSizePx) }
+                    entry.sockets[sid] = { x = P.Project(flipX and -sx or sx, spriteSizePx), y = P.Project(sy, spriteSizePx) }
                 end
             end
             for _, id in ipairs(items) do
                 local def = ns.Milestones.GetCosmeticDef(id)
-                local cTex, cu1, cu2, cv1, cv2, cFilter = ns.Assets.GetCosmeticTexCoords(id, view, false)
+                local cTex, cu1, cu2, cv1, cv2, cFilter = ns.Assets.GetCosmeticTexCoords(id, view, flipX)
                 if def and cTex then
-                    local placed = placement(P.PlaceCosmetic(def, speciesId, stage, row, f, false, isSide, {}))
+                    local placed = placement(P.PlaceCosmetic(def, speciesId, stage, row, f, flipX, isSide, {}))
                     placed.id = id
                     placed.region = region(cTex, cu1, cu2, cv1, cv2, cFilter)
                     entry.items[#entry.items + 1] = placed

@@ -118,31 +118,49 @@ return function(T)
             end,
         },
         {
-            name = "gryphon rig ships 4 normalized sockets for every stage, row, and frame in anatomical order",
+            name = "every Storybook species rig ships 4 normalized sockets in anatomical order with centered front/back axes",
             fn = function()
                 local ns = loadAzerotchi({ now = 30100 })
-                local rig = ns.Assets.STORYBOOK_RIGS.gryphon
-                T.assertNotNil(rig, "gryphon rig registered by generated StorybookRig.lua")
+                T.assertNotNil(ns.Assets.STORYBOOK_RIGS.gryphon, "gryphon rig registered by generated StorybookRig.lua")
                 T.assertNil(ns.Paperdoll.GetRig("gryphon"), "rig inactive in Classic Pixel mode")
-                for _, st in ipairs({ "baby", "adult" }) do
-                    for _, row in ipairs(ROWS) do
-                        local frames = rig.sockets[st][row]
-                        T.assertEqual(#frames, 4, st .. "/" .. row .. " has 4 frames")
-                        for f = 1, 4 do
-                            for _, sid in ipairs(ns.Paperdoll.SOCKETS) do
-                                local p = frames[f][sid]
-                                T.assertTrue(type(p) == "table" and math.abs(p[1]) <= 0.5 and math.abs(p[2]) <= 0.5,
-                                    st .. "/" .. row .. " f" .. f .. " " .. sid .. " normalized")
+                local uprightRows = { "idle", "happy", "walk", "work_side", "walk_side", "sit_side", "fly_side", "idle_back" }
+                local rigCount = 0
+                for spId, rig in pairs(ns.Assets.STORYBOOK_RIGS) do
+                    rigCount = rigCount + 1
+                    T.assertTrue(type(rig.stageScale) == "table" and rig.stageScale.baby >= 0.78 and rig.stageScale.baby <= 0.96,
+                        spId .. " baby stageScale matches chibi head ratio")
+                    T.assertEqual(rig.stageScale.adult, 1.0, spId .. " adult stageScale is 1.0")
+                    for _, st in ipairs({ "baby", "adult" }) do
+                        for _, row in ipairs(ROWS) do
+                            local frames = rig.sockets[st][row]
+                            T.assertEqual(#frames, 4, spId .. " " .. st .. "/" .. row .. " has 4 frames")
+                            for f = 1, 4 do
+                                for _, sid in ipairs(ns.Paperdoll.SOCKETS) do
+                                    local p = frames[f][sid]
+                                    T.assertTrue(type(p) == "table" and math.abs(p[1]) <= 0.5 and math.abs(p[2]) <= 0.5,
+                                        spId .. " " .. st .. "/" .. row .. " f" .. f .. " " .. sid .. " normalized")
+                                end
                             end
                         end
+                        for _, uRow in ipairs(uprightRows) do
+                            for f = 1, 4 do
+                                local fr = rig.sockets[st][uRow][f]
+                                T.assertTrue(fr.crown[2] > fr.eyes[2], spId .. " " .. st .. "/" .. uRow .. " f" .. f .. " crown above eyes")
+                                T.assertTrue(fr.eyes[2] > fr.neck[2], spId .. " " .. st .. "/" .. uRow .. " f" .. f .. " eyes above neck")
+                                T.assertTrue(fr.neck[2] > fr.hull[2], spId .. " " .. st .. "/" .. uRow .. " f" .. f .. " neck above hull")
+                            end
+                        end
+                        for _, symRow in ipairs({ "idle", "idle_back" }) do
+                            local sym = rig.sockets[st][symRow][1]
+                            T.assertTrue(math.abs(sym.crown[1]) <= 0.005, spId .. " " .. st .. "/" .. symRow .. " crown centered on X=0")
+                            T.assertTrue(math.abs(sym.eyes[1]) <= 0.005, spId .. " " .. st .. "/" .. symRow .. " eyes centered on X=0")
+                            T.assertTrue(math.abs(sym.neck[1]) <= 0.005, spId .. " " .. st .. "/" .. symRow .. " neck centered on X=0")
+                        end
+                        local walk = rig.sockets[st].walk_side[1]
+                        T.assertTrue(walk.crown[1] > 0 and walk.eyes[1] > 0, spId .. " " .. st .. " side-profile head sockets sit forward of body center")
                     end
-                    local idle = rig.sockets[st].idle[1]
-                    T.assertTrue(idle.crown[2] > idle.eyes[2], st .. " crown above eyes")
-                    T.assertTrue(idle.eyes[2] > idle.neck[2], st .. " eyes above neck")
-                    T.assertTrue(idle.neck[2] > idle.hull[2], st .. " neck above hull")
-                    local walk = rig.sockets[st].walk_side[1]
-                    T.assertTrue(walk.eyes[1] > walk.crown[1] - 0.01, st .. " side-profile eyes face forward (right)")
                 end
+                T.assertTrue(rigCount >= 1, "at least one Storybook species rig validated")
             end,
         },
         {

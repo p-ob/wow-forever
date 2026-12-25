@@ -115,9 +115,30 @@ Use these checklists whenever adding new content or features to **Azerotchi** (i
 
 ---
 
-## 7. Pre-PR Verification (Every Change)
+## 7. Storybook Species & Paperdoll QA Gate (#461)
+
+Whenever adding or updating a Storybook companion species (`art/rigs/<id>.json` / `Species/<id>/sprite_storybook.tga`), wearable cosmetic, or worn reaction overlay, run the automated **3-stage Storybook QA Gate** before opening a PR so alignment/clipping bugs never reach manual in-game testing:
+
+- [ ] **1. Automated Pixel-Geometry & Socket Gate (must exit 0 with 0 warnings):**
+  ```powershell
+  .\addons\Azerotchi\art\bake_storybook_sheet.ps1 -Config .\addons\Azerotchi\art\rigs\<id>.json -Verify
+  .\addons\Azerotchi\art\verify_storybook_qa.ps1 -StrictWarnings
+  ```
+  Verifies `2px` transparent gutters, zero `#FF00FF` chroma pockets or `#808080` mannequin residue, zero bottom/top/side gutter guillotining across all `160` cells (`sleep`, `death`, `happy`, `fly_side`, etc.), single connected body silhouette per pose, seamless idle-variant loop boundaries (`f1`/`f4` matching neutral `idle`), `crown` skull contact & horizontal centering, projected eyewear lens landing on painted eye pupils, and `neck`/`hull` body contact.
+- [ ] **2. High-Zoom (`216px` / `176px`) Macro Canary & Full Wardrobe Audit Sheets:**
+  ```powershell
+  .\addons\Azerotchi\art\render_paperdoll_qa.ps1 -Species <id> -ShowSockets -CanaryOutput <scratch>\canary_<id>.png -AuditDir <scratch>\audit_<id>
+  ```
+  Renders Baby & Adult across all 4 Wardrobe rotation angles (`Front`, `Right`, `Back`, `Left`), `fly_side`, `sleep`, and worn travel/combat reactions (`swimming` snorkel, `flight` goggles, `boat` hull, combat helms), plus a 20-row bare cell-wall inspection sheet.
+- [ ] **3. Independent Blind Art QA Critic Subagent Pass:**
+  Pass the macro `canary_<id>.png`, `wearables_p1..p4.png`, and `bare_20rows.png` sheets to a fresh `research` subagent (`MediaResolution: "high"`) with no authoring context to audit hat seating, eye/goggle coverage, scarf neck wrap, rowboat fit, and frame-to-frame silhouette continuity, fixing all High/Medium findings before committing.
+
+---
+
+## 8. Pre-PR Verification (Every Change)
 
 - [ ] `.\scripts\test.ps1` exits 0 (TOC checks, Lua 5.1 compile checks, all unit tests pass).
 - [ ] `.\scripts\lint.ps1` exits 0 (0 LuaLS warnings/errors).
+- [ ] `.\addons\Azerotchi\art\verify_storybook_qa.ps1 -StrictWarnings` exits 0 when touching Storybook sprites, rigs, or atlases.
 - [ ] `## Version:` in `src/Azerotchi.toc` is untouched unless explicitly approved by the human developer.
 - [ ] Gallery preview PNG/GIF attached for art/UI changes; HTML soundboard auditioned for new SFX.

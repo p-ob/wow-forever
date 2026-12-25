@@ -33,6 +33,9 @@
 .PARAMETER RigOnly
     Re-poses every cell to recompute rig sockets and regenerates StorybookRig.lua / the rig
     JSON without rewriting the sprite sheet texture.
+.PARAMETER Verify
+    Runs art/verify_storybook_qa.ps1 -Species <id> -SkipGlobalAtlases -StrictWarnings immediately
+    after baking to fail fast on any gutter clip, detached limb, chroma bleed, or socket miss.
 .PARAMETER SelfTest
     Runs a built-in deterministic smoke test using a synthesized #FF00FF modular part kit
     in %TEMP%, verifying chroma-key extraction, 8x20 sheet dimensions, transparent cell gutters,
@@ -53,6 +56,7 @@ param(
     [string]$PreviewPng,
     [string]$SocketPreviewPng,
     [switch]$RigOnly,
+    [switch]$Verify,
     [switch]$SelfTest
 )
 
@@ -83,9 +87,10 @@ public static class StorybookCutoutBaker
 
     private static bool IsPureChromaSeed(byte r, byte g, byte b)
     {
-        // Unmistakable pure #FF00FF chroma-key pixels used to seed enclosed interior holes
-        // (padlock shackles, halos, goggle/crown loops, mug handles) without touching purple art.
-        return r >= 236 && b >= 236 && g <= 26;
+        // Unmistakable hot #FF00FF chroma-key pixels used to seed enclosed interior holes
+        // (padlock shackles, halos, goggle/crown loops, mug handles, wooden rack & iron cage crevices)
+        // while |R - B| <= 28 protects cool blue-violet arcane crystals/portals (where B >> R).
+        return r >= 208 && b >= 208 && g <= 58 && Math.Abs(r - b) <= 28;
     }
 
     /// <summary>
@@ -683,7 +688,7 @@ function Extract-StagePartKit([string]$sheetPath, $gridSpec, $cellsSpec) {
             $kit["WingRFar"] = [StorybookCutoutBaker]::TintPart($kit["WingR"], 0.80, 0.80, 0.84, 1.0)
         }
         if ($kit.ContainsKey("BackBody")) {
-            $kit["BackBodyHeadNormX"] = [double][StorybookCutoutBaker]::MeasureTopBandCenterX($kit["BackBody"], 0.35)
+            $kit["BackBodyHeadNormX"] = [double][StorybookCutoutBaker]::MeasureTopBandCenterX($kit["BackBody"], 0.32)
         }
         return $kit
     } finally {
@@ -787,20 +792,21 @@ function Render-CutoutCell(
         if ($isBack -and $kit.ContainsKey("BackBody")) {
             $backW = $torsoW * 1.15
             $backH = $torsoH + $headH * 0.55
-            [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["BackBody"], $bx, $fy, $backW, $backH, 0.50, 0.96, 0.0, $sqX, $sqY, $false)
-            $g.Restore($st)
-            # BackBody is a single combined torso+head silhouette whose top sits at fy - 0.96*backH*sqY,
-            # and whose trimmed bounding box may be wider on one side because of a tail. Derive X from
-            # the top-35% head centroid (or backCenterNormX override) and Y from BackBody's height (#469).
+            # BackBody is a single combined torso+head silhouette whose trimmed bounding box may be
+            # wider on one side because of a curled tail. Pivot horizontally on the top-32% skull
+            # centroid (or backCenterNormX override) so BOTH the drawn spine/head AND all 4 back sockets
+            # align dead-center at bx between the symmetric left/right wings (#469).
             $defaultBackCx = if ($kit.ContainsKey("BackBodyHeadNormX")) { [double]$kit["BackBodyHeadNormX"] } else { 0.50 }
             $backCx = [double](Get-PropOrDefault $geom "backCenterNormX" $defaultBackCx)
-            $backX = [double]$bx + ($backCx - 0.50) * $backW * $sqX
+            [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["BackBody"], $bx, $fy, $backW, $backH, [float]$backCx, 0.96, 0.0, $sqX, $sqY, $false)
+            $g.Restore($st)
+            $backX = [double]$bx
             $backTopY = $fy - 0.96 * $backH * $sqY
             $backSpan = $backH * $sqY
             $pts = @{
-                crown = @($backX, [double]($backTopY + [double](Get-PropOrDefault $geom "backCrownNormY" 0.19) * $backSpan))
-                eyes  = @($backX, [double]($backTopY + [double](Get-PropOrDefault $geom "backEyesNormY"  0.34) * $backSpan))
-                neck  = @($backX, [double]($backTopY + [double](Get-PropOrDefault $geom "backNeckNormY"  0.56) * $backSpan))
+                crown = @($backX, [double]($backTopY + [double](Get-PropOrDefault $geom "backCrownNormY" 0.24) * $backSpan))
+                eyes  = @($backX, [double]($backTopY + [double](Get-PropOrDefault $geom "backEyesNormY"  0.35) * $backSpan))
+                neck  = @($backX, [double]($backTopY + [double](Get-PropOrDefault $geom "backNeckNormY"  0.53) * $backSpan))
                 hull  = @($backX, [double]($backTopY + [double](Get-PropOrDefault $geom "backHullNormY"  0.84) * $backSpan))
             }
             if ([Math]::Abs($bodyAngleDeg) -gt 0.01) {
@@ -892,9 +898,9 @@ function Render-CutoutCell(
         }
 
         if ($kit.ContainsKey("WingR")) {
-            $wMulW = if ($flying) { 1.15 } else { 0.84 }
-            $wMulH = if ($flying) { 1.10 } else { 0.82 }
-            $wXOff = if ($flying) { 1.5 } else { 4.0 }
+            $wMulW = if ($flying) { 1.02 } else { 0.84 }
+            $wMulH = if ($flying) { 1.00 } else { 0.82 }
+            $wXOff = if ($flying) { 5.5 } else { 4.0 }
             $wYOff = if ($flying) { 43.0 } else { 40.0 }
             [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["WingR"], $cx + $wXOff * $s, $footY - $wYOff * $s + $bodyOffY * $s, $wingW * $wMulW, $wingH * $wMulH, 0.10, 0.78, $wingDeg, 1.0, $wingScaleY, $true)
         }
@@ -934,7 +940,7 @@ function Render-CutoutCell(
             $pt = & $drawFront "HeadNeutral" 0.0 $bob 0.0 0.0 0.0 $wg 1.0 $sqY
         }
         "happy" {
-            $hop = @(0.0, 6.0, 11.0, 5.0)[$f]
+            $hop = @(0.0, 5.0, 8.5, 4.0)[$f]
             $wg  = @(8.0, 22.0, 30.0, 18.0)[$f]
             $sqX = @(1.04, 0.96, 0.94, 0.98)[$f]
             $sqY = @(0.95, 1.05, 1.08, 1.03)[$f]
@@ -947,7 +953,8 @@ function Render-CutoutCell(
             $pt = & $drawFront "HeadNeutral" 0.0 $dy 0.0 $tlt 0.0 3.0 1.02 $sqY
         }
         "sleep" {
-            $dy  = @(16.0, 16.5, 18.0, 17.5)[$f]
+            # Resting nap pose: torso squashes gently onto its paws inside the 128px cell without clipping the bottom gutter
+            $dy  = @(0.5, 1.0, 2.0, 1.5)[$f]
             $sqX = @(1.08, 1.09, 1.11, 1.10)[$f]
             $sqY = @(0.76, 0.75, 0.73, 0.74)[$f]
             $pt = & $drawFront "HeadSleep" 0.0 $dy 0.0 5.0 0.0 -8.0 $sqX $sqY
@@ -995,14 +1002,14 @@ function Render-CutoutCell(
         }
         "fly_side" {
             # Expressive 4-frame soaring wingbeat: dual wings sweeping high -> downstroke -> low -> recovery,
-            # with legs streamlined & tucked aerodynamically under/behind the torso.
-            $by    = @(-10.0, -16.0, -20.0, -14.0)[$f]
-            $pch   = @(  4.0,  -4.0,  -9.0,  -2.0)[$f]
-            $wf    = @( 48.0,   6.0, -38.0,  14.0)[$f]
-            $wfFar = @( 58.0,  18.0, -22.0,  26.0)[$f]
-            $wScY  = @( 1.06,  0.94,  1.06,  0.96)[$f]
-            $hind  = @(-68.0, -62.0, -58.0, -64.0)[$f]
-            $front = @(-50.0, -46.0, -42.0, -48.0)[$f]
+            # keeping hindquarters/tail visible behind the wing root and headroom above the crown for tall hats.
+            $by    = @( -7.0, -11.5, -14.5, -10.0)[$f]
+            $pch   = @(  3.0,  -3.0,  -6.0,  -1.5)[$f]
+            $wf    = @( 46.0,   8.0, -34.0,  16.0)[$f]
+            $wfFar = @( 56.0,  20.0, -18.0,  28.0)[$f]
+            $wScY  = @( 1.04,  0.94,  1.04,  0.96)[$f]
+            $hind  = @(-64.0, -60.0, -56.0, -62.0)[$f]
+            $front = @(-48.0, -44.0, -40.0, -46.0)[$f]
             $pt = & $drawSide $by $pch $hind $front 9.0 7.0 $wf $false $true $wfFar $wScY
         }
         "idle_back" {
@@ -1018,9 +1025,9 @@ function Render-CutoutCell(
             $pt = & $drawFront "HeadHappy" $dx 0.0 $hop $tlt 0.0 $wg 1.0 1.03
         }
         "death" {
-            $ang = @(0.0, 28.0, 62.0, 86.0)[$f]
-            $dx  = @(0.0, -5.0, -10.0, -14.0)[$f]
-            $dy  = @(0.0,  2.0,   4.0,   6.0)[$f]
+            $ang = @(0.0, 26.0, 54.0, 68.0)[$f]
+            $dx  = @(0.0, -4.0, -8.0, -10.0)[$f]
+            $dy  = @(0.0, -1.0, -6.0, -13.0)[$f]
             $hk  = if ($f -ge 2) { "HeadBlink" } else { "HeadScared" }
             $pt = & $drawFront $hk $dx $dy 0.0 0.0 0.0 -10.0 1.0 0.96 $ang
         }
@@ -1109,7 +1116,13 @@ function Bake-SpeciesSheet(
             [Math]::Round(($half - [double]$pt[1]) / $sampleSize, 4)
         )
     }
-    $stageScale = [ordered]@{ baby = 0.85; adult = 1.0 }
+    # Scale Baby wearables proportionally to Baby vs Adult rendered head width (chibi babies have ~92% head width on ~86% bodies)
+    $bSc0 = [double](Get-PropOrDefault $babyGeom  "scale" 0.84)
+    $aSc0 = [double](Get-PropOrDefault $adultGeom "scale" 1.0)
+    $bHW0 = [double](Get-PropOrDefault $babyGeom  "headW" 54.0) * $bSc0
+    $aHW0 = [double](Get-PropOrDefault $adultGeom "headW" 54.0) * $aSc0
+    $babyWearScale = if ($aHW0 -gt 1.0) { [Math]::Round([Math]::Min(0.95, [Math]::Max(0.78, $bHW0 / $aHW0)), 4) } else { 0.85 }
+    $stageScale = [ordered]@{ baby = $babyWearScale; adult = 1.0 }
     $sockets = [ordered]@{
         baby  = [ordered]@{}
         adult = [ordered]@{}
@@ -1466,6 +1479,12 @@ try {
     }
     if ($SocketPreviewPng) {
         Write-Host "  Sockets: $SocketPreviewPng"
+    }
+    if ($Verify) {
+        & (Join-Path $PSScriptRoot "verify_storybook_qa.ps1") -Species $speciesId -SkipGlobalAtlases -StrictWarnings
+        if ($LASTEXITCODE -ne 0) {
+            throw "Storybook QA verification failed for '$speciesId'!"
+        }
     }
 } finally {
     Dispose-PartKit $babyKit

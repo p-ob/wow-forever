@@ -64,7 +64,7 @@ public static class StorybookMannequinKeyer
 
     private static bool IsPureChromaSeed(byte r, byte g, byte b)
     {
-        return r >= 232 && b >= 232 && g <= 30;
+        return r >= 208 && b >= 208 && g <= 58 && Math.Abs(r - b) <= 28;
     }
 
     private static void KeyOutMannequinBuffer(byte[] buf, int w, int h, int stride, int chromaTol, int minLum, int maxLum)
@@ -506,13 +506,50 @@ public static class StorybookMannequinKeyer
                 }
                 if (den > 100.0)
                 {
-                    double slope = num / den;
-                    double tiltDeg = Math.Atan(slope) * 180.0 / Math.PI;
-                    bool shouldLevel = (isSideView && tiltDeg < -2.5) || (!isSideView && col == 2 && Math.Abs(tiltDeg) > 2.5);
+                    // Measure the keyed-out hat's OWN bottom brim contour (ignoring hanging tassels/pom-poms >12px
+                    // below meanContactY) so hats whose painted side visor is ALREADY horizontal (e.g. adventurer_cap,
+                    // brewfest_hat, gear_hunter) are never over-rotated by the curved #808080 nape-to-forehead line!
+                    var bdB = cell.LockBits(new Rectangle(0, 0, cw, ch), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                    byte[] bufB = new byte[bdB.Stride * ch];
+                    Marshal.Copy(bdB.Scan0, bufB, 0, bufB.Length);
+                    cell.UnlockBits(bdB);
+                    int yCap = Math.Min(ch - 1, (int)Math.Round(meanContactY + 12));
+                    var bxs = new List<double>();
+                    var bys = new List<double>();
+                    for (int x = 4; x < cw - 4; x++)
+                    {
+                        int botY = -1;
+                        bool hangsBelowCap = (yCap + 4 < ch) && (bufB[(yCap + 4) * bdB.Stride + x * 4 + 3] > 64);
+                        if (hangsBelowCap) continue; // skip hanging pom-pom / bandana knot columns
+                        for (int y = 0; y <= yCap; y++)
+                        {
+                            if (bufB[y * bdB.Stride + x * 4 + 3] > 80) botY = y;
+                        }
+                        if (botY >= (int)(meanContactY - 36)) { bxs.Add(x); bys.Add(botY); }
+                    }
+                    double brimTiltDeg = 0.0;
+                    if (bxs.Count >= 20)
+                    {
+                        // Trim outer 10% tips on each end to measure the main structural brim line
+                        int trim = bxs.Count / 10;
+                        double bmx = 0, bmy = 0;
+                        int n = bxs.Count - 2 * trim;
+                        for (int k = trim; k < bxs.Count - trim; k++) { bmx += bxs[k]; bmy += bys[k]; }
+                        bmx /= n; bmy /= n;
+                        double bnum = 0, bden = 0;
+                        for (int k = trim; k < bxs.Count - trim; k++)
+                        {
+                            double dx = bxs[k] - bmx;
+                            bnum += dx * (bys[k] - bmy);
+                            bden += dx * dx;
+                        }
+                        if (bden > 100.0) brimTiltDeg = Math.Atan(bnum / bden) * 180.0 / Math.PI;
+                    }
+                    bool shouldLevel = (isSideView && brimTiltDeg < -4.5);
                     if (shouldLevel)
                     {
-                        float fixDeg = (float)Math.Max(-30.0, Math.Min(30.0, -tiltDeg));
-                        float pivX = isSideView ? mCenterX : (float)bandCenterX;
+                        float fixDeg = (float)Math.Max(-28.0, Math.Min(28.0, -brimTiltDeg));
+                        float pivX = mCenterX;
                         var leveled = new Bitmap(cw, ch, PixelFormat.Format32bppArgb);
                         using (var gl = Graphics.FromImage(leveled))
                         {
@@ -586,46 +623,83 @@ public static class StorybookMannequinKeyer
             {
                 // Side-view eyewear spans from back-of-skull (left strap) to front-of-eye (right lens),
                 // centered horizontally on mCenterX (matching sideEyesNormX at the side-head midpoint),
-                // while vertical Y centers on the front glass lens/visor (ignoring tall snorkel tubes).
+                // while vertical Y centers on the front tinted glass lens/visor (ignoring tall yellow snorkel tubes).
                 int itemW = Math.Max(1, maxX - minX + 1);
-                int lensX0 = maxX - Math.Max(6, (int)Math.Round(itemW * 0.30));
+                int lensX0 = maxX - Math.Max(6, (int)Math.Round(itemW * 0.38));
                 int lensMinY = ch, lensMaxY = -1;
+                int glassMinY = ch, glassMaxY = -1;
                 for (int y = minY; y <= maxY; y++)
                 {
                     for (int x = lensX0; x <= maxX; x++)
                     {
-                        if (buf2[y * bd2.Stride + x * 4 + 3] > 40)
+                        int pi = y * bd2.Stride + x * 4;
+                        byte pb = buf2[pi], pg = buf2[pi + 1], pr = buf2[pi + 2], pa = buf2[pi + 3];
+                        if (pa > 40)
                         {
                             if (y < lensMinY) lensMinY = y;
                             if (y > lensMaxY) lensMaxY = y;
+                            if (pa > 140 && ((pb - pr) > 15 || (pg - pr) > 12))
+                            {
+                                if (y < glassMinY) glassMinY = y;
+                                if (y > glassMaxY) glassMaxY = y;
+                            }
                         }
                     }
                 }
                 cellAnchorX = mCenterX;
-                cellAnchorY = lensMaxY >= lensMinY ? (lensMinY + lensMaxY) * 0.5f : mEyeY;
+                if (glassMaxY >= glassMinY)
+                {
+                    cellAnchorY = (glassMinY + glassMaxY) * 0.5f;
+                }
+                else
+                {
+                    cellAnchorY = lensMaxY >= lensMinY ? (lensMinY + lensMaxY) * 0.5f : mEyeY;
+                }
             }
             else
             {
-                // Front / Back eyewear: use center-band vertical midpoint (ignores off-center vertical snorkel tube)
+                // Front / Back eyewear: use center-band vertical midpoint (ignores off-center vertical snorkel tube).
+                // For single-eye loupes on Front view (asymmetric tinted lens centroid left of mCenterX), nudge
+                // cellAnchorX +9px so the single magnifying lens sits squarely over the companion's wide-set eye!
+                double gSumX = 0; int gCnt = 0;
+                if (col == 0)
+                {
+                    for (int y = minY; y <= maxY; y++)
+                    {
+                        for (int x = minX; x <= maxX; x++)
+                        {
+                            int pi = y * bd2.Stride + x * 4;
+                            if (buf2[pi + 3] > 150 && (buf2[pi] - buf2[pi + 2]) > 20) { gSumX += x; gCnt++; }
+                        }
+                    }
+                    if (gCnt > 20 && ((gSumX / gCnt) - mCenterX) < -18.0)
+                    {
+                        cellAnchorX = mCenterX + 9.0f;
+                    }
+                }
                 cellAnchorY = (centerStrapMaxY >= centerStrapMinY) ? (centerStrapMinY + centerStrapMaxY) * 0.5f : mEyeY;
             }
         }
         else if (socket == "crown")
         {
-            if (!isSideView && contactX.Count >= 16)
+            if (contactX.Count >= 16)
             {
-                cellAnchorX = (float)bandCenterX;
-            }
-            if (meanContactY > 0)
-            {
+                if (!isSideView)
+                {
+                    cellAnchorX = (float)bandCenterX;
+                }
                 cellAnchorY = (float)meanContactY;
             }
             else
             {
-                float rawBrow = centerBrowBotY >= 0 ? centerBrowBotY : maxY;
-                float minCrown = mCrownY - 0.045f * fullH;
-                float maxCrown = mCrownY + 0.045f * fullH;
-                cellAnchorY = Math.Max(minCrown, Math.Min(maxCrown, rawBrow));
+                // Floating halo / winged halo (zero mannequin skull contact): center horizontally on its
+                // symmetrical bounding box for Front/Back and seat the bottom of the halo/wings slightly
+                // above the crown socket so it hovers cleanly clear of ear tufts.
+                if (!isSideView)
+                {
+                    cellAnchorX = (minX + maxX) * 0.5f;
+                }
+                cellAnchorY = maxY + 0.015f * fullH;
             }
         }
         else
@@ -728,9 +802,16 @@ function Stamp-CosmeticCell([System.Drawing.Bitmap]$part, [int]$cellIdx, [double
     $dh = [Math]::Max(1, [int][Math]::Round($part.Height * $sc))
 
     $ox = [int][Math]::Floor(($CellSize - $dw) / 2.0)
+    $viewIdx = $cellIdx % $cols
     $oy = switch ($socket) {
         "crown" { [int][Math]::Round($rimPx - $dh) }
         "hull"  { [int][Math]::Round($rimPx) }
+        "neck"  {
+            # Front/Side neck scarves have hanging chest-tails below the collar wrap (~34% down from top);
+            # Back view is a pure wrapped knit nape collar centered at 50%.
+            $collarFrac = if ($viewIdx -eq 2) { 0.50 } else { 0.34 }
+            [int][Math]::Round($rimPx - $dh * $collarFrac)
+        }
         default { [int][Math]::Round($rimPx - $dh / 2.0) }
     }
 
@@ -811,9 +892,8 @@ try {
                 }
                 $uniformScale = [Math]::Min($scales[0], [Math]::Min($scales[1], $scales[2]))
                 for ($i = 0; $i -lt 3; $i++) {
-                    # Allow up to +12% over the tightest view if a single view has a wider side plume, while never exceeding that view's own gutter-safe scale
-                    $viewSc = [Math]::Min($scales[$i], $uniformScale * 1.12)
-                    Stamp-AnchoredCell $parts[$i] $w.cells[$i] $axArr[$i] $ayArr[$i] $viewSc $w.socket
+                    # Use strictly uniform 3-view scale so rotating Front -> Side -> Back in Wardrobe never shifts head scale
+                    Stamp-AnchoredCell $parts[$i] $w.cells[$i] $axArr[$i] $ayArr[$i] $uniformScale $w.socket
                 }
             } finally {
                 foreach ($p in $parts) { if ($null -ne $p) { $p.Dispose() } }
