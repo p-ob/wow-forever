@@ -790,7 +790,7 @@ function Render-CutoutCell(
         }
 
         if ($isBack -and $kit.ContainsKey("BackBody")) {
-            $backW = $torsoW * 1.15
+            $backW = [float](Get-PropOrDefault $geom "backBodyW" ($torsoW / $s * 1.15)) * $s
             $backH = $torsoH + $headH * 0.55
             # BackBody is a single combined torso+head silhouette whose trimmed bounding box may be
             # wider on one side because of a curled tail. Pivot horizontally on the top-32% skull
@@ -874,8 +874,9 @@ function Render-CutoutCell(
             [hashtable]$legs4 = $null
         )
         # In flight, draw a shaded far wing behind the torso so both wings read clearly in side profile
+        $sideWingShiftX = [float](Get-PropOrDefault $geom "sideWingShiftX" 0.0)
         if ($flying -and $kit.ContainsKey("WingRFar")) {
-            [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["WingRFar"], $cx + 7.5 * $s, $footY - 46.0 * $s + $bodyOffY * $s, $wingW * 1.06, $wingH * 1.04, 0.10, 0.78, $farWingDeg, 1.0, $wingScaleY, $true)
+            [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["WingRFar"], $cx + (7.5 + $sideWingShiftX) * $s, $footY - 46.0 * $s + $bodyOffY * $s, $wingW * 1.06, $wingH * 1.04, 0.10, 0.78, $farWingDeg, 1.0, $wingScaleY, $true)
         }
 
         $hipY = $footY - 24.0 * $s + $bodyOffY * $s
@@ -891,12 +892,13 @@ function Render-CutoutCell(
             $nearRearAng  = [float]$legs4.nearRear[0];  $nearRearLift = [float]$legs4.nearRear[1]
             $nearFrntAng  = [float]$legs4.nearFront[0]; $nearFrntLift = [float]$legs4.nearFront[1]
         }
+        $bipedHipX = [float](Get-PropOrDefault $geom "bipedHipOffsetX" -3.0)
         if ($kit.ContainsKey("SideLeg") -and -not $seated) {
             if ($locomotion -eq "quadruped") {
                 [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx - 18.0 * $s, $hipY - $farRearLift * $s, $legW, $legH, 0.48, 0.20, -$farRearAng, 1.0, 1.0, $false)
                 [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx + 12.0 * $s, $hipY - $farFrntLift * $s, $legW, $legH, 0.48, 0.20, -$farFrntAng, 1.0, 1.0, $false)
             } elseif ($locomotion -eq "biped") {
-                [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx - 2.0 * $s, $hipY - $lift1 * $s, $legW, $legH, 0.48, 0.20, -$legAng1, 1.0, 1.0, $false)
+                [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx + ($bipedHipX + 1.0) * $s, $hipY - $lift1 * $s, $legW, $legH, 0.48, 0.20, -$legAng1, 1.0, 1.0, $false)
             }
         }
 
@@ -910,14 +912,14 @@ function Render-CutoutCell(
                 [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx - 22.0 * $s, $hipY - $nearRearLift * $s, $legW, $legH, 0.48, 0.20, -$nearRearAng, 1.0, 1.0, $false)
                 [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx + 8.0 * $s,  $hipY - $nearFrntLift * $s, $legW, $legH, 0.48, 0.20, -$nearFrntAng, 1.0, 1.0, $false)
             } elseif ($locomotion -eq "biped") {
-                [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx - 4.0 * $s, $hipY - $lift2 * $s, $legW, $legH, 0.48, 0.20, -$legAng2, 1.0, 1.0, $false)
+                [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx + ($bipedHipX - 1.0) * $s, $hipY - $lift2 * $s, $legW, $legH, 0.48, 0.20, -$legAng2, 1.0, 1.0, $false)
             }
         }
 
         if ($kit.ContainsKey("WingR")) {
             $wMulW = if ($flying) { 1.02 } else { 0.84 }
             $wMulH = if ($flying) { 1.00 } else { 0.82 }
-            $wXOff = if ($flying) { 5.5 } else { 4.0 }
+            $wXOff = $(if ($flying) { 5.5 } else { 4.0 }) + $sideWingShiftX
             $wYOff = if ($flying) { 43.0 } else { 40.0 }
             [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["WingR"], $cx + $wXOff * $s, $footY - $wYOff * $s + $bodyOffY * $s, $wingW * $wMulW, $wingH * $wMulH, 0.10, 0.78, $wingDeg, 1.0, $wingScaleY, $true)
         }
