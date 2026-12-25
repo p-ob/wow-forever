@@ -683,7 +683,7 @@ public static class StorybookMannequinKeyer
                 }
                 if (col == 0 && gCnt > 20 && ((gSumX / gCnt) - mCenterX) < -14.0)
                 {
-                    cellAnchorX = (float)(gSumX / gCnt) + 0.095f * fullW;
+                    cellAnchorX = (float)(gSumX / gCnt) + 0.135f * fullW;
                     cellAnchorY = (float)(gSumY / gCnt);
                 }
                 else
