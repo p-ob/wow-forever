@@ -767,8 +767,8 @@ foreach ($sp in $Species) {
                         [int][Math]::Round($eyY - 5),  [int][Math]::Round($eyY + 5),
                         105, [ref]$opCnt, [ref]$darkCnt, [ref]$minL, [ref]$maxL)
                 } else {
-                    # Side eyewear (sideSize=24) places its glass lens ~+13.5px (Baby) to +14.5px (Adult) in front of the side-head eyes socket
-                    $lensOffX = if ($st -eq "baby") { 13.0 } else { 14.0 }
+                    # Compact side eyewear (sideSize=16..18) places its angled 3/4 glass lens ~+6.8px (Baby) to +7.4px (Adult) in front of eyesX
+                    $lensOffX = if ($st -eq "baby") { 6.8 } else { 7.4 }
                     $projLensX = $eyX + $lensOffX
                     [StorybookQaScanner]::MeasureEyeFeatureBox($buf, $stride, $cx0, $cy0, 128, 128,
                         [int][Math]::Round($projLensX - 5), [int][Math]::Round($projLensX + 5),

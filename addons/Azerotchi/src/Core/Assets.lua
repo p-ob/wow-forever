@@ -91,10 +91,10 @@ do
         { id = "winter_hat",         row = 2,  size = 48, sideSize = 31 },
         { id = "laurel_wreath",      row = 3,  size = 33, sideSize = 27 },
         { id = "champion_halo",      row = 4,  size = 28, sideSize = 24 },
-        { id = "explorer_goggles",   row = 5,  size = 29, sideSize = 24 },
+        { id = "explorer_goggles",   row = 5,  size = 25, sideSize = 15 },
         { id = "adventurer_cap",     row = 6,  size = 43, sideSize = 35 },
         { id = "angler_hat",         row = 7,  size = 37, sideSize = 31 },
-        { id = "artisan_loupe",      row = 8,  size = 29, sideSize = 25 },
+        { id = "artisan_loupe",      row = 8,  size = 24, sideSize = 15 },
         { id = "kobold_candle",      row = 9,  size = 35, sideSize = 30 },
         { id = "elder_starlight",    row = 10, size = 32, sideSize = 26 },
         { id = "legend_solar_crown", row = 11, size = 32, sideSize = 24 },
@@ -358,9 +358,9 @@ do
     local OV_TEX = TEX_ROOT .. "overlays_storybook.tga"
     ---@type table<AzerotchiOverlayId, number>
     local WORN_OVERLAY_SIZE = {
-        wind               = 24,
+        wind               = 15,
         lifering           = 70,
-        bubbles            = 33,
+        bubbles            = 25,
         gear_tank          = 38,
         gear_healer        = 46,
         gear_caster        = 46,

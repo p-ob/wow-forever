@@ -665,10 +665,11 @@ public static class StorybookMannequinKeyer
             }
             else
             {
-                // Front / Back eyewear: use center-band vertical midpoint (ignores off-center vertical snorkel tube).
-                // For single-eye loupes on Front view (asymmetric tinted lens centroid left of mCenterX), nudge
-                // cellAnchorX +9px so the single magnifying lens sits squarely over the companion's wide-set eye!
-                double gSumX = 0; int gCnt = 0;
+                // Front / Back eyewear: for single-eye loupes on Front view (asymmetric cyan glass lens left of
+                // mCenterX with an upward-arched brow strap on the right), anchor Y directly on the cyan glass lens
+                // center (so the monocle covers the eye while the brow strap arches ABOVE the uncovered right eye!)
+                // and anchor X so the monocle centers squarely on the viewer-left eye.
+                double gSumX = 0, gSumY = 0; int gCnt = 0;
                 if (col == 0)
                 {
                     for (int y = minY; y <= maxY; y++)
@@ -676,15 +677,19 @@ public static class StorybookMannequinKeyer
                         for (int x = minX; x <= maxX; x++)
                         {
                             int pi = y * bd2.Stride + x * 4;
-                            if (buf2[pi + 3] > 150 && (buf2[pi] - buf2[pi + 2]) > 20) { gSumX += x; gCnt++; }
+                            if (buf2[pi + 3] > 150 && (buf2[pi] - buf2[pi + 2]) > 20) { gSumX += x; gSumY += y; gCnt++; }
                         }
                     }
-                    if (gCnt > 20 && ((gSumX / gCnt) - mCenterX) < -18.0)
-                    {
-                        cellAnchorX = mCenterX + 9.0f;
-                    }
                 }
-                cellAnchorY = (centerStrapMaxY >= centerStrapMinY) ? (centerStrapMinY + centerStrapMaxY) * 0.5f : mEyeY;
+                if (col == 0 && gCnt > 20 && ((gSumX / gCnt) - mCenterX) < -14.0)
+                {
+                    cellAnchorX = (float)(gSumX / gCnt) + 0.095f * fullW;
+                    cellAnchorY = (float)(gSumY / gCnt);
+                }
+                else
+                {
+                    cellAnchorY = (centerStrapMaxY >= centerStrapMinY) ? (centerStrapMinY + centerStrapMaxY) * 0.5f : mEyeY;
+                }
             }
         }
         else if (socket == "crown")
@@ -899,8 +904,10 @@ try {
                 }
                 $uniformScale = [Math]::Min($scales[0], [Math]::Min($scales[1], $scales[2]))
                 for ($i = 0; $i -lt 3; $i++) {
-                    # Use strictly uniform 3-view scale so rotating Front -> Side -> Back in Wardrobe never shifts head scale
-                    Stamp-AnchoredCell $parts[$i] $w.cells[$i] $axArr[$i] $ayArr[$i] $uniformScale $w.socket
+                    # On Back view (col 2) of eyewear straps (`eyes` socket), scale 0.78x slightly tighter so the
+                    # rear buckle strap hugs the narrower back-of-head silhouette without overhanging into air
+                    $cellSc = if ($w.socket -eq "eyes" -and $i -eq 2) { $uniformScale * 0.78 } else { $uniformScale }
+                    Stamp-AnchoredCell $parts[$i] $w.cells[$i] $axArr[$i] $ayArr[$i] $cellSc $w.socket
                 }
             } finally {
                 foreach ($p in $parts) { if ($null -ne $p) { $p.Dispose() } }
