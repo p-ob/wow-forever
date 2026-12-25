@@ -424,7 +424,7 @@ do
     local WORN_OVERLAY_SIZE = {
         wind               = 15,
         lifering           = 70,
-        bubbles            = 18,
+        bubbles            = 23,
         gear_tank          = 38,
         gear_healer        = 46,
         gear_caster        = 46,

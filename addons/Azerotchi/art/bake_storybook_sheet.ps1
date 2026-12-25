@@ -1156,7 +1156,8 @@ function Bake-SpeciesSheet(
     $aSc0 = [double](Get-PropOrDefault $adultGeom "scale" 1.0)
     $bHW0 = [double](Get-PropOrDefault $babyGeom  "headW" 54.0) * $bSc0
     $aHW0 = [double](Get-PropOrDefault $adultGeom "headW" 54.0) * $aSc0
-    $babyWearScale = if ($aHW0 -gt 1.0) { [Math]::Round([Math]::Min(0.95, [Math]::Max(0.78, $bHW0 / $aHW0)), 4) } else { 0.85 }
+    $defaultBabyWearScale = if ($aHW0 -gt 1.0) { [Math]::Round([Math]::Min(0.95, [Math]::Max(0.78, $bHW0 / $aHW0)), 4) } else { 0.85 }
+    $babyWearScale = [Math]::Round([double](Get-PropOrDefault $babyGeom "wearScale" $defaultBabyWearScale), 4)
     $stageScale = [ordered]@{ baby = $babyWearScale; adult = 1.0 }
     $sockets = [ordered]@{
         baby  = [ordered]@{}

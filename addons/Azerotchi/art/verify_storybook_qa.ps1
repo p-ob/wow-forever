@@ -948,6 +948,31 @@ foreach ($sp in $Species) {
                             $spIssues++
                         }
                     }
+                    # Also verify worn travel eyewear reactions (`swimming` snorkel `bubbles` and `flight` goggles `wind`) on fly_side!
+                    if ($rn -eq "fly_side") {
+                        foreach ($wRid in @("swimming", "flight")) {
+                            $rc = $layout.reactions | Where-Object { $_.stage -eq $st -and $_.reaction -eq $wRid -and [int]$_.frame -eq $fr } | Select-Object -First 1
+                            if ($null -eq $rc -or $null -eq $rc.worn -or $null -eq $rc.worn.region) { continue }
+                            $wt = Get-WearableTexBuffer $rc.worn.region.texture
+                            [double]$lnx = 0.68; [double]$lny = 0.50
+                            if ($null -ne $wt) {
+                                [void][StorybookQaScanner]::TryMeasureRegionLensNorm($wt.Buf, $wt.Stride, $wt.Width, $wt.Height, [double]$rc.worn.region.u1, [double]$rc.worn.region.u2, [double]$rc.worn.region.v1, [double]$rc.worn.region.v2, [ref]$lnx, [ref]$lny)
+                            }
+                            $projLensX = 64.0 + [double]$rc.worn.x + ($lnx - 0.5) * [double]$rc.worn.size
+                            $projLensY = 64.0 - [double]$rc.worn.y + ($lny - 0.5) * [double]$rc.worn.size
+                            [StorybookQaScanner]::MeasureEyeFeatureBox($buf, $stride, $cx0, $cy0, 128, 128,
+                                [int][Math]::Round($projLensX - 5), [int][Math]::Round($projLensX + 5),
+                                [int][Math]::Round($projLensY - 5), [int][Math]::Round($projLensY + 5),
+                                105, [ref]$opCnt, [ref]$darkCnt, [ref]$minL, [ref]$maxL)
+                            if ($opCnt -lt 45) {
+                                Add-Err ("$sp [$st/fly_side f$fr] $wRid ($($rc.worn.id)) projected lens ({0:F1},{1:F1}) misses face in empty air (opaque={2})" -f $projLensX, $projLensY, $opCnt)
+                                $spIssues++
+                            } elseif ($darkCnt -lt 6 -or ($maxL - $minL) -lt 55) {
+                                Add-Err ("$sp [$st/fly_side f$fr] $wRid ($($rc.worn.id)) projected lens ({0:F1},{1:F1}) misses painted eye/pupil (darkPx={2}, lumRange={3}..{4})" -f $projLensX, $projLensY, $darkCnt, $minL, $maxL)
+                                $spIssues++
+                            }
+                        }
+                    }
                 }
             }
 
