@@ -164,7 +164,16 @@ local function loadAzerotchi(opts)
     Mock.LoadModule("addons/Azerotchi/src/Core/Species.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Core/Sim.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Core/Assets.lua", "Azerotchi", ns)
-    Mock.LoadModule("addons/Azerotchi/src/Species/gryphon/StorybookRig.lua", "Azerotchi", ns)
+    -- Auto-load StorybookRig.lua for every species that ships one (mirrors Azerotchi.toc load order for Phase 4+)
+    for i = 1, #(ns.Species and ns.Species.ORDER or {}) do
+        local spId = ns.Species.ORDER[i]
+        local rigPath = "addons/Azerotchi/src/Species/" .. spId .. "/StorybookRig.lua"
+        local fh = io.open(rigPath, "r")
+        if fh then
+            fh:close()
+            Mock.LoadModule(rigPath, "Azerotchi", ns)
+        end
+    end
     Mock.LoadModule("addons/Azerotchi/src/Core/Paperdoll.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/World/Environment.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Core/Animator.lua", "Azerotchi", ns)

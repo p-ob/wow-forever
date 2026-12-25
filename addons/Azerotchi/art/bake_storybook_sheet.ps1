@@ -1481,7 +1481,7 @@ try {
         Write-Host "  Sockets: $SocketPreviewPng"
     }
     if ($Verify) {
-        & (Join-Path $PSScriptRoot "verify_storybook_qa.ps1") -Species $speciesId -SkipGlobalAtlases -StrictWarnings
+        & (Join-Path $PSScriptRoot "verify_storybook_qa.ps1") -Species $speciesId -SheetPath $res.SheetPath -RigLuaPath $res.RigLuaPath -SkipGlobalAtlases -StrictWarnings
         if ($LASTEXITCODE -ne 0) {
             throw "Storybook QA verification failed for '$speciesId'!"
         }

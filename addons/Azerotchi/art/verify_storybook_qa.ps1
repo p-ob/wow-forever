@@ -18,6 +18,12 @@
          and non-zero pet/wearable pixel contact across Front, Right, Left, Fly, and Back poses).
 .PARAMETER Species
     Optional species ID(s) to audit. Defaults to every species registered in Assets.STORYBOOK_PETS.
+.PARAMETER SheetPath
+    Optional explicit sprite sheet path (.tga or .png) to audit when verifying a single species
+    baked with a custom -OutputDir or -Format in bake_storybook_sheet.ps1.
+.PARAMETER RigLuaPath
+    Optional explicit StorybookRig.lua path to load in export_paperdoll_layout.lua when verifying a
+    single species baked with a custom -OutputDir.
 .PARAMETER SkipGlobalAtlases
     Skip auditing cosmetics_storybook.tga, overlays_storybook.tga, and eggs_storybook.tga (useful
     when running a fast per-species check from bake_storybook_sheet.ps1).
@@ -35,11 +41,17 @@
 [CmdletBinding()]
 param(
     [string[]]$Species,
+    [string]$SheetPath,
+    [string]$RigLuaPath,
     [switch]$SkipGlobalAtlases,
     [switch]$StrictWarnings,
     [string]$ReportJson,
     [string]$LuaExe
 )
+
+if (($SheetPath -or $RigLuaPath) -and (-not $Species -or $Species.Count -ne 1)) {
+    throw "-SheetPath and -RigLuaPath require a single -Species <id>."
+}
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
@@ -219,20 +231,86 @@ public static class StorybookQaScanner
         return m;
     }
 
-    public static double MeanAlphaDiff(byte[] buf, int stride, int ax0, int ay0, int bx0, int by0, int w, int h)
+    /// <summary>
+    /// Computes mean per-pixel visible RGBA difference between two cells (alpha diff + visible RGB
+    /// diff weighted by opacity, ignoring RGB where pixels are fully transparent) so boundary frames
+    /// with identical silhouettes but different painted eyes/expressions are still caught.
+    /// </summary>
+    public static double MeanRgbaDiff(byte[] buf, int stride, int ax0, int ay0, int bx0, int by0, int w, int h)
     {
-        long sum = 0;
+        double sum = 0.0;
         for (int y = 0; y < h; y++)
         {
             int ra = (ay0 + y) * stride;
             int rb = (by0 + y) * stride;
             for (int x = 0; x < w; x++)
             {
-                int da = buf[ra + (ax0 + x) * 4 + 3] - buf[rb + (bx0 + x) * 4 + 3];
-                sum += da < 0 ? -da : da;
+                int ia = ra + (ax0 + x) * 4;
+                int ib = rb + (bx0 + x) * 4;
+                int a1 = buf[ia + 3], a2 = buf[ib + 3];
+                int da = Math.Abs(a1 - a2);
+                double pxDiff = da;
+                int maxA = Math.Max(a1, a2);
+                if (maxA > 16)
+                {
+                    int db = Math.Abs(buf[ia]     - buf[ib]);
+                    int dg = Math.Abs(buf[ia + 1] - buf[ib + 1]);
+                    int dr = Math.Abs(buf[ia + 2] - buf[ib + 2]);
+                    double rgbDiff = (dr + dg + db) / 3.0;
+                    double visWeight = Math.Min(a1, a2) / 255.0;
+                    pxDiff = Math.Max(da, rgbDiff * visWeight);
+                }
+                sum += pxDiff;
             }
         }
-        return (double)sum / (w * h);
+        return sum / (w * h);
+    }
+
+    /// <summary>
+    /// Measures the normalized [0..1] centroid of tinted glass lens pixels ((B - R) > 15 or (G - R) > 12, A > 140)
+    /// inside a UV sub-region [u1..u2, v1..v2] of a wearable texture bitmap. Returns false if no tinted lens exists.
+    /// </summary>
+    public static bool TryMeasureRegionLensNorm(
+        byte[] buf, int stride, int texW, int texH,
+        double u1, double u2, double v1, double v2,
+        out double normX, out double normY)
+    {
+        normX = 0.5; normY = 0.5;
+        bool flipU = u1 > u2;
+        double ua = Math.Min(u1, u2), ub = Math.Max(u1, u2);
+        double va = Math.Min(v1, v2), vb = Math.Max(v1, v2);
+        int x0 = Math.Max(0, (int)Math.Floor(ua * texW));
+        int x1 = Math.Min(texW - 1, (int)Math.Ceiling(ub * texW) - 1);
+        int y0 = Math.Max(0, (int)Math.Floor(va * texH));
+        int y1 = Math.Min(texH - 1, (int)Math.Ceiling(vb * texH) - 1);
+        if (x1 <= x0 || y1 <= y0) return false;
+
+        double sumU = 0.0, sumV = 0.0;
+        int cnt = 0;
+        double du = Math.Max(1e-6, (ub - ua) * texW);
+        double dv = Math.Max(1e-6, (vb - va) * texH);
+        for (int y = y0; y <= y1; y++)
+        {
+            int ro = y * stride;
+            for (int x = x0; x <= x1; x++)
+            {
+                int i = ro + x * 4;
+                byte b = buf[i], g = buf[i + 1], r = buf[i + 2], a = buf[i + 3];
+                if (a > 140 && ((b - r) > 15 || (g - r) > 12))
+                {
+                    double lu = ((x + 0.5) - ua * texW) / du;
+                    if (flipU) lu = 1.0 - lu;
+                    double lv = ((y + 0.5) - va * texH) / dv;
+                    sumU += lu;
+                    sumV += lv;
+                    cnt++;
+                }
+            }
+        }
+        if (cnt < 6) return false;
+        normX = sumU / cnt;
+        normY = sumV / cnt;
+        return true;
     }
 
     /// <summary>
@@ -588,19 +666,72 @@ $ANIM_ROWS = @(
 $UPRIGHT_ROWS = @("idle", "happy", "walk", "work_side", "walk_side", "sit_side", "fly_side", "idle_back")
 $SIDE_ROWS    = @("work_side", "walk_side", "sit_side", "fly_side")
 
+function Load-AnySheetBitmap([string]$path) {
+    $ext = [System.IO.Path]::GetExtension($path).ToLowerInvariant()
+    if ($ext -eq ".tga") {
+        return [StorybookCutoutBaker]::LoadTgaAny($path)
+    }
+    $bytes = [System.IO.File]::ReadAllBytes($path)
+    $ms = [System.IO.MemoryStream]::new($bytes)
+    $tmp = [System.Drawing.Bitmap]::new($ms)
+    $clone = [System.Drawing.Bitmap]::new($tmp.Width, $tmp.Height, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $g = [System.Drawing.Graphics]::FromImage($clone)
+    $g.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceCopy
+    $g.DrawImage($tmp, 0, 0, $tmp.Width, $tmp.Height)
+    $g.Dispose(); $tmp.Dispose(); $ms.Dispose()
+    return $clone
+}
+
+# Cache wearable atlas pixel buffers for projected eyewear-lens-on-pupil verification
+$wearTexCache = @{}
+function Get-WearableTexBuffer([string]$wowPath) {
+    if ($wearTexCache.ContainsKey($wowPath)) { return $wearTexCache[$wowPath] }
+    $rel = $wowPath -replace '^Interface\\AddOns\\Azerotchi\\', ''
+    $file = Join-Path $srcDir $rel
+    if (-not [System.IO.Path]::HasExtension($file)) { $file += ".tga" }
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return $null }
+    $wbmp = Load-AnySheetBitmap $file
+    try {
+        $wStride = 0
+        $wBuf = [StorybookQaScanner]::LockRgba($wbmp, [ref]$wStride)
+        $entry = @{ Buf = $wBuf; Stride = $wStride; Width = $wbmp.Width; Height = $wbmp.Height }
+        $wearTexCache[$wowPath] = $entry
+        return $entry
+    } finally {
+        $wbmp.Dispose()
+    }
+}
+
 foreach ($sp in $Species) {
     Write-Host "`n=== Auditing Storybook Species '$sp' ===" -ForegroundColor Cyan
-    $spSheetPath = Join-Path (Join-Path (Join-Path $srcDir "Species") $sp) "sprite_storybook.tga"
+    $spSheetPath = if ($SheetPath) {
+        $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($SheetPath)
+    } else {
+        Join-Path (Join-Path (Join-Path $srcDir "Species") $sp) "sprite_storybook.tga"
+    }
     if (-not (Test-Path -LiteralPath $spSheetPath -PathType Leaf)) {
-        Add-Err "Species '$sp' missing sprite_storybook.tga: $spSheetPath"
+        Add-Err "Species '$sp' missing sprite sheet: $spSheetPath"
+        continue
+    }
+    $resolvedRigLua = if ($RigLuaPath) {
+        $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($RigLuaPath)
+    } else {
+        ""
+    }
+    if ($RigLuaPath -and -not (Test-Path -LiteralPath $resolvedRigLua -PathType Leaf)) {
+        Add-Err "Species '$sp' missing specified RigLuaPath: $resolvedRigLua"
         continue
     }
 
-    # Export exact live Lua layout at 128px (= 1:1 sprite cell resolution; sampled window = 124px, so 124px maps 1:1 to inner texels!)
+    # Export exact live Lua layout at 124px (= 1:1 sampled inner texel resolution: cellSize 128 - 2*gutter 2)
     $jsonPath = Join-Path ([System.IO.Path]::GetTempPath()) ("azerotchi-qa-" + $sp + "-" + [System.Guid]::NewGuid().ToString("N") + ".json")
     Push-Location $repoRoot
     try {
-        & $lua "addons/Azerotchi/art/export_paperdoll_layout.lua" $jsonPath 124 $sp "storybook" | Out-Null
+        if ($resolvedRigLua) {
+            & $lua "addons/Azerotchi/art/export_paperdoll_layout.lua" $jsonPath 124 $sp "storybook" $resolvedRigLua | Out-Null
+        } else {
+            & $lua "addons/Azerotchi/art/export_paperdoll_layout.lua" $jsonPath 124 $sp "storybook" | Out-Null
+        }
         if ($LASTEXITCODE -ne 0) { throw "export_paperdoll_layout.lua failed for $sp (exit $LASTEXITCODE)" }
     } finally {
         Pop-Location
@@ -609,11 +740,11 @@ foreach ($sp in $Species) {
     Remove-Item -LiteralPath $jsonPath -Force -ErrorAction SilentlyContinue
 
     if (-not $layout.rigged) {
-        Add-Err "Species '$sp' has sprite_storybook.tga on disk but Paperdoll.GetRig('$sp') returned nil!"
+        Add-Err "Species '$sp' has sprite sheet on disk but Paperdoll.GetRig('$sp') returned nil!"
         continue
     }
 
-    $bmp = [StorybookCutoutBaker]::LoadTgaAny($spSheetPath)
+    $bmp = Load-AnySheetBitmap $spSheetPath
     try {
         if ($bmp.Width -ne 1024 -or $bmp.Height -ne 2560) {
             Add-Err "Species '$sp' unexpected sheet size $($bmp.Width)x$($bmp.Height) (expected 1024x2560)"
@@ -668,9 +799,9 @@ foreach ($sp in $Species) {
             foreach ($vRow in @(16, 17, 18, 19)) {
                 $vName = $ANIM_ROWS[$vRow]
                 foreach ($fOff in @(0, 3)) {
-                    $diff = [StorybookQaScanner]::MeanAlphaDiff($buf, $stride, $cBase * 128, 0, ($cBase + $fOff) * 128, $vRow * 128, 128, 128)
+                    $diff = [StorybookQaScanner]::MeanRgbaDiff($buf, $stride, $cBase * 128, 0, ($cBase + $fOff) * 128, $vRow * 128, 128, 128)
                     if ($diff -gt 2.0) {
-                        Add-Err ("$sp [$st/$vName f$($fOff + 1)] breaks seamless idle transition (mean alpha diff vs idle f1 = {0:F2})" -f $diff)
+                        Add-Err ("$sp [$st/$vName f$($fOff + 1)] breaks seamless idle transition (mean RGBA diff vs idle f1 = {0:F2})" -f $diff)
                         $spIssues++
                     }
                 }
@@ -758,7 +889,9 @@ foreach ($sp in $Species) {
                 }
             }
 
-            # 3) Eyes socket: must land on solid face AND project side eyewear lens directly onto interior eye pupil!
+            # 3) Eyes socket & projected eyewear lens: derive the actual projected glass lens center from the
+            #    exported eyewear items' UV region, placement (x, y), and size (sideOverlaySize / overlaySize),
+            #    and verify the real rendered glass lens lands directly on painted interior eye/pupil pixels!
             if ($rn -in @("idle", "walk_side", "sit_side", "fly_side")) {
                 [int]$opCnt = 0; [int]$darkCnt = 0; [int]$minL = 255; [int]$maxL = 0
                 if ($rn -eq "idle") {
@@ -766,21 +899,55 @@ foreach ($sp in $Species) {
                         [int][Math]::Round($eyX - 15), [int][Math]::Round($eyX + 15),
                         [int][Math]::Round($eyY - 5),  [int][Math]::Round($eyY + 5),
                         105, [ref]$opCnt, [ref]$darkCnt, [ref]$minL, [ref]$maxL)
+                    if ($opCnt -lt 45) {
+                        Add-Err ("$sp [$st/$rn f$fr] front eyes socket misses face in empty air (eyes=({0:F1},{1:F1}), opaque={2})" -f $eyX, $eyY, $opCnt)
+                        $spIssues++
+                    } elseif ($darkCnt -lt 6 -or ($maxL - $minL) -lt 55) {
+                        Add-Err ("$sp [$st/$rn f$fr] front eyes socket lacks painted eye/pupil contrast (eyes=({0:F1},{1:F1}), darkPx={2}, lumRange={3}..{4})" -f $eyX, $eyY, $darkCnt, $minL, $maxL)
+                        $spIssues++
+                    }
+                    # Also verify single-eye artisan_loupe Front projects its cyan lens onto the viewer-left eye!
+                    $loupeFront = $pose.items | Where-Object { $_.id -eq "artisan_loupe" } | Select-Object -First 1
+                    if ($null -ne $loupeFront -and $null -ne $loupeFront.region) {
+                        $wt = Get-WearableTexBuffer $loupeFront.region.texture
+                        [double]$lnx = 0.5; [double]$lny = 0.5
+                        if ($null -ne $wt -and [StorybookQaScanner]::TryMeasureRegionLensNorm($wt.Buf, $wt.Stride, $wt.Width, $wt.Height, [double]$loupeFront.region.u1, [double]$loupeFront.region.u2, [double]$loupeFront.region.v1, [double]$loupeFront.region.v2, [ref]$lnx, [ref]$lny)) {
+                            $plx = 64.0 + [double]$loupeFront.x + ($lnx - 0.5) * [double]$loupeFront.size
+                            $ply = 64.0 - [double]$loupeFront.y + ($lny - 0.5) * [double]$loupeFront.size
+                            [int]$loOp = 0; [int]$loDk = 0; [int]$loMn = 255; [int]$loMx = 0
+                            [StorybookQaScanner]::MeasureEyeFeatureBox($buf, $stride, $cx0, $cy0, 128, 128,
+                                [int][Math]::Round($plx - 4), [int][Math]::Round($plx + 4),
+                                [int][Math]::Round($ply - 4), [int][Math]::Round($ply + 4),
+                                105, [ref]$loOp, [ref]$loDk, [ref]$loMn, [ref]$loMx)
+                            if ($loOp -lt 35 -or $loDk -lt 5) {
+                                Add-Err ("$sp [$st/idle f$fr] artisan_loupe front lens projects to ({0:F1},{1:F1}) and misses painted viewer-left pupil (opaque={2}, darkPx={3})" -f $plx, $ply, $loOp, $loDk)
+                                $spIssues++
+                            }
+                        }
+                    }
                 } else {
-                    # Compact side eyewear (sideSize=16..18) places its angled 3/4 glass lens ~+6.8px (Baby) to +7.4px (Adult) in front of eyesX
-                    $lensOffX = if ($st -eq "baby") { 6.8 } else { 7.4 }
-                    $projLensX = $eyX + $lensOffX
-                    [StorybookQaScanner]::MeasureEyeFeatureBox($buf, $stride, $cx0, $cy0, 128, 128,
-                        [int][Math]::Round($projLensX - 5), [int][Math]::Round($projLensX + 5),
-                        [int][Math]::Round($eyY - 5),       [int][Math]::Round($eyY + 5),
-                        105, [ref]$opCnt, [ref]$darkCnt, [ref]$minL, [ref]$maxL)
-                }
-                if ($opCnt -lt 45) {
-                    Add-Err ("$sp [$st/$rn f$fr] projected eyewear lens misses face in empty air (eyes=({0:F1},{1:F1}), opaque={2})" -f $eyX, $eyY, $opCnt)
-                    $spIssues++
-                } elseif ($darkCnt -lt 6 -or ($maxL - $minL) -lt 55) {
-                    Add-Err ("$sp [$st/$rn f$fr] projected eyewear lens misses painted eye/pupil (eyes=({0:F1},{1:F1}), darkPx={2}, lumRange={3}..{4})" -f $eyX, $eyY, $darkCnt, $minL, $maxL)
-                    $spIssues++
+                    foreach ($eyeItemId in @("explorer_goggles", "artisan_loupe")) {
+                        $eyeIt = $pose.items | Where-Object { $_.id -eq $eyeItemId } | Select-Object -First 1
+                        if ($null -eq $eyeIt -or $null -eq $eyeIt.region) { continue }
+                        $wt = Get-WearableTexBuffer $eyeIt.region.texture
+                        [double]$lnx = 0.75; [double]$lny = 0.50
+                        if ($null -ne $wt) {
+                            [void][StorybookQaScanner]::TryMeasureRegionLensNorm($wt.Buf, $wt.Stride, $wt.Width, $wt.Height, [double]$eyeIt.region.u1, [double]$eyeIt.region.u2, [double]$eyeIt.region.v1, [double]$eyeIt.region.v2, [ref]$lnx, [ref]$lny)
+                        }
+                        $projLensX = 64.0 + [double]$eyeIt.x + ($lnx - 0.5) * [double]$eyeIt.size
+                        $projLensY = 64.0 - [double]$eyeIt.y + ($lny - 0.5) * [double]$eyeIt.size
+                        [StorybookQaScanner]::MeasureEyeFeatureBox($buf, $stride, $cx0, $cy0, 128, 128,
+                            [int][Math]::Round($projLensX - 5), [int][Math]::Round($projLensX + 5),
+                            [int][Math]::Round($projLensY - 5), [int][Math]::Round($projLensY + 5),
+                            105, [ref]$opCnt, [ref]$darkCnt, [ref]$minL, [ref]$maxL)
+                        if ($opCnt -lt 45) {
+                            Add-Err ("$sp [$st/$rn f$fr] $eyeItemId projected lens ({0:F1},{1:F1}) misses face in empty air (opaque={2})" -f $projLensX, $projLensY, $opCnt)
+                            $spIssues++
+                        } elseif ($darkCnt -lt 6 -or ($maxL - $minL) -lt 55) {
+                            Add-Err ("$sp [$st/$rn f$fr] $eyeItemId projected lens ({0:F1},{1:F1}) misses painted eye/pupil (darkPx={2}, lumRange={3}..{4})" -f $projLensX, $projLensY, $darkCnt, $minL, $maxL)
+                            $spIssues++
+                        }
+                    }
                 }
             }
 

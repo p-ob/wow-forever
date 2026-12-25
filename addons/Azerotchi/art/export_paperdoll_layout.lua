@@ -8,17 +8,47 @@
 -- QA sheets can never disagree with in-game placement.
 --
 -- Usage (from the repository root):
---   lua5.1 addons/Azerotchi/art/export_paperdoll_layout.lua <out.json> [spriteSizePx=96] [species=gryphon] [artStyle=storybook]
+--   lua5.1 addons/Azerotchi/art/export_paperdoll_layout.lua <out.json> [spriteSizePx=96] [species=gryphon] [artStyle=storybook] [rigLuaPath]
 package.path = "scripts/lib/?.lua;" .. package.path
 
 local outPath = arg and arg[1] or "paperdoll_layout.json"
 local spriteSizePx = tonumber(arg and arg[2] or "") or 96
 local speciesId = (arg and arg[3]) or "gryphon"
 local artStyle = (arg and arg[4]) or "storybook"
+local rigLuaPath = arg and arg[5] or nil
 
+local Mock = require("wow_mock")
 local Helper = dofile("addons/Azerotchi/tests/TestHelper.lua")
 local ns = Helper.loadAzerotchi({ now = 1700000000 })
 ns.Store.SetArtStyle(artStyle)
+
+-- Load an explicit rigLuaPath (e.g. when bake_storybook_sheet.ps1 -OutputDir -Verify audits a freshly
+-- baked rig outside src/Species/<id>/) or ensure src/Species/<speciesId>/StorybookRig.lua is loaded.
+local candidateRigPath = (rigLuaPath and rigLuaPath ~= "") and rigLuaPath
+    or ("addons/Azerotchi/src/Species/" .. speciesId .. "/StorybookRig.lua")
+if rigLuaPath and rigLuaPath ~= "" then
+    local fh = io.open(rigLuaPath, "r")
+    assert(fh, "Requested StorybookRig.lua not found: " .. tostring(rigLuaPath))
+    fh:close()
+    Mock.LoadModule(rigLuaPath, "Azerotchi", ns)
+    -- Ensure Paperdoll.GetRig activates even before the species is added to Assets.STORYBOOK_PETS
+    if ns.Assets.STORYBOOK_RIGS[speciesId] and not ns.Assets.STORYBOOK_PETS[speciesId] then
+        ns.Assets.STORYBOOK_PETS[speciesId] = {
+            texture = "Interface\\AddOns\\Azerotchi\\Species\\" .. speciesId .. "\\sprite_storybook.tga",
+            cols = 8,
+            rows = 20,
+            cellWidth = 128,
+            cellHeight = 128,
+            gutterPx = 2,
+        }
+    end
+elseif not ns.Assets.STORYBOOK_RIGS[speciesId] then
+    local fh = io.open(candidateRigPath, "r")
+    if fh then
+        fh:close()
+        Mock.LoadModule(candidateRigPath, "Azerotchi", ns)
+    end
+end
 
 local P = ns.Paperdoll
 local ROWS = {
