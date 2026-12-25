@@ -117,6 +117,30 @@ Assets.STORYBOOK_PETS = {
         cellHeight = 128,
         gutterPx = 2,
     },
+    raptor = {
+        texture = SPECIES_ROOT .. "raptor\\sprite_storybook.tga",
+        cols = 8,
+        rows = 20,
+        cellWidth = 128,
+        cellHeight = 128,
+        gutterPx = 2,
+    },
+    murloc = {
+        texture = SPECIES_ROOT .. "murloc\\sprite_storybook.tga",
+        cols = 8,
+        rows = 20,
+        cellWidth = 128,
+        cellHeight = 128,
+        gutterPx = 2,
+    },
+    gnoll = {
+        texture = SPECIES_ROOT .. "gnoll\\sprite_storybook.tga",
+        cols = 8,
+        rows = 20,
+        cellWidth = 128,
+        cellHeight = 128,
+        gutterPx = 2,
+    },
 }
 -- Baked per-stage/per-pose/per-frame rig sockets (crown, eyes, neck, hull) keyed by species.
 -- Populated by the generated Species\<id>\StorybookRig.lua files loaded right after this module.

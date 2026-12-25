@@ -121,7 +121,7 @@ return function(T)
             name = "every Storybook species rig ships 4 normalized sockets in anatomical order with centered front/back axes",
             fn = function()
                 local ns = loadAzerotchi({ now = 30100 })
-                for _, migratedId in ipairs({ "gryphon", "ram", "clockwork", "wolf", "pug", "wyvern", "moonkin", "duskbat", "galestrider" }) do
+                for _, migratedId in ipairs({ "gryphon", "ram", "clockwork", "wolf", "pug", "wyvern", "moonkin", "duskbat", "galestrider", "raptor", "murloc", "gnoll" }) do
                     T.assertNotNil(ns.Assets.STORYBOOK_PETS[migratedId], migratedId .. " pet sheet registered in STORYBOOK_PETS")
                     T.assertNotNil(ns.Assets.STORYBOOK_RIGS[migratedId], migratedId .. " rig registered by generated StorybookRig.lua")
                 end
@@ -163,7 +163,7 @@ return function(T)
                         T.assertTrue(walk.crown[1] > 0 and walk.eyes[1] > 0, spId .. " " .. st .. " side-profile head sockets sit forward of body center")
                     end
                 end
-                T.assertTrue(rigCount >= 9, "all migrated Storybook species rigs validated")
+                T.assertTrue(rigCount >= 12, "all migrated Storybook species rigs validated")
             end,
         },
         {
@@ -212,7 +212,7 @@ return function(T)
 
                 -- All 20 Storybook wearables (crown, eyes, neck) + all 10 worn reaction overlays (crown, eyes, hull)
                 -- land their canonical contact rim directly on the matching rig socket across every migrated species
-                for _, spId in ipairs({ "gryphon", "ram", "clockwork", "wolf", "pug", "wyvern", "moonkin", "duskbat", "galestrider" }) do
+                for _, spId in ipairs({ "gryphon", "ram", "clockwork", "wolf", "pug", "wyvern", "moonkin", "duskbat", "galestrider", "raptor", "murloc", "gnoll" }) do
                     for cosId in pairs(ns.Assets.STORYBOOK_COSMETICS) do
                         local def = ns.Milestones.GetCosmeticDef(cosId)
                         local expectedSocket = P.GetSocket(def)

@@ -23,6 +23,9 @@ Species\wyvern\StorybookRig.lua
 Species\moonkin\StorybookRig.lua
 Species\duskbat\StorybookRig.lua
 Species\galestrider\StorybookRig.lua
+Species\raptor\StorybookRig.lua
+Species\murloc\StorybookRig.lua
+Species\gnoll\StorybookRig.lua
 Core\Paperdoll.lua
 World\Environment.lua
 Core\Animator.lua

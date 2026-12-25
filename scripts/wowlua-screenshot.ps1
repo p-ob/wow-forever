@@ -220,12 +220,37 @@ ensureFont("ChatFontNormal", 12)
         $loadOrder.Add("src/" + $rel)
     }
 
+    # Stage non-code binary assets (.tga, .png, .blp, .mp3, .ogg) at the package root and register
+    # them in build.assets (matching sandbox/server.mjs) so Interface\AddOns\<Addon>\... resolves.
+    $textExts = @(".lua", ".xml", ".toc", ".txt", ".json", ".md")
+    $assetPaths = [System.Collections.Generic.List[string]]::new()
+    $tempSrcFull = (Resolve-Path -LiteralPath $tempSrc).Path
+    foreach ($f in @(Get-ChildItem -LiteralPath $tempSrcFull -Recurse -File)) {
+        $ext = $f.Extension.ToLowerInvariant()
+        if ($textExts -contains $ext) { continue }
+        $rel = $f.FullName.Substring($tempSrcFull.Length).TrimStart('\', '/').Replace('\', '/')
+        $dstAsset = Join-Path $tempDir ($rel.Replace('/', [System.IO.Path]::DirectorySeparatorChar))
+        $dstParent = Split-Path -Parent $dstAsset
+        if ($dstParent -and -not (Test-Path -LiteralPath $dstParent)) {
+            New-Item -ItemType Directory -Path $dstParent -Force | Out-Null
+        }
+        Copy-Item -LiteralPath $f.FullName -Destination $dstAsset -Force
+        $assetPaths.Add($rel)
+    }
+
     $addonMeta = [ordered]@{ title = $title }
     if ($savedVars.Count -gt 0) {
         $addonMeta["saved-variables"] = @($savedVars)
     }
     if ($savedVarsPerChar.Count -gt 0) {
         $addonMeta["saved-variables-per-character"] = @($savedVarsPerChar)
+    }
+
+    $buildMeta = [ordered]@{
+        "load-order" = @($loadOrder)
+    }
+    if ($assetPaths.Count -gt 0) {
+        $buildMeta["assets"] = @($assetPaths)
     }
 
     $manifest = [ordered]@{
@@ -242,9 +267,7 @@ ensureFont("ChatFontNormal", 12)
         check   = [ordered]@{
             lua = $true
         }
-        build   = [ordered]@{
-            "load-order" = @($loadOrder)
-        }
+        build   = $buildMeta
     }
 
     $manifestPath = Join-Path $tempDir "wowlua.json"

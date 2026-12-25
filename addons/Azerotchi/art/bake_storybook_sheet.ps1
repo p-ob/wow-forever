@@ -902,9 +902,10 @@ function Render-CutoutCell(
             }
         }
 
+        $sideBodyX = [float](Get-PropOrDefault $geom "sideBodyOffsetX" -3.0)
         $bodyY = $footY - 47.0 * $s + $bodyOffY * $s
         if ($kit.ContainsKey("SideBody")) {
-            [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideBody"], $cx - 3.0 * $s, $bodyY, $sideBW, $sideBH, 0.50, 0.56, $pitchDeg, 1.0, 1.0, $false)
+            [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideBody"], $cx + $sideBodyX * $s, $bodyY, $sideBW, $sideBH, 0.50, 0.56, $pitchDeg, 1.0, 1.0, $false)
         }
 
         if ($kit.ContainsKey("SideLeg") -and -not $seated) {
@@ -925,7 +926,7 @@ function Render-CutoutCell(
         }
 
         # Scale each local socket offset with configured SideBody dimensions and rotate around SideBody's pivot
-        $pivX = $cx - 3.0 * $s
+        $pivX = $cx + $sideBodyX * $s
         $pivY = $bodyY
         $rad = $pitchDeg * [Math]::PI / 180.0
         $cosP = [Math]::Cos($rad)

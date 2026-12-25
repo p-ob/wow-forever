@@ -885,6 +885,11 @@ foreach ($sp in $Species) {
                             Add-Warn ("$sp [$st/$rn f$fr] side crownX={0:F1} sits near edge of upper-head span [{1}..{2}] (frac={3:F2})" -f $crX, $hMinX, $hMaxX, $frac)
                             $spIssues++
                         }
+                        # Guard against hunched dorsal spines / swept plumes pulling side crownX behind the cranium relative to side eyesX
+                        if (($crX - $eyX) -lt -4.5 -or ($crX - $eyX) -gt 9.0) {
+                            Add-Warn ("$sp [$st/$rn f$fr] side crownX={0:F1} misaligned horizontally vs side eyesX={1:F1} (delta={2:F1}px)" -f $crX, $eyX, ($crX - $eyX))
+                            $spIssues++
+                        }
                     }
                 }
             }
