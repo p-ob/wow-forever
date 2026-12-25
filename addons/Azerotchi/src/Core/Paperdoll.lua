@@ -271,11 +271,16 @@ end
 function Paperdoll.ResolveWornOverlay(def, overlayId)
     local Assets = ns.Assets
     local canonical = false
+    local size = def.overlaySize
     if overlayId and Assets and Assets.IsStorybookEnabled and Assets.IsStorybookEnabled() then
         ---@cast overlayId AzerotchiOverlayId
-        canonical = isCanonicalEntry(Assets.STORYBOOK_OVERLAYS and Assets.STORYBOOK_OVERLAYS[overlayId] or nil)
+        local sb = Assets.STORYBOOK_OVERLAYS and Assets.STORYBOOK_OVERLAYS[overlayId] or nil
+        canonical = isCanonicalEntry(sb)
+        if sb and sb.overlaySize ~= nil then
+            size = sb.overlaySize
+        end
     end
-    return def.overlayX or 0, def.overlayY or 0, def.overlaySize, Paperdoll.GetSocket(def), canonical
+    return def.overlayX or 0, def.overlayY or 0, size, Paperdoll.GetSocket(def), canonical
 end
 
 ---@type AzerotchiPaperdollRequest

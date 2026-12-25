@@ -78,40 +78,57 @@ Assets.STORYBOOK_BACKDROPS = {
 -- Storybook wearables are stamped by art/process_storybook_cosmetics.ps1 so each cell's contact
 -- rim sits on Paperdoll.CANONICAL_RIM for its socket (canonicalRim = true): placement on rigged
 -- species comes entirely from the rig socket, with no per-item overlayX / overlayY offsets (#469).
+-- Rows 0..13: all 14 casual/holiday/prestige cosmetics; rows 14..19: all 6 starter combat helms
+-- (giving combat outfits full 360-degree front/side/back views in Wardrobe previews too).
 ---@type table<AzerotchiCosmeticId, AzerotchiStorybookCosmeticEntry>
-Assets.STORYBOOK_COSMETICS = {
-    dungeon_crown = {
-        texture = TEX_ROOT .. "cosmetics_storybook.tga",
-        cell = 0,
-        sideCell = 1,
-        backCell = 2,
-        cols = 4,
-        rows = 16,
-        cellWidth = 64,
-        cellHeight = 64,
-        gutterPx = 2,
-        overlaySize = 28,
-        canonicalRim = true,
-    },
-    tavern_scarf = {
-        texture = TEX_ROOT .. "cosmetics_storybook.tga",
-        cell = 4,
-        sideCell = 5,
-        backCell = 6,
-        cols = 4,
-        rows = 16,
-        cellWidth = 64,
-        cellHeight = 64,
-        gutterPx = 2,
-        -- Fallback offsets for unmigrated species in Storybook mode (ignored on rigged species, which use the neck socket)
-        overlayX = 0,
-        overlayY = -16,
-        sideOverlayX = 4,
-        sideOverlayY = -13,
-        overlaySize = 26,
-        canonicalRim = true,
-    },
-}
+Assets.STORYBOOK_COSMETICS = {}
+do
+    local COS_TEX = TEX_ROOT .. "cosmetics_storybook.tga"
+    ---@type { id: AzerotchiCosmeticId, row: integer, size: number, ox?: number, oy?: number, sx?: number, sy?: number }[]
+    local COS_ROWS = {
+        { id = "dungeon_crown",      row = 0,  size = 30 },
+        { id = "tavern_scarf",       row = 1,  size = 26, ox = 0, oy = -16, sx = 4, sy = -13 },
+        { id = "winter_hat",         row = 2,  size = 32 },
+        { id = "laurel_wreath",      row = 3,  size = 30 },
+        { id = "champion_halo",      row = 4,  size = 28 },
+        { id = "explorer_goggles",   row = 5,  size = 26 },
+        { id = "adventurer_cap",     row = 6,  size = 32 },
+        { id = "angler_hat",         row = 7,  size = 32 },
+        { id = "artisan_loupe",      row = 8,  size = 26 },
+        { id = "kobold_candle",      row = 9,  size = 34 },
+        { id = "elder_starlight",    row = 10, size = 30 },
+        { id = "legend_solar_crown", row = 11, size = 30 },
+        { id = "paper_partyhat",     row = 12, size = 30 },
+        { id = "brewfest_hat",       row = 13, size = 32 },
+        { id = "gear_tank",          row = 14, size = 32 },
+        { id = "gear_healer",        row = 15, size = 36 },
+        { id = "gear_caster",        row = 16, size = 34 },
+        { id = "gear_hunter",        row = 17, size = 32 },
+        { id = "gear_dualwield",     row = 18, size = 30 },
+        { id = "gear_twohand",       row = 19, size = 32 },
+    }
+    for i = 1, #COS_ROWS do
+        local c = COS_ROWS[i]
+        local base = c.row * 4
+        Assets.STORYBOOK_COSMETICS[c.id] = {
+            texture = COS_TEX,
+            cell = base,
+            sideCell = base + 1,
+            backCell = base + 2,
+            cols = 4,
+            rows = 20,
+            cellWidth = 64,
+            cellHeight = 64,
+            gutterPx = 2,
+            overlayX = c.ox,
+            overlayY = c.oy,
+            sideOverlayX = c.sx,
+            sideOverlayY = c.sy,
+            overlaySize = c.size,
+            canonicalRim = true,
+        }
+    end
+end
 ---@type table<AzerotchiEggChoice, AzerotchiStorybookEggEntry>
 Assets.STORYBOOK_EGGS = {}
 ---@type table<AzerotchiOverlayId, AzerotchiStorybookOverlayEntry>
@@ -204,6 +221,19 @@ Assets.EGG_ROWS = {
     firelord = 15,
     pug = 16,
 }
+
+-- Register all 17 Storybook companion eggs (4x17 of 128x128, 2px gutters, Phase 3 #461)
+for eggChoice, eggRow in pairs(Assets.EGG_ROWS) do
+    Assets.STORYBOOK_EGGS[eggChoice] = {
+        texture = TEX_ROOT .. "eggs_storybook.tga",
+        row = eggRow,
+        cols = 4,
+        rows = 17,
+        cellWidth = 128,
+        cellHeight = 128,
+        gutterPx = 2,
+    }
+end
 
 -- Row index (0-based) in Species/<species>/sprite.tga (8 cols x 32 rows of 32x32).
 -- Cols 0..3 = baby, Cols 4..7 = adult.
@@ -319,6 +349,40 @@ Assets.OVERLAY_CELLS = {
     spooky_mist = 61,
     lock_closed = 62,
 }
+
+-- Register all 63 Storybook reaction, combat-helm & scene overlays (4x16 of 64x64, 2px gutters, Phase 3 #461).
+-- Worn overlays (combat helms, swim snorkel, flight goggles, rowboat hull, Winter Veil hat) are stamped by
+-- art/process_storybook_overlays.ps1 to their socket's canonical contact rim (canonicalRim = true, #469).
+do
+    local OV_TEX = TEX_ROOT .. "overlays_storybook.tga"
+    ---@type table<AzerotchiOverlayId, number>
+    local WORN_OVERLAY_SIZE = {
+        wind               = 26,
+        lifering           = 62,
+        bubbles            = 28,
+        gear_tank          = 32,
+        gear_healer        = 36,
+        gear_caster        = 34,
+        gear_hunter        = 32,
+        gear_dualwield     = 30,
+        gear_twohand       = 32,
+        holiday_winter_hat = 32,
+    }
+    for ovId, ovCell in pairs(Assets.OVERLAY_CELLS) do
+        local wornSz = WORN_OVERLAY_SIZE[ovId]
+        Assets.STORYBOOK_OVERLAYS[ovId] = {
+            texture = OV_TEX,
+            cell = ovCell,
+            cols = 4,
+            rows = 16,
+            cellWidth = 64,
+            cellHeight = 64,
+            gutterPx = 2,
+            overlaySize = wornSz,
+            canonicalRim = (wornSz ~= nil) or nil,
+        }
+    end
+end
 
 -- Cell (col, row) in backdrops.tga (4x4 grid of 128x128).
 ---@type table<AzerotchiBackdropId, { col: integer, row: integer }>

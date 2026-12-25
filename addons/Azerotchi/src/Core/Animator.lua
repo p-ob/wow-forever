@@ -372,7 +372,7 @@ function Animator.Create(opts)
         local overlaySize = def.overlaySize
         local ovTex, ou1, ou2, ov1, ov2, ovFilter = nil, 0, 1, 0, 1, "NEAREST"
 
-        local isSideRow = (def.anim == "walk_side" or def.anim == "sit_side" or def.anim == "work_side" or def.anim == "fly_side")
+        local isSideRow = (activeAnim == "walk_side" or activeAnim == "sit_side" or activeAnim == "work_side" or activeAnim == "fly_side")
         local isCombatReaction = (type(reactionId) == "string" and string.sub(reactionId, 1, 7) == "combat_")
 
         -- Pinned cross-slot combat cosmetic override (e.g. wearing Conqueror's Crown or Champion's Halo in combat, #319)
@@ -383,7 +383,8 @@ function Animator.Create(opts)
             if combatChoice ~= "auto" and combatChoice ~= "none" then
                 local cosDef = ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(combatChoice) or nil
                 if cosDef and not cosDef.combatReaction and ns.Assets and ns.Assets.GetCosmeticTexCoords then
-                    local cTex, cu1, cu2, cv1, cv2, cFilter = ns.Assets.GetCosmeticTexCoords(cosDef.id, isSideRow, flipX)
+                    local cView = (activeAnim == "idle_back") and "back" or isSideRow
+                    local cTex, cu1, cu2, cv1, cv2, cFilter = ns.Assets.GetCosmeticTexCoords(cosDef.id, cView, flipX)
                     if cTex then
                         activeOverlayId = cosDef.id
                         ovTex, ou1, ou2, ov1, ov2, ovFilter = cTex, cu1, cu2, cv1, cv2, (cFilter or "NEAREST")

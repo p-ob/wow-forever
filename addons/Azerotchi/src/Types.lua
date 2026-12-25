@@ -596,6 +596,7 @@ AzerotchiDB = nil
 ---@field cellWidth? integer
 ---@field cellHeight? integer
 ---@field gutterPx? number
+---@field overlaySize? number
 ---@field canonicalRim? boolean
 
 ---@class AzerotchiAssetsModule

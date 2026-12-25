@@ -1165,21 +1165,30 @@ return function(T)
                 local cosTex, _, _, _, _, cosFilter = ns.Assets.GetCosmeticTexCoords("dungeon_crown", "side", false)
                 T.assertEqual(cosTex, ns.Assets.STORYBOOK_COSMETICS.dungeon_crown.texture, "migrated cosmetic uses Storybook sheet")
                 T.assertEqual(cosFilter, "LINEAR", "migrated cosmetic uses LINEAR filter")
+                local savedWinterHat = ns.Assets.STORYBOOK_COSMETICS.winter_hat
+                ns.Assets.STORYBOOK_COSMETICS.winter_hat = nil
                 local fbCosTex, _, _, _, _, fbCosFilter = ns.Assets.GetCosmeticTexCoords("winter_hat", "front", false)
+                ns.Assets.STORYBOOK_COSMETICS.winter_hat = savedWinterHat
                 T.assertEqual(fbCosTex, ns.Assets.TEXTURES.cosmetics, "unmigrated cosmetic falls back to pixel sheet")
                 T.assertEqual(fbCosFilter, "NEAREST", "unmigrated cosmetic falls back to NEAREST filter")
 
                 local eggTex, _, _, _, _, eggFilter = ns.Assets.GetEggTexCoords("gryphon", 1)
                 T.assertEqual(eggTex, ns.Assets.STORYBOOK_EGGS.gryphon.texture, "migrated egg uses Storybook sheet")
                 T.assertEqual(eggFilter, "LINEAR", "migrated egg uses LINEAR filter")
+                local savedMurlocEgg = ns.Assets.STORYBOOK_EGGS.murloc
+                ns.Assets.STORYBOOK_EGGS.murloc = nil
                 local fbEggTex, _, _, _, _, fbEggFilter = ns.Assets.GetEggTexCoords("murloc", 1)
+                ns.Assets.STORYBOOK_EGGS.murloc = savedMurlocEgg
                 T.assertEqual(fbEggTex, ns.Assets.TEXTURES.eggs, "unmigrated egg falls back to pixel sheet")
                 T.assertEqual(fbEggFilter, "NEAREST", "unmigrated egg falls back to NEAREST filter")
 
                 local ovTex, _, _, _, _, ovFilter = ns.Assets.GetOverlayTexCoords("sparkle")
                 T.assertEqual(ovTex, ns.Assets.STORYBOOK_OVERLAYS.sparkle.texture, "migrated overlay uses Storybook sheet")
                 T.assertEqual(ovFilter, "LINEAR", "migrated overlay uses LINEAR filter")
+                local savedHeart = ns.Assets.STORYBOOK_OVERLAYS.heart
+                ns.Assets.STORYBOOK_OVERLAYS.heart = nil
                 local fbOvTex, _, _, _, _, fbOvFilter = ns.Assets.GetOverlayTexCoords("heart")
+                ns.Assets.STORYBOOK_OVERLAYS.heart = savedHeart
                 T.assertEqual(fbOvTex, ns.Assets.TEXTURES.overlays, "unmigrated overlay falls back to pixel sheet")
                 T.assertEqual(fbOvFilter, "NEAREST", "unmigrated overlay falls back to NEAREST filter")
 
@@ -1332,13 +1341,44 @@ return function(T)
                 T.assertEqual(dcV1, 0, "Daycare Playpen v1")
                 T.assertEqual(dcV2, 1, "Daycare Playpen v2")
 
-                -- Mini Conqueror's Crown & Cozy Tavern Scarf across front/side/back views
-                for _, cosId in ipairs({ "dungeon_crown", "tavern_scarf" }) do
-                    for _, view in ipairs({ "front", "side", "back" }) do
-                        local cTex, _, _, _, _, cFilter = ns.Assets.GetCosmeticTexCoords(cosId, view, false)
-                        T.assertTrue(string.find(cTex, "Textures\\cosmetics_storybook.tga", 1, true) ~= nil, cosId .. " (" .. view .. ") resolves Storybook cosmetics atlas")
-                        T.assertEqual(cFilter, "LINEAR", cosId .. " (" .. view .. ") uses LINEAR filtering")
-                    end
+                -- Phase 3 (#461): all 17 eggs, all 20 wearables (14 casual + 6 combat helms across front/side/back), and all 63 overlays
+                local eggCount = 0
+                for eggId in pairs(ns.Assets.EGG_ROWS) do
+                    eggCount = eggCount + 1
+                    local eTex, _, _, _, _, eFilter = ns.Assets.GetEggTexCoords(eggId, 1)
+                    T.assertTrue(string.find(eTex, "Textures\\eggs_storybook.tga", 1, true) ~= nil, eggId .. " resolves Storybook eggs atlas")
+                    T.assertEqual(eFilter, "LINEAR", eggId .. " egg uses LINEAR filtering")
+                end
+                T.assertEqual(eggCount, 17, "all 17 companion eggs migrated")
+
+                local ovCount = 0
+                for ovId in pairs(ns.Assets.OVERLAY_CELLS) do
+                    ovCount = ovCount + 1
+                    local oTex, _, _, _, _, oFilter = ns.Assets.GetOverlayTexCoords(ovId)
+                    T.assertTrue(string.find(oTex, "Textures\\overlays_storybook.tga", 1, true) ~= nil, ovId .. " resolves Storybook overlays atlas")
+                    T.assertEqual(oFilter, "LINEAR", ovId .. " overlay uses LINEAR filtering")
+                end
+                T.assertEqual(ovCount, 63, "all 63 overlays migrated")
+
+                local allWearables = {
+                    "dungeon_crown", "tavern_scarf", "winter_hat", "laurel_wreath",
+                    "champion_halo", "explorer_goggles", "adventurer_cap", "angler_hat",
+                    "artisan_loupe", "kobold_candle", "elder_starlight", "legend_solar_crown",
+                    "paper_partyhat", "brewfest_hat", "gear_tank", "gear_healer",
+                    "gear_caster", "gear_hunter", "gear_dualwield", "gear_twohand",
+                }
+                for _, cosId in ipairs(allWearables) do
+                    T.assertTrue(ns.Assets.STORYBOOK_COSMETICS[cosId].canonicalRim == true, cosId .. " marked canonicalRim")
+                    local fTex, fu1, _, _, _, fFilter = ns.Assets.GetCosmeticTexCoords(cosId, "front", false)
+                    local sTex, su1, _, _, _, sFilter = ns.Assets.GetCosmeticTexCoords(cosId, "side", false)
+                    local bTex, bu1, _, _, _, bFilter = ns.Assets.GetCosmeticTexCoords(cosId, "back", false)
+                    T.assertTrue(string.find(fTex, "Textures\\cosmetics_storybook.tga", 1, true) ~= nil, cosId .. " front texture")
+                    T.assertEqual(fTex, sTex, cosId .. " side shares Storybook cosmetics atlas")
+                    T.assertEqual(fTex, bTex, cosId .. " back shares Storybook cosmetics atlas")
+                    T.assertEqual(fFilter, "LINEAR", cosId .. " front LINEAR")
+                    T.assertEqual(sFilter, "LINEAR", cosId .. " side LINEAR")
+                    T.assertEqual(bFilter, "LINEAR", cosId .. " back LINEAR")
+                    T.assertTrue(fu1 ~= su1 and su1 ~= bu1, cosId .. " has distinct front, side, and back cells")
                 end
             end,
         },

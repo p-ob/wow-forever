@@ -186,9 +186,45 @@ return function(T)
                 T.assertTrue(crownIdle - idleScarf.y > 15, "scarf sits well below the crown")
                 T.assertTrue(sleepScarf.y < idleScarf.y, "scarf follows the lowered sleep pose")
 
-                -- Legacy pixel art (unmigrated winter_hat) on the Storybook rig stays crown-relative
+                -- All 20 Storybook wearables (crown, eyes, neck) + all 10 worn reaction overlays (crown, eyes, hull)
+                -- land their canonical contact rim directly on the matching rig socket
+                for cosId in pairs(ns.Assets.STORYBOOK_COSMETICS) do
+                    local def = ns.Milestones.GetCosmeticDef(cosId)
+                    local expectedSocket = P.GetSocket(def)
+                    for _, st in ipairs({ "baby", "adult" }) do
+                        for _, row in ipairs({ "idle", "walk_side", "fly_side", "idle_back", "sleep" }) do
+                            local isSide = SIDE_ROWS[row] == true
+                            local p = P.PlaceCosmetic(def, "gryphon", st, row, 1, false, isSide, out)
+                            local sx, sy = P.GetSocketPoint("gryphon", st, row, 1, expectedSocket)
+                            T.assertEqual(p.mode, "socket", cosId .. " uses rig socket")
+                            T.assertEqual(p.socket, expectedSocket, cosId .. " socket tag")
+                            T.assertEqual(p.x, sx, cosId .. " x on socket")
+                            local rimY = p.y - (P.CANONICAL_RIM[expectedSocket] - 0.5) * p.size
+                            T.assertTrue(math.abs(rimY - sy) < 1e-9, cosId .. " rim on socket y")
+                        end
+                    end
+                end
+                for _, rid in ipairs({ "swimming", "flight", "boat", "combat_tank", "combat_healer", "combat_caster", "combat_hunter", "combat_dualwield", "combat_twohand", "holiday_winter_veil" }) do
+                    local rDef = ns.Assets.REACTIONS[rid]
+                    local expectedSocket = P.GetSocket(rDef)
+                    for _, st in ipairs({ "baby", "adult" }) do
+                        local p = P.PlaceWornOverlay(rDef, rDef.overlay, "gryphon", st, rDef.anim, 1, false, out)
+                        local sx, sy, sScale = P.GetSocketPoint("gryphon", st, rDef.anim, 1, expectedSocket)
+                        T.assertEqual(p.mode, "socket", rid .. " worn overlay uses rig socket")
+                        T.assertEqual(p.socket, expectedSocket, rid .. " worn overlay socket")
+                        T.assertEqual(p.x, sx, rid .. " worn overlay x on socket")
+                        local rimY = p.y - (P.CANONICAL_RIM[expectedSocket] - 0.5) * p.size
+                        T.assertTrue(math.abs(rimY - sy) < 1e-9, rid .. " worn overlay rim on socket y")
+                        T.assertTrue(math.abs(p.size - ns.Assets.STORYBOOK_OVERLAYS[rDef.overlay].overlaySize * sScale) < 1e-9, rid .. " Storybook worn overlay size")
+                    end
+                end
+
+                -- Legacy pixel fallback art (simulated unmigrated cosmetic) on the Storybook rig stays crown-relative
                 local hat = ns.Milestones.GetCosmeticDef("winter_hat")
+                local savedHat = ns.Assets.STORYBOOK_COSMETICS.winter_hat
+                ns.Assets.STORYBOOK_COSMETICS.winter_hat = nil
                 local hp = P.PlaceCosmetic(hat, "gryphon", "adult", "idle", 1, false, false, {})
+                ns.Assets.STORYBOOK_COSMETICS.winter_hat = savedHat
                 T.assertEqual(hp.mode, "rig", "pixel fallback art seats on the rig crown")
                 T.assertTrue(math.abs(hp.y - (crownIdle + hat.overlayY - P.LEGACY_CROWN_BASELINE_Y)) < 1e-9, "crown-relative legacy offset")
 

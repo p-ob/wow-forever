@@ -107,13 +107,15 @@ local function placement(p)
     }
 end
 
--- Wearables under QA: every Storybook-registered cosmetic plus one legacy pixel fallback hat.
+-- Wearables under QA: every Storybook-registered cosmetic (plus a legacy fallback sample if any remain unmigrated).
 local items = {}
 for id in pairs(ns.Assets.STORYBOOK_COSMETICS) do
     items[#items + 1] = id
 end
 table.sort(items)
-items[#items + 1] = "winter_hat"
+if not ns.Assets.STORYBOOK_COSMETICS.winter_hat then
+    items[#items + 1] = "winter_hat"
+end
 
 -- 1) Full pose matrix: every stage x row x frame x wearable through ns.Paperdoll
 local poses = {}
