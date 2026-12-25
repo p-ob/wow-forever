@@ -158,18 +158,48 @@ function Stamp-HullWornCell([System.Drawing.Bitmap]$srcSheet, [int]$idx, [double
     }
 }
 
-# 1) Pack all 63 baseline cells from overlays_sheet1..4_master.png
+# 1) Declare all baseline sheets + hull/mannequin worn masters and fail fast before touching overlays_storybook.tga if any are missing
 $sheetFiles = @(
     @{ file = "overlays_sheet1_master.png"; baseIdx = 0;  count = 16 },
     @{ file = "overlays_sheet2_master.png"; baseIdx = 16; count = 16 },
     @{ file = "overlays_sheet3_master.png"; baseIdx = 32; count = 16 },
     @{ file = "overlays_sheet4_master.png"; baseIdx = 48; count = 15 }
 )
+$hullPath = Join-Path $ovDir "lifering_master.png"
+$mannequinWorn = @(
+    @{ sheet = "cosmetics_m7_master.png"; col = 1; row = 2; idx = 17; fill = 0.88; socket = "eyes";  isSide = $true  }, # wind (Flight Goggles on fly_side)
+    @{ sheet = "cosmetics_m7_master.png"; col = 1; row = 1; idx = 19; fill = 0.88; socket = "eyes";  isSide = $true  }, # bubbles (Swim Snorkel on fly_side)
+    @{ sheet = "cosmetics_m5_master.png"; col = 0; row = 1; idx = 24; fill = 0.88; socket = "crown"; isSide = $false }, # gear_tank
+    @{ sheet = "cosmetics_m5_master.png"; col = 0; row = 2; idx = 25; fill = 0.88; socket = "crown"; isSide = $false }, # gear_healer
+    @{ sheet = "cosmetics_m6_master.png"; col = 0; row = 0; idx = 26; fill = 0.90; socket = "crown"; isSide = $false }, # gear_caster
+    @{ sheet = "cosmetics_m6_master.png"; col = 0; row = 1; idx = 27; fill = 0.88; socket = "crown"; isSide = $false }, # gear_hunter
+    @{ sheet = "cosmetics_m6_master.png"; col = 0; row = 2; idx = 28; fill = 0.86; socket = "crown"; isSide = $false }, # gear_dualwield
+    @{ sheet = "cosmetics_m7_master.png"; col = 0; row = 0; idx = 29; fill = 0.88; socket = "crown"; isSide = $false }, # gear_twohand
+    @{ sheet = "cosmetics_m1_master.png"; col = 0; row = 1; idx = 50; fill = 0.86; socket = "crown"; isSide = $false }  # holiday_winter_hat
+)
+
+foreach ($sf in $sheetFiles) {
+    $path = Join-Path $ovDir $sf.file
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        $ga.Dispose(); $atlas.Dispose()
+        throw "Missing required baseline overlay master sheet: $path"
+    }
+}
+if (-not (Test-Path -LiteralPath $hullPath -PathType Leaf)) {
+    $ga.Dispose(); $atlas.Dispose()
+    throw "Missing required hull overlay master sheet: $hullPath"
+}
+foreach ($ov in $mannequinWorn) {
+    $p = Join-Path $cosDir $ov.sheet
+    if (-not (Test-Path -LiteralPath $p -PathType Leaf)) {
+        $ga.Dispose(); $atlas.Dispose()
+        throw "Missing required worn overlay master sheet for cell $($ov.idx): $p"
+    }
+}
 
 $totalPacked = 0
 foreach ($sf in $sheetFiles) {
     $path = Join-Path $ovDir $sf.file
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
     $src = [System.Drawing.Bitmap]::new($path)
     try {
         for ($i = 0; $i -lt $sf.count; $i++) {
@@ -190,32 +220,13 @@ foreach ($sf in $sheetFiles) {
 }
 
 # 2) Stamp all 10 worn reaction overlays onto their canonical contact rims from eye-level mannequin masters + lifering_master.png
-$hullPath = Join-Path $ovDir "lifering_master.png"
-if (Test-Path -LiteralPath $hullPath -PathType Leaf) {
-    $hullBmp = [System.Drawing.Bitmap]::new($hullPath)
-    try { Stamp-HullWornCell $hullBmp 18 0.96 1.35 } finally { $hullBmp.Dispose() }
-}
-
-$mannequinWorn = @(
-    @{ sheet = "cosmetics_m7_master.png"; col = 1; row = 2; idx = 17; fill = 0.88; socket = "eyes";  isSide = $true  }, # wind (Flight Goggles on fly_side)
-    @{ sheet = "cosmetics_m7_master.png"; col = 1; row = 1; idx = 19; fill = 0.88; socket = "eyes";  isSide = $true  }, # bubbles (Swim Snorkel on fly_side)
-    @{ sheet = "cosmetics_m5_master.png"; col = 0; row = 1; idx = 24; fill = 0.88; socket = "crown"; isSide = $false }, # gear_tank
-    @{ sheet = "cosmetics_m5_master.png"; col = 0; row = 2; idx = 25; fill = 0.88; socket = "crown"; isSide = $false }, # gear_healer
-    @{ sheet = "cosmetics_m6_master.png"; col = 0; row = 0; idx = 26; fill = 0.90; socket = "crown"; isSide = $false }, # gear_caster
-    @{ sheet = "cosmetics_m6_master.png"; col = 0; row = 1; idx = 27; fill = 0.88; socket = "crown"; isSide = $false }, # gear_hunter
-    @{ sheet = "cosmetics_m6_master.png"; col = 0; row = 2; idx = 28; fill = 0.86; socket = "crown"; isSide = $false }, # gear_dualwield
-    @{ sheet = "cosmetics_m7_master.png"; col = 0; row = 0; idx = 29; fill = 0.88; socket = "crown"; isSide = $false }, # gear_twohand
-    @{ sheet = "cosmetics_m1_master.png"; col = 0; row = 1; idx = 50; fill = 0.86; socket = "crown"; isSide = $false }  # holiday_winter_hat
-)
+$hullBmp = [System.Drawing.Bitmap]::new($hullPath)
+try { Stamp-HullWornCell $hullBmp 18 0.96 1.35 } finally { $hullBmp.Dispose() }
 
 $loadedOv = @{}
 try {
     foreach ($ov in $mannequinWorn) {
         $p = Join-Path $cosDir $ov.sheet
-        if (-not (Test-Path -LiteralPath $p -PathType Leaf)) {
-            Write-Warning "Missing worn overlay master for cell $($ov.idx): $p"
-            continue
-        }
         if (-not $loadedOv.ContainsKey($p)) {
             $loadedOv[$p] = [System.Drawing.Bitmap]::new($p)
         }

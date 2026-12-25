@@ -777,15 +777,19 @@ $WEARABLES = @(
     @{ id = "gear_twohand";       sheet = "cosmetics_m7_master.png";   cols = 3; rows = 3; srcRow = 0; cells = @(76, 77, 78); fill = 0.88; mannequin = $true;  socket = "crown" }
 )
 
+foreach ($w in $WEARABLES) {
+    $sheetPath = Join-Path $cosDir $w.sheet
+    if (-not (Test-Path -LiteralPath $sheetPath -PathType Leaf)) {
+        $ga.Dispose(); $atlas.Dispose()
+        throw "Missing required wearable master sheet for '$($w.id)': $sheetPath"
+    }
+}
+
 $loaded = @{}
 $packed = @()
 try {
     foreach ($w in $WEARABLES) {
         $sheetPath = Join-Path $cosDir $w.sheet
-        if (-not (Test-Path -LiteralPath $sheetPath -PathType Leaf)) {
-            Write-Warning "Missing master sheet for $($w.id): $sheetPath"
-            continue
-        }
         if (-not $loaded.ContainsKey($sheetPath)) {
             $loaded[$sheetPath] = [System.Drawing.Bitmap]::new($sheetPath)
         }

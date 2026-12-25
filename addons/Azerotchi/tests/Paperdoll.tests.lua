@@ -228,9 +228,31 @@ return function(T)
                 T.assertEqual(hp.mode, "rig", "pixel fallback art seats on the rig crown")
                 T.assertTrue(math.abs(hp.y - (crownIdle + hat.overlayY - P.LEGACY_CROWN_BASELINE_Y)) < 1e-9, "crown-relative legacy offset")
 
-                -- Unmigrated species in Storybook mode keep exact legacy anchoring
+                -- Unmigrated species in Storybook mode convert canonical-rim wearables & worn overlays
+                -- onto legacy crown / eyes / neck / hull baselines instead of using raw pixel offsets
                 local mp = P.PlaceCosmetic(crown, "murloc", "adult", "idle", 1, false, false, {})
                 T.assertEqual(mp.mode, "legacy", "unmigrated murloc uses legacy anchors")
+                local murlocCrownY = P.LEGACY_CROWN_BASELINE_Y + 3 -- murloc dorsal-fin headAnchor.front.dy = +3
+                local mpRimY = mp.y - (P.CANONICAL_RIM.crown - 0.5) * mp.size
+                T.assertTrue(math.abs(mpRimY - murlocCrownY) <= 0.6, "unrigged murloc crown rim lands on legacy crown +3")
+
+                -- Large-quad canonical hat (winter_hat size=46) still seats its 0.78 rim on the crown (not down over the eyes)
+                local ramHat = P.PlaceCosmetic(hat, "ram", "adult", "idle", 1, false, false, {})
+                local ramHatRimY = ramHat.y - (P.CANONICAL_RIM.crown - 0.5) * ramHat.size
+                T.assertTrue(math.abs(ramHatRimY - P.LEGACY_CROWN_BASELINE_Y) <= 0.6, "unrigged ram winter_hat rim lands on legacy crown")
+
+                -- Canonical eyewear (explorer_goggles + flight goggles) lands on legacy eyes baseline (not crown)
+                local gogDef = ns.Milestones.GetCosmeticDef("explorer_goggles")
+                local ramGog = P.PlaceCosmetic(gogDef, "ram", "adult", "idle", 1, false, false, {})
+                T.assertEqual(ramGog.y, math.floor(P.LEGACY_EYES_BASELINE_Y + 0.5), "unrigged ram goggles sit at eye level")
+                local ramFlight = P.PlaceWornOverlay(ns.Assets.REACTIONS.flight, "wind", "ram", "adult", "fly_side", 1, false, {})
+                T.assertEqual(ramFlight.x, P.LEGACY_SIDE_EYES_X, "unrigged ram flight goggles shift forward on side profile")
+                T.assertEqual(ramFlight.y, math.floor(P.LEGACY_EYES_BASELINE_Y + 0.5), "unrigged ram flight goggles sit at eye level")
+
+                -- Canonical hull (rowboat) lands its stamped 0.35 floor at the companion's paws (-23), not -8.7 across its chest
+                local ramBoat = P.PlaceWornOverlay(ns.Assets.REACTIONS.boat, "lifering", "ram", "adult", "idle", 1, false, {})
+                local boatFloorY = ramBoat.y - (P.CANONICAL_RIM.hull - 0.5) * ramBoat.size
+                T.assertTrue(math.abs(boatFloorY - P.LEGACY_HULL_BASELINE_Y) <= 0.6, "unrigged ram boat floor lands at paws")
             end,
         },
         {

@@ -42,9 +42,17 @@ Paperdoll.SOCKETS = { "crown", "eyes", "neck", "hull" }
 ---@type table<AzerotchiSocketId, number>
 Paperdoll.CANONICAL_RIM = { crown = 0.78, eyes = 0.50, neck = 0.50, hull = 0.35 }
 
--- Legacy (Classic Pixel authored) overlayY values assume a crown seat this many reference px
--- above the sprite center. Used to seat pixel fallback art on a Storybook rig's crown socket.
+-- Legacy (Classic Pixel authored) socket seat baselines in 64px reference units (Y-up from sprite center).
+-- Used both to seat pixel fallback art on a Storybook rig's crown socket ("rig" mode) and to convert
+-- canonical-rim Storybook wearables/overlays onto unrigged pixel companions in Storybook mode ("legacy" mode).
 Paperdoll.LEGACY_CROWN_BASELINE_Y = 12.5
+Paperdoll.LEGACY_EYES_BASELINE_Y = 6.5
+Paperdoll.LEGACY_SIDE_EYES_X = 4.0
+Paperdoll.LEGACY_NECK_BASELINE_Y = -16.0
+Paperdoll.LEGACY_HULL_BASELINE_Y = -23.0
+
+---@type table<string, boolean>
+local SIDE_ANIM_ROW = { walk_side = true, sit_side = true, work_side = true, fly_side = true }
 
 ---@type table<string, boolean>
 local VALID_SOCKET = { crown = true, eyes = true, neck = true, hull = true }
@@ -149,7 +157,14 @@ function Paperdoll.Compute(req, out)
             size = (baseSize or req.defaultSize or 26) * sScale
             x = sx
             y = sy + (Paperdoll.CANONICAL_RIM[socket] - 0.5) * size
-        elseif socket ~= "hull" then
+        elseif socket == "hull" then
+            if req.canonical then
+                -- Canonical Storybook hull art (e.g. rowboat floor stamped at CANONICAL_RIM.hull) on an
+                -- unrigged pixel companion: land the stamped floor on the legacy paw/hull baseline (#468).
+                local effSize = baseSize or req.defaultSize or 52
+                y = floor(Paperdoll.LEGACY_HULL_BASELINE_Y + (Paperdoll.CANONICAL_RIM.hull - 0.5) * effSize + 0.5)
+            end
+        else
             local cx, cy, cScale = Paperdoll.GetSocketPoint(req.species, req.stage, req.animRow, req.frameIndex, "crown")
             if cx and cy and cScale then
                 -- Legacy-authored art on a Storybook rig: keep crown-relative authored offsets.
@@ -158,7 +173,8 @@ function Paperdoll.Compute(req, out)
                 y = cy + baseY - Paperdoll.LEGACY_CROWN_BASELINE_Y
                 size = baseSize and (baseSize * cScale) or nil
             else
-                -- Classic Pixel / unmigrated species: exact pre-#469 anchoring math.
+                -- Classic Pixel / unmigrated species: exact pre-#469 anchoring math for pixel art, or
+                -- canonical-to-legacy attachment conversion when wearing canonical-rim Storybook art.
                 mode = "legacy"
                 local Assets = ns.Assets
                 -- Neckwear never inherits tall-head species headwear offsets (e.g. Murloc dorsal fin, #414)
@@ -171,9 +187,27 @@ function Paperdoll.Compute(req, out)
                     bobY = dy or 0
                     shiftX = dx or 0
                 end
-                x = floor(baseX + anchor.dx + shiftX + 0.5)
-                y = floor(baseY + anchor.dy + bobY + 0.5)
                 size = baseSize and floor(baseSize * anchor.scale + 0.5) or nil
+                if req.canonical then
+                    local effSize = size or floor((req.defaultSize or 26) * anchor.scale + 0.5)
+                    local isSideRow = (req.animRow ~= nil and SIDE_ANIM_ROW[req.animRow] == true)
+                    local seatX = baseX
+                    local seatY
+                    if socket == "eyes" then
+                        seatX = isSideRow and Paperdoll.LEGACY_SIDE_EYES_X or 0
+                        seatY = Paperdoll.LEGACY_EYES_BASELINE_Y
+                    elseif socket == "neck" then
+                        seatY = (baseY ~= 0) and baseY or Paperdoll.LEGACY_NECK_BASELINE_Y
+                    else
+                        seatX = isSideRow and 2 or 0
+                        seatY = Paperdoll.LEGACY_CROWN_BASELINE_Y
+                    end
+                    x = floor(seatX + anchor.dx + shiftX + 0.5)
+                    y = floor(seatY + anchor.dy + bobY + (Paperdoll.CANONICAL_RIM[socket] - 0.5) * effSize + 0.5)
+                else
+                    x = floor(baseX + anchor.dx + shiftX + 0.5)
+                    y = floor(baseY + anchor.dy + bobY + 0.5)
+                end
             end
         end
     end

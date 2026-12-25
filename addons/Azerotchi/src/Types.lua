@@ -536,6 +536,10 @@ AzerotchiDB = nil
 ---@field SOCKETS AzerotchiSocketId[]
 ---@field CANONICAL_RIM table<AzerotchiSocketId, number>
 ---@field LEGACY_CROWN_BASELINE_Y number
+---@field LEGACY_EYES_BASELINE_Y number
+---@field LEGACY_SIDE_EYES_X number
+---@field LEGACY_NECK_BASELINE_Y number
+---@field LEGACY_HULL_BASELINE_Y number
 ---@field NormalizeSocket fun(socket?: string): AzerotchiSocketId
 ---@field GetSocket fun(def?: { socket?: AzerotchiSocketId }): AzerotchiSocketId
 ---@field GetRig fun(speciesId?: AzerotchiEggChoice): AzerotchiStorybookRig?

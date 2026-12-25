@@ -48,6 +48,14 @@ $eggLayout = @(
     @{ id = "pug";         sheet = "eggs_sheet2_master.png"; c = 1; r = 2; row = 16 }
 )
 
+# Fail fast if any required egg master sheet is missing so we never overwrite eggs_storybook.tga with blank cells
+foreach ($e in $eggLayout) {
+    $p = Join-Path $eggDir $e.sheet
+    if (-not (Test-Path -LiteralPath $p -PathType Leaf)) {
+        throw "Missing required egg master sheet for '$($e.id)': $p"
+    }
+}
+
 $cols = 4
 $rows = 17
 $atlas = [System.Drawing.Bitmap]::new($cols * $CellSize, $rows * $CellSize, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
@@ -60,7 +68,6 @@ try {
     $packed = @()
     foreach ($e in $eggLayout) {
         $p = Join-Path $eggDir $e.sheet
-        if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { continue }
         if (-not $loadedSheets.ContainsKey($p)) {
             $loadedSheets[$p] = [System.Drawing.Bitmap]::new($p)
         }
