@@ -141,6 +141,38 @@ Assets.STORYBOOK_PETS = {
         cellHeight = 128,
         gutterPx = 2,
     },
+    whelpling = {
+        texture = SPECIES_ROOT .. "whelpling\\sprite_storybook.tga",
+        cols = 8,
+        rows = 20,
+        cellWidth = 128,
+        cellHeight = 128,
+        gutterPx = 2,
+    },
+    onyxian = {
+        texture = SPECIES_ROOT .. "onyxian\\sprite_storybook.tga",
+        cols = 8,
+        rows = 20,
+        cellWidth = 128,
+        cellHeight = 128,
+        gutterPx = 2,
+    },
+    corehound = {
+        texture = SPECIES_ROOT .. "corehound\\sprite_storybook.tga",
+        cols = 8,
+        rows = 20,
+        cellWidth = 128,
+        cellHeight = 128,
+        gutterPx = 2,
+    },
+    firelord = {
+        texture = SPECIES_ROOT .. "firelord\\sprite_storybook.tga",
+        cols = 8,
+        rows = 20,
+        cellWidth = 128,
+        cellHeight = 128,
+        gutterPx = 2,
+    },
 }
 -- Baked per-stage/per-pose/per-frame rig sockets (crown, eyes, neck, hull) keyed by species.
 -- Populated by the generated Species\<id>\StorybookRig.lua files loaded right after this module.
