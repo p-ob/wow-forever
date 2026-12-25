@@ -33,8 +33,12 @@
     "legH": 22,
     "neckOffsetY": 37,
     "crownOffsetY": 26,
-    "sideCrownNormX": 0.21,
-    "sideCrownNormY": -0.37
+    "eyesOffsetY": 10,
+    "sideCrownNormX": 0.18,
+    "sideCrownNormY": -0.33,
+    "sideEyesNormX": 0.19,
+    "sideEyesNormY": -0.17,
+    "backCrownNormY": 0.21
   },
   "adultGeometry": {
     "scale": 1.0,
@@ -50,7 +54,11 @@
     "legH": 26,
     "neckOffsetY": 40,
     "crownOffsetY": 27,
-    "sideCrownNormX": 0.21,
-    "sideCrownNormY": -0.37
+    "eyesOffsetY": 13,
+    "sideCrownNormX": 0.19,
+    "sideCrownNormY": -0.34,
+    "sideEyesNormX": 0.20,
+    "sideEyesNormY": -0.20,
+    "backCrownNormY": 0.20
   }
 }

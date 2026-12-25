@@ -260,13 +260,17 @@ public static class StorybookMannequinKeyer
         byte[] buf = new byte[bd.Stride * ch];
         Marshal.Copy(bd.Scan0, buf, 0, buf.Length);
 
-        // 1) Measure the uncovered lower #808080 neck cylinder to lock exact mannequin geometry
+        // 1) Measure the uncovered lower #808080 neck cylinder AND flood-fill the contiguous lower
+        //    #808080 neck/face/forehead region BEFORE keying. Because solid hat/crown/wreath bands
+        //    block the upward flood-fill, `lowerGray` never leaks into gray skull domes peeking out
+        //    between upper crown points!
         double sumNeckX = 0;
         long neckCount = 0;
-        int neckBotY = (int)Math.Round(0.9312 * fullH) - insetPx;
-        int yStart = Math.Max(0, (int)(ch * 0.70));
-        int yEnd = Math.Min(ch - 1, (int)(ch * 0.98));
-        for (int y = yStart; y <= yEnd; y++)
+        int neckBotY = -1;
+        int yStart = Math.Max(0, (int)(ch * 0.72));
+        int yEnd = ch - 1;
+        bool[] preGray = new bool[cw * ch];
+        for (int y = 0; y < ch; y++)
         {
             int rowOff = y * bd.Stride;
             for (int x = 0; x < cw; x++)
@@ -276,18 +280,101 @@ public static class StorybookMannequinKeyer
                 int mx = Math.Max(r, Math.Max(gr, b));
                 int mn = Math.Min(r, Math.Min(gr, b));
                 int lum = (r + gr + b) / 3;
-                if ((mx - mn) <= 16 && lum >= 92 && lum <= 164)
+                if ((mx - mn) <= 18 && lum >= 88 && lum <= 168)
                 {
-                    sumNeckX += x;
-                    neckCount++;
-                    if (y > neckBotY) neckBotY = y;
+                    preGray[y * cw + x] = true;
+                    if (y >= yStart && y <= yEnd)
+                    {
+                        sumNeckX += x;
+                        neckCount++;
+                        if (y > neckBotY) neckBotY = y;
+                    }
                 }
             }
         }
+        if (neckBotY < 0) neckBotY = (int)Math.Round(0.9312 * fullH) - insetPx;
         float mCenterX = neckCount > 50 ? (float)(sumNeckX / neckCount) : (cw * 0.5f);
         float headCy = neckBotY - 0.3712f * fullH;
         float mEyeY = headCy - 0.42f * 0.04f * fullH;
         float mCrownY = headCy - 0.42f * 0.26f * fullH;
+
+        bool[] lowerGray = new bool[cw * ch];
+        var gq = new Queue<int>();
+        int seedRow = Math.Max(0, neckBotY - 8);
+        for (int sy = seedRow; sy <= neckBotY; sy++)
+        {
+            for (int sx = 0; sx < cw; sx++)
+            {
+                int p = sy * cw + sx;
+                if (preGray[p] && !lowerGray[p])
+                {
+                    lowerGray[p] = true;
+                    gq.Enqueue(p);
+                }
+            }
+        }
+        int[] gdx = { -1, 1, 0, 0 };
+        int[] gdy = { 0, 0, -1, 1 };
+        while (gq.Count > 0)
+        {
+            int p = gq.Dequeue();
+            int px = p % cw, py = p / cw;
+            for (int d = 0; d < 4; d++)
+            {
+                int nx = px + gdx[d], ny = py + gdy[d];
+                if (nx >= 0 && nx < cw && ny >= 0 && ny < ch)
+                {
+                    int np = ny * cw + nx;
+                    if (preGray[np] && !lowerGray[np])
+                    {
+                        lowerGray[np] = true;
+                        gq.Enqueue(np);
+                    }
+                }
+            }
+        }
+
+        // For each column across the head, find the top edge of `lowerGray` where it meets the bottom
+        // rim of the hat/crown above it (ignoring bare-skull columns that exit directly into #FF00FF).
+        var contactX = new List<double>();
+        var contactY = new List<double>();
+        if (socket == "crown")
+        {
+            int xLo = Math.Max(2, (int)Math.Round(mCenterX - 0.25f * fullW));
+            int xHi = Math.Min(cw - 3, (int)Math.Round(mCenterX + 0.25f * fullW));
+            for (int x = xLo; x <= xHi; x++)
+            {
+                // Walk UPWARD from the lower head/neck inside `lowerGray` and stop at its FIRST upper
+                // boundary (so open-center items like laurel_wreath stop at the underside of each branch
+                // rather than jumping into exposed gray skull above the branch).
+                int firstGrayY = -1;
+                for (int y = neckBotY; y >= 5; y--)
+                {
+                    if (lowerGray[y * cw + x]) { firstGrayY = y; break; }
+                }
+                if (firstGrayY < 5) continue;
+                int topGrayY = firstGrayY;
+                while (topGrayY > 4 && lowerGray[(topGrayY - 1) * cw + x]) topGrayY--;
+                if (topGrayY <= 4) continue;
+                int checkY = topGrayY - 1;
+                for (int step = 0; step < 2 && checkY >= 2; step++)
+                {
+                    int ci = checkY * bd.Stride + x * 4;
+                    byte cb = buf[ci], cg = buf[ci + 1], cr = buf[ci + 2];
+                    int cmx = Math.Max(cr, Math.Max(cg, cb));
+                    int cmn = Math.Min(cr, Math.Min(cg, cb));
+                    if ((cmx - cmn) <= 22 && !IsMagentaBg(cr, cg, cb)) checkY--;
+                    else break;
+                }
+                int ii = checkY * bd.Stride + x * 4;
+                byte ib = buf[ii], ig = buf[ii + 1], ir = buf[ii + 2];
+                if (!IsMagentaBg(ir, ig, ib) && !IsPureChromaSeed(ir, ig, ib))
+                {
+                    contactX.Add(x);
+                    contactY.Add(checkY);
+                }
+            }
+        }
 
         // 2) Flood-fill + enclosed pure-magenta seed chroma key + 2-pass border defringe
         bool[] visited = new bool[cw * ch];
@@ -373,7 +460,7 @@ public static class StorybookMannequinKeyer
                     }
                     else if (pass == 1 && r > 100 && b > 100 && g < 110 && (b - r) <= 60 && (r - g) > 28 && (b - g) > 28)
                     {
-                        buf[idx + 2] = (byte)((r + g) / 2);
+                        buf[idx] = buf[idx + 2] = (byte)((r + g) / 2);
                         buf[idx]     = (byte)((b + g) / 2);
                         buf[idx + 3] = (byte)(a * 0.45);
                     }
@@ -383,31 +470,106 @@ public static class StorybookMannequinKeyer
 
         // 3) Key out the #808080 dummy head and stray AA specks
         KeyOutMannequinBuffer(buf, cw, ch, bd.Stride, 18, 82, 178);
+        Marshal.Copy(buf, 0, bd.Scan0, buf.Length);
+        cell.UnlockBits(bd);
 
-        int minX = cw, minY = ch, maxX = -1, maxY = -1;
-        int browBandHalfW = Math.Max(8, (int)Math.Round(fullW * 0.13));
-        int browSearchMaxY = (int)Math.Round(mEyeY);
-        int centerBrowBotY = -1;
-        for (int y = 0; y < ch; y++)
+        // 4) Measure the horizontal midpoint and tilt of the hat's actual skull-contact band.
+        //    Level tilted side-view or back-view hat bands so the brim sits horizontal, and use
+        //    the contact band's horizontal midpoint on Front/Back views so a slightly off-center
+        //    painting on the mannequin (e.g. winter_hat back view with left pom-pom) still centers
+        //    its fur band squarely on the companion's skull.
+        double meanContactY = -1.0;
+        double bandCenterX = mCenterX;
+        if (contactX.Count >= 16)
         {
-            for (int x = 0; x < cw; x++)
+            double sx = 0, sy = 0;
+            double minCX = contactX[0], maxCX = contactX[0];
+            for (int k = 0; k < contactX.Count; k++)
             {
-                if (buf[y * bd.Stride + x * 4 + 3] > 20)
+                double cxk = contactX[k];
+                sx += cxk;
+                sy += contactY[k];
+                if (cxk < minCX) minCX = cxk;
+                if (cxk > maxCX) maxCX = cxk;
+            }
+            double mx0 = sx / contactX.Count;
+            meanContactY = sy / contactY.Count;
+            bandCenterX = (minCX + maxCX) * 0.5;
+            if (socket == "crown")
+            {
+                double num = 0, den = 0;
+                for (int k = 0; k < contactX.Count; k++)
                 {
-                    if (x < minX) minX = x;
-                    if (x > maxX) maxX = x;
-                    if (y < minY) minY = y;
-                    if (y > maxY) maxY = y;
-                    if (y <= browSearchMaxY && Math.Abs(x - mCenterX) <= browBandHalfW && y > centerBrowBotY)
+                    double dx = contactX[k] - mx0;
+                    num += dx * (contactY[k] - meanContactY);
+                    den += dx * dx;
+                }
+                if (den > 100.0)
+                {
+                    double slope = num / den;
+                    double tiltDeg = Math.Atan(slope) * 180.0 / Math.PI;
+                    bool shouldLevel = (isSideView && tiltDeg < -2.5) || (!isSideView && col == 2 && Math.Abs(tiltDeg) > 2.5);
+                    if (shouldLevel)
                     {
-                        centerBrowBotY = y;
+                        float fixDeg = (float)Math.Max(-30.0, Math.Min(30.0, -tiltDeg));
+                        float pivX = isSideView ? mCenterX : (float)bandCenterX;
+                        var leveled = new Bitmap(cw, ch, PixelFormat.Format32bppArgb);
+                        using (var gl = Graphics.FromImage(leveled))
+                        {
+                            gl.Clear(Color.Transparent);
+                            gl.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                            gl.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                            gl.SmoothingMode = SmoothingMode.HighQuality;
+                            gl.TranslateTransform(pivX, (float)meanContactY);
+                            gl.RotateTransform(fixDeg);
+                            gl.TranslateTransform(-pivX, -(float)meanContactY);
+                            gl.DrawImage(cell, 0, 0);
+                        }
+                        cell.Dispose();
+                        cell = leveled;
                     }
                 }
             }
         }
 
-        Marshal.Copy(buf, 0, bd.Scan0, buf.Length);
-        cell.UnlockBits(bd);
+        // 5) Re-scan tight alpha bounds and measure socket anchor on the clean (and leveled) bitmap
+        var bd2 = cell.LockBits(new Rectangle(0, 0, cw, ch), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        byte[] buf2 = new byte[bd2.Stride * ch];
+        Marshal.Copy(bd2.Scan0, buf2, 0, buf2.Length);
+        cell.UnlockBits(bd2);
+
+        int minX = cw, minY = ch, maxX = -1, maxY = -1;
+        int browBandHalfW = Math.Max(8, (int)Math.Round(fullW * 0.13));
+        int browSearchMaxY = (int)Math.Round(mEyeY);
+        int centerBrowBotY = -1;
+        int centerStrapMinY = ch, centerStrapMaxY = -1;
+        int rimSliceLoY = meanContactY > 0 ? Math.Max(0, (int)Math.Round(meanContactY - 0.055 * fullH)) : -1;
+        int rimSliceHiY = meanContactY > 0 ? Math.Min(ch - 1, (int)Math.Round(meanContactY)) : -2;
+        int rimBandMinX = cw, rimBandMaxX = -1;
+        for (int y = 0; y < ch; y++)
+        {
+            for (int x = 0; x < cw; x++)
+            {
+                if (buf2[y * bd2.Stride + x * 4 + 3] > 20)
+                {
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                    if (y >= rimSliceLoY && y <= rimSliceHiY && buf2[y * bd2.Stride + x * 4 + 3] > 80)
+                    {
+                        if (x < rimBandMinX) rimBandMinX = x;
+                        if (x > rimBandMaxX) rimBandMaxX = x;
+                    }
+                    if (Math.Abs(x - mCenterX) <= browBandHalfW)
+                    {
+                        if (y <= browSearchMaxY && y > centerBrowBotY) centerBrowBotY = y;
+                        if (y < centerStrapMinY) centerStrapMinY = y;
+                        if (y > centerStrapMaxY) centerStrapMaxY = y;
+                    }
+                }
+            }
+        }
 
         if (maxX < minX || maxY < minY)
         {
@@ -420,25 +582,51 @@ public static class StorybookMannequinKeyer
         float cellAnchorY;
         if (socket == "eyes")
         {
-            // Side-profile rig eye sockets sit slightly forward (right) of the skull center
-            if (isSideView) cellAnchorX = mCenterX + 0.06f * fullW;
-            cellAnchorY = (minY + maxY) * 0.5f;
-            // Clamp near mannequin eye line so tall vertical snorkel tubes don't pull the mask downward
-            float maxDrift = 0.045f * fullH;
-            if (cellAnchorY < mEyeY - maxDrift) cellAnchorY = mEyeY - maxDrift;
-            if (cellAnchorY > mEyeY + maxDrift) cellAnchorY = mEyeY + maxDrift;
+            if (isSideView)
+            {
+                // Side-view eyewear spans from back-of-skull (left strap) to front-of-eye (right lens),
+                // centered horizontally on mCenterX (matching sideEyesNormX at the side-head midpoint),
+                // while vertical Y centers on the front glass lens/visor (ignoring tall snorkel tubes).
+                int itemW = Math.Max(1, maxX - minX + 1);
+                int lensX0 = maxX - Math.Max(6, (int)Math.Round(itemW * 0.30));
+                int lensMinY = ch, lensMaxY = -1;
+                for (int y = minY; y <= maxY; y++)
+                {
+                    for (int x = lensX0; x <= maxX; x++)
+                    {
+                        if (buf2[y * bd2.Stride + x * 4 + 3] > 40)
+                        {
+                            if (y < lensMinY) lensMinY = y;
+                            if (y > lensMaxY) lensMaxY = y;
+                        }
+                    }
+                }
+                cellAnchorX = mCenterX;
+                cellAnchorY = lensMaxY >= lensMinY ? (lensMinY + lensMaxY) * 0.5f : mEyeY;
+            }
+            else
+            {
+                // Front / Back eyewear: use center-band vertical midpoint (ignores off-center vertical snorkel tube)
+                cellAnchorY = (centerStrapMaxY >= centerStrapMinY) ? (centerStrapMinY + centerStrapMaxY) * 0.5f : mEyeY;
+            }
         }
         else if (socket == "crown")
         {
-            float rawBrow = centerBrowBotY >= 0 ? centerBrowBotY : maxY;
-            // Clamp within the mannequin's crown/forehead seat band so floating halos keep natural
-            // hover clearance above the head, while capping maximum below-rim overhang (0.075 * fullH)
-            // so wide chibi companion heads never get pinched by human-length cheek-guards or tails.
-            float minCrown = mCrownY - 0.045f * fullH;
-            float maxCrown = mCrownY + 0.045f * fullH;
-            float clampedBrow = Math.Max(minCrown, Math.Min(maxCrown, rawBrow));
-            float minForOverhang = maxY - 0.075f * fullH;
-            cellAnchorY = Math.Max(clampedBrow, minForOverhang);
+            if (!isSideView && contactX.Count >= 16)
+            {
+                cellAnchorX = (float)bandCenterX;
+            }
+            if (meanContactY > 0)
+            {
+                cellAnchorY = (float)meanContactY;
+            }
+            else
+            {
+                float rawBrow = centerBrowBotY >= 0 ? centerBrowBotY : maxY;
+                float minCrown = mCrownY - 0.045f * fullH;
+                float maxCrown = mCrownY + 0.045f * fullH;
+                cellAnchorY = Math.Max(minCrown, Math.Min(maxCrown, rawBrow));
+            }
         }
         else
         {

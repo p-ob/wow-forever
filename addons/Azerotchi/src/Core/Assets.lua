@@ -86,26 +86,26 @@ do
     local COS_TEX = TEX_ROOT .. "cosmetics_storybook.tga"
     ---@type { id: AzerotchiCosmeticId, row: integer, size: number, ox?: number, oy?: number, sx?: number, sy?: number }[]
     local COS_ROWS = {
-        { id = "dungeon_crown",      row = 0,  size = 30 },
+        { id = "dungeon_crown",      row = 0,  size = 31 },
         { id = "tavern_scarf",       row = 1,  size = 26, ox = 0, oy = -16, sx = 4, sy = -13 },
-        { id = "winter_hat",         row = 2,  size = 32 },
-        { id = "laurel_wreath",      row = 3,  size = 30 },
+        { id = "winter_hat",         row = 2,  size = 46 },
+        { id = "laurel_wreath",      row = 3,  size = 31 },
         { id = "champion_halo",      row = 4,  size = 28 },
-        { id = "explorer_goggles",   row = 5,  size = 26 },
-        { id = "adventurer_cap",     row = 6,  size = 32 },
-        { id = "angler_hat",         row = 7,  size = 32 },
-        { id = "artisan_loupe",      row = 8,  size = 26 },
+        { id = "explorer_goggles",   row = 5,  size = 28 },
+        { id = "adventurer_cap",     row = 6,  size = 42 },
+        { id = "angler_hat",         row = 7,  size = 36 },
+        { id = "artisan_loupe",      row = 8,  size = 28 },
         { id = "kobold_candle",      row = 9,  size = 34 },
         { id = "elder_starlight",    row = 10, size = 30 },
-        { id = "legend_solar_crown", row = 11, size = 30 },
-        { id = "paper_partyhat",     row = 12, size = 30 },
-        { id = "brewfest_hat",       row = 13, size = 32 },
-        { id = "gear_tank",          row = 14, size = 32 },
-        { id = "gear_healer",        row = 15, size = 36 },
-        { id = "gear_caster",        row = 16, size = 34 },
-        { id = "gear_hunter",        row = 17, size = 32 },
-        { id = "gear_dualwield",     row = 18, size = 30 },
-        { id = "gear_twohand",       row = 19, size = 32 },
+        { id = "legend_solar_crown", row = 11, size = 31 },
+        { id = "paper_partyhat",     row = 12, size = 31 },
+        { id = "brewfest_hat",       row = 13, size = 36 },
+        { id = "gear_tank",          row = 14, size = 36 },
+        { id = "gear_healer",        row = 15, size = 42 },
+        { id = "gear_caster",        row = 16, size = 42 },
+        { id = "gear_hunter",        row = 17, size = 40 },
+        { id = "gear_dualwield",     row = 18, size = 42 },
+        { id = "gear_twohand",       row = 19, size = 36 },
     }
     for i = 1, #COS_ROWS do
         local c = COS_ROWS[i]
@@ -357,16 +357,16 @@ do
     local OV_TEX = TEX_ROOT .. "overlays_storybook.tga"
     ---@type table<AzerotchiOverlayId, number>
     local WORN_OVERLAY_SIZE = {
-        wind               = 26,
+        wind               = 30,
         lifering           = 62,
-        bubbles            = 28,
-        gear_tank          = 32,
-        gear_healer        = 36,
-        gear_caster        = 34,
-        gear_hunter        = 32,
-        gear_dualwield     = 30,
-        gear_twohand       = 32,
-        holiday_winter_hat = 32,
+        bubbles            = 32,
+        gear_tank          = 36,
+        gear_healer        = 42,
+        gear_caster        = 42,
+        gear_hunter        = 40,
+        gear_dualwield     = 42,
+        gear_twohand       = 36,
+        holiday_winter_hat = 42,
     }
     for ovId, ovCell in pairs(Assets.OVERLAY_CELLS) do
         local wornSz = WORN_OVERLAY_SIZE[ovId]
