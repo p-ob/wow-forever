@@ -396,6 +396,7 @@ AzerotchiDB = nil
 ---@field RecordGuestbookVisit fun(peer?: AzerotchiPeerInfo, scene: AzerotchiPlaydateScene, outcome?: AzerotchiRpsOutcome, now?: number): AzerotchiGuestbookEntry?
 ---@field GetGuestbookEntries fun(): AzerotchiGuestbookEntry[]
 ---@field GetGuestbookEntry fun(ownerKey?: string): AzerotchiGuestbookEntry?
+---@field PruneSelfGuestbookEntries fun(isSelfFn: fun(ownerKey?: string): boolean): integer
 ---@field Reset fun(now?: number): AzerotchiDB
 
 ---@class AzerotchiCommandsModule
@@ -1123,6 +1124,7 @@ AzerotchiDB = nil
 ---@field INBOUND_PEER_COOLDOWN_SECONDS number
 ---@field MAX_MESSAGE_BYTES integer
 ---@field GetSocialMode fun(): AzerotchiSocialMode
+---@field IsSelfOwnerKey fun(ownerKey?: string): boolean
 ---@field IsPrefixRegistered fun(): boolean
 ---@field EncodePacket fun(msgType: string, fields?: string[]): string?
 ---@field DecodePacket fun(payload: any): integer?, string?, string[]?

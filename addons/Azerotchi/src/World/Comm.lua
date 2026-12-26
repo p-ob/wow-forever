@@ -160,52 +160,126 @@ local function normalizeOwnerKey(raw)
     return trimmed
 end
 
----Normalizes a unit's full chat identity from non-secret `UnitName(unit)` values
----(handling WoW: Forever's `First-Last` surname form as well as `Name-Realm`).
+---@param keys string[]
+---@param seen table<string, boolean>
+---@param name any
+---@param realm any
+---@param fallbackRealm? string
+local function addUnitIdentityKeys(keys, seen, name, realm, fallbackRealm)
+    if isSecret(name) or type(name) ~= "string" then
+        return
+    end
+    local cleanName = name:match("^%s*(.-)%s*$") or ""
+    if cleanName == "" then
+        return
+    end
+
+    local function push(k)
+        local lk = string.lower(k)
+        if not seen[lk] then
+            seen[lk] = true
+            keys[#keys + 1] = lk
+        end
+    end
+
+    local function pushWithRealm(r)
+        if isSecret(r) or type(r) ~= "string" then
+            return
+        end
+        local cleanRealm = r:match("^%s*(.-)%s*$") or ""
+        if cleanRealm == "" then
+            return
+        end
+        push(cleanName .. "-" .. cleanRealm)
+        local compactRealm = cleanRealm:gsub("%s+", "")
+        if compactRealm ~= "" and compactRealm ~= cleanRealm then
+            push(cleanName .. "-" .. compactRealm)
+        end
+    end
+
+    pushWithRealm(realm)
+    if fallbackRealm and fallbackRealm ~= "" then
+        pushWithRealm(fallbackRealm)
+    end
+    push(cleanName)
+end
+
+---Normalizes a unit's full chat identity from non-secret unit/GUID APIs,
+---preserving WoW: Forever multi-word surnames (e.g. `"Longbottom Pipeweed-RealmName"`)
+---via `GetPlayerInfoByGUID` and `UnitFullName` in addition to `UnitName`.
 ---@param unit string
 ---@return string[]
 local function getUnitChatKeys(unit)
     local keys = {}
-    if type(UnitName) ~= "function" then
-        return keys
-    end
-    local n, r = UnitName(unit)
-    if isSecret(n) or type(n) ~= "string" or n == "" then
-        return keys
-    end
-    if isSecret(r) or type(r) ~= "string" then
-        r = nil
-    end
-    if r and r ~= "" then
-        keys[#keys + 1] = string.lower(n .. "-" .. r)
-    end
-    local realm = (type(GetRealmName) == "function") and GetRealmName() or nil
-    if not isSecret(realm) and type(realm) == "string" and realm ~= "" then
-        local realmKey = string.lower(n .. "-" .. realm)
-        if keys[1] ~= realmKey then
-            keys[#keys + 1] = realmKey
+    local seen = {}
+    local ownRealm = (type(GetRealmName) == "function") and Safe.TryString(GetRealmName) or nil
+
+    -- 1. Prefer GetPlayerInfoByGUID so WoW: Forever surnames ("First Last") are preserved
+    if type(UnitGUID) == "function" and type(GetPlayerInfoByGUID) == "function" then
+        local guid = Safe.TryString(UnitGUID, unit)
+        if guid and guid ~= "" then
+            local ok, _, _, _, _, _, infoName, infoRealm = Safe.TryCall(GetPlayerInfoByGUID, guid)
+            if ok then
+                addUnitIdentityKeys(keys, seen, infoName, infoRealm, ownRealm)
+            end
         end
     end
-    if #keys == 0 then
-        keys[1] = string.lower(n)
+
+    -- 2. UnitFullName (name + realm)
+    if type(UnitFullName) == "function" then
+        local ok, fullName, fullRealm = Safe.TryCall(UnitFullName, unit)
+        if ok then
+            addUnitIdentityKeys(keys, seen, fullName, fullRealm, ownRealm)
+        end
     end
+
+    -- 3. UnitName fallback (first name on WoW: Forever, or single-word names)
+    if type(UnitName) == "function" then
+        local ok, n, r = Safe.TryCall(UnitName, unit)
+        if ok then
+            addUnitIdentityKeys(keys, seen, n, r, ownRealm)
+        end
+    end
+
     return keys
 end
 
----@param ownerKey string
+---@param ownerKey? string
 ---@return boolean
 local function isSelfSender(ownerKey)
-    if not ownerKey or ownerKey == "" then
+    if isSecret(ownerKey) or type(ownerKey) ~= "string" then
         return true
     end
-    local lowerOwner = string.lower(ownerKey)
+    local trimmed = ownerKey:match("^%s*(.-)%s*$") or ""
+    if trimmed == "" then
+        return true
+    end
+    local lowerOwner = string.lower(trimmed)
+    local compactOwner = nil
+    local dashIdx = string.find(lowerOwner, "-", 1, true)
+    if dashIdx then
+        local namePart = string.sub(lowerOwner, 1, dashIdx - 1)
+        local realmPart = string.sub(lowerOwner, dashIdx + 1):gsub("%s+", "")
+        if realmPart ~= "" then
+            compactOwner = namePart .. "-" .. realmPart
+        end
+    end
     local selfKeys = getUnitChatKeys("player")
     for i = 1, #selfKeys do
-        if lowerOwner == selfKeys[i] then
+        local sk = selfKeys[i]
+        if lowerOwner == sk or (compactOwner ~= nil and compactOwner == sk) then
             return true
         end
     end
     return false
+end
+
+---Returns true if `ownerKey` (or bare owner name) identifies the local player character,
+---including WoW: Forever full first+last names and spaced/compact realm suffixes.
+---@param ownerKey? string
+---@return boolean
+function Comm.IsSelfOwnerKey(ownerKey)
+    return isSelfSender(ownerKey)
 end
 
 ---Builds a set of lowercase normalized chat keys for all current party/raid members (excluding self).
@@ -223,9 +297,13 @@ local function buildCurrentGroupRoster()
     local prefix = (groupChan == "RAID") and "raid" or "party"
     local maxIdx = (groupChan == "RAID") and count or math.max(0, count - 1)
     for i = 1, maxIdx do
-        local keys = getUnitChatKeys(prefix .. tostring(i))
-        for j = 1, #keys do
-            roster[keys[j]] = true
+        local unit = prefix .. tostring(i)
+        local isSelfUnit = (type(UnitIsUnit) == "function") and (UnitIsUnit(unit, "player") == true)
+        if not isSelfUnit then
+            local keys = getUnitChatKeys(unit)
+            for j = 1, #keys do
+                roster[keys[j]] = true
+            end
         end
     end
     return roster
@@ -1550,6 +1628,10 @@ function Comm.Init()
 
         state.groupChannel = getCurrentGroupChannel()
         state.groupRoster = buildCurrentGroupRoster()
+
+        if ns.Store and ns.Store.PruneSelfGuestbookEntries then
+            ns.Store.PruneSelfGuestbookEntries(Comm.IsSelfOwnerKey)
+        end
 
         if ns.Events then
             ns.Events.On(EV.ON_PET_HATCHED, function() Comm.BroadcastAll() end)
