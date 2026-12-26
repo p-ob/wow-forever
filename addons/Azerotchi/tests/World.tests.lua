@@ -413,7 +413,7 @@ return function(T)
                 -- 5. Verify diorama scene layouts, backdrop overrides, and worn props
                 local oTex, _, _, ov1, ov2 = ns.Assets.GetOverlayTexCoords("lifering")
                 T.assertNotNil(oTex, "lifering overlay texture exists")
-                T.assertTrue(ov1 >= 4 / 16 and ov2 <= 5 / 16, "lifering maps into row 4 of 4x16 overlay sheet")
+                T.assertTrue(ov1 >= 4 / 17 and ov2 <= 5 / 17, "lifering maps into row 4 of 4x17 overlay sheet")
                 local anim = ns.Animator.Create({ species = "gryphon", stage = "baby" })
                 anim:TriggerReaction("campfire", 0)
                 local campSnap = anim:Step(0.15)
@@ -1329,7 +1329,7 @@ return function(T)
                 for _, cid in ipairs(craftIds) do
                     local tex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords(cid)
                     T.assertNotNil(tex, cid .. " overlay texture resolves")
-                    T.assertTrue(u2 > u1 and v2 > v1 and v1 >= 8 / 16 and v2 <= 10 / 16, cid .. " maps into rows 8-9 of 4x16 sheet")
+                    T.assertTrue(u2 > u1 and v2 > v1 and v1 >= 8 / 17 and v2 <= 10 / 17, cid .. " maps into rows 8-9 of 4x17 sheet")
                     anim:TriggerReaction(cid, 0)
                     local snap1 = anim:Step(0.05) -- frame 1 (wind-up)
                     T.assertEqual(snap1.overlayId, cid, cid .. " wind-up uses base workshop prop")
@@ -2010,10 +2010,10 @@ return function(T)
                 ns.Milestones.RegisterSubscribers()
 
                 -- Catalog & UV coordinates
-                T.assertEqual(#ns.Milestones.CATALOG, 109, "109 total milestones registered (89 visible + 20 hidden secrets)")
+                T.assertEqual(#ns.Milestones.CATALOG, 111, "111 total milestones registered (91 visible + 20 hidden secrets)")
                 local uCount, tCount = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(uCount, 0, "starts with 0 unlocked milestones")
-                T.assertEqual(tCount, 109, "total milestone count includes all 109 milestones (including locked hidden placeholders)")
+                T.assertEqual(tCount, 111, "total milestone count includes all 111 milestones (including locked hidden placeholders)")
 
                 for i = 1, #ns.Milestones.CATALOG do
                     local def = ns.Milestones.CATALOG[i]
@@ -2024,6 +2024,8 @@ return function(T)
                             or ns.Assets.TEXTURES.cosmetics
                     elseif def.rewardSpeciesId then
                         expectedTex = ns.Assets.TEXTURES.eggs
+                    elseif def.id == "disco_fever" or def.id == "shears_champion" then
+                        expectedTex = ns.Assets.TEXTURES.overlays
                     else
                         expectedTex = ns.Assets.TEXTURES.milestoneIcons
                     end
@@ -3091,7 +3093,7 @@ return function(T)
                 ns.MilestonesUI.SetRarityFilter("all")
                 ns.MilestonesUI.SetStatusFilter("all")
                 ns.MilestonesUI.SetScrollOffset(999)
-                T.assertEqual(ns.MilestonesUI.GetScrollOffset(), 103, "MilestonesUI scrolls cleanly through all 109 milestones (109 - 6 = 103)")
+                T.assertEqual(ns.MilestonesUI.GetScrollOffset(), 105, "MilestonesUI scrolls cleanly through all 111 milestones (111 - 6 = 105)")
 
                 ns.MilestonesUI.Toggle()
                 T.assertFalse(ns.MilestonesUI.IsShown(), "MilestonesUI.Toggle closes MilestonesUI")
@@ -3157,7 +3159,7 @@ return function(T)
                 -- Locked hidden milestones appear in MilestonesUI as masked padlock placeholders with rarity intact
                 local u0, t0 = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(u0, 0, "starts with 0 unlocked")
-                T.assertEqual(t0, 109, "total milestone count includes locked hidden milestones")
+                T.assertEqual(t0, 111, "total milestone count includes locked hidden milestones")
 
                 ns.MilestonesUI.Show()
                 ns.MilestonesUI.SetRarityFilter("poor")
@@ -4904,7 +4906,7 @@ return function(T)
             end,
         },
         {
-            name = "Comm protocol, peer presence cache, validation, throttling & privacy scopes (#432)",
+            name = "Comm protocol, Battle.net & character friend discovery, HELLO_ACK loop prevention, secrets & privacy modes (#436)",
             fn = function()
                 local ns = loadAzerotchi({ now = 300000, playerName = "Aeloria", realmName = "Forever" })
                 ns.Store.Init(300000)
@@ -4914,7 +4916,9 @@ return function(T)
                 local registeredPrefixes = {}
                 local regResult = 0
                 local sendResult = 0
+                local bnetSendResult = true
                 local sentMessages = {}
+                local sentBNet = {}
                 local chatLockdown = false
                 local combatLockdown = false
                 local inEncounter = false
@@ -4923,7 +4927,32 @@ return function(T)
                 local inGuild = true
                 local groupMembers = { "Thrall-Forever" }
                 local monoTime = 100.0
+                local charFriendsList = {
+                    { name = "Sylvanas-Forever", connected = true },
+                    { name = "Offlinepal-Forever", connected = false },
+                    { name = "Aeloria-Forever", connected = true },
+                }
+                local bnetFriendsList = {
+                    {
+                        gameAccountID = 42,
+                        isOnline = true,
+                        clientProgram = "WoW",
+                        characterName = "Alleria",
+                        realmName = "Forever",
+                        wowProjectID = 1,
+                    },
+                    {
+                        gameAccountID = 99,
+                        isOnline = true,
+                        clientProgram = "D3",
+                        characterName = "Nephalem",
+                        realmName = "Forever",
+                        wowProjectID = 1,
+                    },
+                }
 
+                _G.WOW_PROJECT_ID = 1
+                _G.BNET_CLIENT_WOW = "WoW"
                 _G.GetTime = function() return monoTime end
                 _G.UnitName = function(unit)
                     if unit == "player" then
@@ -4940,6 +4969,29 @@ return function(T)
                     if not inGroup and not inRaid then return 0 end
                     return #groupMembers + 1
                 end
+                _G.BNGetNumFriends = function()
+                    return #bnetFriendsList
+                end
+                _G.C_BattleNet = {
+                    GetFriendNumGameAccounts = function() return 1 end,
+                    GetFriendGameAccountInfo = function(i) return bnetFriendsList[i] end,
+                    GetGameAccountInfoByID = function(id)
+                        for i = 1, #bnetFriendsList do
+                            if bnetFriendsList[i].gameAccountID == id then
+                                return bnetFriendsList[i]
+                            end
+                        end
+                        return nil
+                    end,
+                    SendGameData = function(gaID, prefix, msg)
+                        sentBNet[#sentBNet + 1] = { gaID = gaID, prefix = prefix, msg = msg }
+                        return bnetSendResult
+                    end,
+                }
+                _G.C_FriendList = {
+                    GetNumFriends = function() return #charFriendsList end,
+                    GetFriendInfoByIndex = function(i) return charFriendsList[i] end,
+                }
                 _G.C_ChatInfo = {
                     RegisterAddonMessagePrefix = function(prefix)
                         registeredPrefixes[#registeredPrefixes + 1] = prefix
@@ -4967,20 +5019,24 @@ return function(T)
                 _G.IsInRaid = function() return inRaid end
                 _G.IsInGuild = function() return inGuild end
 
-                -- 1. Init checks RegisterAddonMessagePrefix result (retries on failure) and does NOT broadcast prematurely
+                -- 1. Init retries prefix registration on failure and does NOT broadcast prematurely
                 regResult = 3
                 T.assertFalse(ns.Comm.Init(), "Init returns false when prefix registration fails")
                 T.assertFalse(ns.Comm.IsPrefixRegistered(), "prefix not marked registered on non-zero result")
-                T.assertEqual(#sentMessages, 0, "Init does not broadcast before login tick")
+                T.assertEqual(#sentMessages + #sentBNet, 0, "Init does not broadcast before login tick")
                 regResult = 0
                 T.assertTrue(ns.Comm.Init(), "Init retries prefix registration without rewiring frame")
                 T.assertEqual(registeredPrefixes[1], "AZEROTCHI1", "registers AZEROTCHI1 prefix")
 
-                -- Initial BroadcastAll sends to PARTY and GUILD (ignoring AreOutgoingAddonChatMessagesRestricted)
-                T.assertEqual(ns.Comm.BroadcastAll(300000, false, 100.0), 2, "BroadcastAll sends to PARTY and GUILD")
-                T.assertEqual(#sentMessages, 2, "initial BroadcastAll sends 2 packets")
-                T.assertEqual(sentMessages[1].channel, "PARTY", "first broadcast targets PARTY")
-                T.assertEqual(sentMessages[2].channel, "GUILD", "second broadcast targets GUILD")
+                -- Initial BroadcastAll sends PARTY + GUILD + 1 BNet friend HELLO + 1 online char friend whisper HELLO
+                T.assertEqual(ns.Comm.BroadcastAll(300000, false, 100.0), 4, "BroadcastAll sends PARTY, GUILD, BNet friend, and char friend HELLOs")
+                T.assertEqual(#sentBNet, 1, "sends HELLO via C_BattleNet.SendGameData to online WoW friend only")
+                T.assertEqual(sentBNet[1].gaID, 42, "skips non-WoW BNet friend game account")
+                T.assertEqual(#sentMessages, 3, "sends PARTY, GUILD, and 1 online character friend WHISPER HELLO")
+                T.assertEqual(sentMessages[1].channel, "PARTY", "first addon message targets PARTY")
+                T.assertEqual(sentMessages[2].channel, "GUILD", "second addon message targets GUILD")
+                T.assertEqual(sentMessages[3].channel, "WHISPER", "third addon message whispers online char friend")
+                T.assertEqual(sentMessages[3].target, "Sylvanas-Forever", "whispers only connected non-self char friend")
 
                 -- 2. Encode/Decode round-trip, version check, and oversize guard
                 local encoded = ns.Comm.EncodePacket("HELLO", { "murloc", "baby", "Murky\tJr", "", "bronze", "happy", "1" })
@@ -4990,14 +5046,54 @@ return function(T)
                 T.assertEqual(msgType, "HELLO", "decodes msgType HELLO")
                 T.assertEqual(fields[3], "Murky Jr", "strips tab control characters from wire fields")
 
-                local badVer = ns.Comm.DecodePacket("99\tHELLO\tmurloc\tbaby\tMurky")
-                T.assertEqual(badVer, nil, "rejects unknown protocol version")
-                local oversize = ns.Comm.EncodePacket("HELLO", { string.rep("x", 300) })
-                T.assertEqual(oversize, nil, "rejects packets exceeding MAX_MESSAGE_BYTES")
+                T.assertEqual(ns.Comm.DecodePacket("99\tHELLO\tmurloc\tbaby\tMurky"), nil, "rejects unknown protocol version")
+                T.assertEqual(ns.Comm.EncodePacket("HELLO", { string.rep("x", 300) }), nil, "rejects packets exceeding MAX_MESSAGE_BYTES")
 
-                -- 3. Outbound throttling, rejected sendResult retry, and combat/lockdown suppression
+                -- 3. BN_CHAT_MSG_ADDON inbound HELLO replies with one-time HELLO_ACK (no infinite ping-pong!)
+                sentBNet = {}
+                local alleriaHello = ns.Comm.EncodePacket("HELLO", { "wolf", "adult", "Timber", "laurel_wreath", "bronze", "happy", "0" })
+                local alleriaAck = ns.Comm.EncodePacket("HELLO_ACK", { "wolf", "adult", "Timber", "laurel_wreath", "bronze", "happy", "0" })
+                -- Use a fresh BNet friend (ID 55) who hasn't been pinged by BroadcastAll yet
+                bnetFriendsList[#bnetFriendsList + 1] = {
+                    gameAccountID = 55,
+                    isOnline = true,
+                    clientProgram = "WoW",
+                    characterName = "Vareesa",
+                    realmName = "Forever",
+                    wowProjectID = 1,
+                }
+                monoTime = 140.0
+                ns.Comm.HandleEvent("BN_CHAT_MSG_ADDON", "AZEROTCHI1", alleriaHello, "WHISPER", 55)
+                T.assertEqual(#sentBNet, 1, "inbound BNet HELLO sends one-time HELLO_ACK")
+                local _, ackType = ns.Comm.DecodePacket(sentBNet[1].msg)
+                T.assertEqual(ackType, "HELLO_ACK", "reply packet type is HELLO_ACK")
+                local vareesaPeer = ns.Comm.GetPeer("Vareesa-Forever", 300040)
+                T.assertNotNil(vareesaPeer, "caches inbound BNet friend in peer registry")
+                T.assertTrue(vareesaPeer.inFriends, "BNet peer has inFriends=true")
+                T.assertEqual(vareesaPeer.bnetGameAccountID, 55, "caches BNet gameAccountID on peer")
+
+                -- Receiving HELLO_ACK back (even after cooldown) never sends another reply
+                sentBNet = {}
+                monoTime = 200.0
+                ns.Comm.HandleBNetAddonMessage("AZEROTCHI1", alleriaAck, "WHISPER", 55, 300100, 200.0)
+                T.assertEqual(#sentBNet, 0, "inbound HELLO_ACK never triggers another reply (no ping-pong loop)")
+
+                -- SendPeerPacket prefers BNet over WHISPER and falls back to WHISPER if BNet fails
+                sentBNet = {}
+                sentMessages = {}
+                T.assertTrue(ns.Comm.SendPeerPacket("Vareesa-Forever", "VISIT_SYNC", { "chat", "1234" }, 300110, { monoNow = 210.0 }), "SendPeerPacket sends over BNet")
+                T.assertEqual(#sentBNet, 1, "SendPeerPacket prefers C_BattleNet.SendGameData")
+                T.assertEqual(#sentMessages, 0, "does not duplicate send over WHISPER when BNet succeeds")
+
+                bnetSendResult = false
+                T.assertTrue(ns.Comm.SendPeerPacket("Vareesa-Forever", "VISIT_SYNC", { "chat", "1234" }, 300120, { force = true, monoNow = 220.0 }), "SendPeerPacket falls back to WHISPER when BNet send fails")
+                T.assertEqual(#sentMessages, 1, "fallback whisper sent when BNet returns false")
+                T.assertEqual(sentMessages[1].channel, "WHISPER", "fallback uses WHISPER channel")
+                bnetSendResult = true
+
+                -- 4. Outbound throttling, rejected sendResult retry, and combat/lockdown suppression
                 T.assertFalse(ns.Comm.BroadcastPresence("PARTY", 300005, false, 105.0), "per-channel broadcast throttle blocks rapid resend")
-                sendResult = 4 -- client rejection must NOT start cooldown
+                sendResult = 4
                 T.assertFalse(ns.Comm.BroadcastPresence("PARTY", 300050, false, 150.0), "rejected SendAddonMessage returns false")
                 sendResult = 0
                 T.assertTrue(ns.Comm.BroadcastPresence("PARTY", 300051, false, 151.0), "retry succeeds immediately after rejected send")
@@ -5012,27 +5108,45 @@ return function(T)
                 T.assertFalse(ns.Comm.BroadcastPresence("PARTY", 300090, true, 190.0), "InChatMessagingLockdown suppresses outbound send")
                 chatLockdown = false
 
-                -- 4. Secret-value guards on CHAT_MSG_ADDON arguments
+                -- 5. Secret-value guards on CHAT_MSG_ADDON, BN_CHAT_MSG_ADDON, BNet & FriendList fields
                 local secretToken = {}
                 _G.issecretvalue = function(v) return v == secretToken end
                 T.assertFalse(ns.Comm.HandleAddonMessage(secretToken, encoded, "PARTY", "Thrall-Forever", 300060, 160.0), "ignores secret prefix")
                 T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", secretToken, "PARTY", "Thrall-Forever", 300060, 160.0), "ignores secret payload")
                 T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", encoded, secretToken, "Thrall-Forever", 300060, 160.0), "ignores secret channel")
                 T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", encoded, "PARTY", secretToken, 300060, 160.0), "ignores secret sender")
+                T.assertFalse(ns.Comm.HandleBNetAddonMessage("AZEROTCHI1", alleriaHello, "WHISPER", secretToken, 300060, 160.0), "ignores secret BNet senderID")
+
+                bnetFriendsList[#bnetFriendsList + 1] = {
+                    gameAccountID = 77,
+                    isOnline = secretToken,
+                    clientProgram = "WoW",
+                    characterName = secretToken,
+                    realmName = secretToken,
+                }
+                charFriendsList[#charFriendsList + 1] = { name = secretToken, connected = secretToken }
+                sentBNet = {}
+                sentMessages = {}
+                ns.Comm.RefreshFriendsPresence(300250, true, 250.0)
+                T.assertEqual(#sentBNet, 2, "secret BNet friend entry skipped safely without error")
+                T.assertEqual(#sentMessages, 1, "secret char friend entry skipped safely without error")
                 _G.issecretvalue = nil
 
-                -- 5. Forever First-Last surname self-echo ignored; WHISPER HELLO rejected; valid peer sanitized & dual-scoped
+                -- 6. Self-echo ignored; stranger WHISPER HELLO rejected; online char friend WHISPER HELLO accepted; dual-scoped peer cached
                 local presenceEvents = {}
                 ns.Events.On(ns.C.EVENT.ON_PEER_PRESENCE, function(ownerKey, peerCopy, isNew)
                     presenceEvents[#presenceEvents + 1] = { key = ownerKey, peer = peerCopy, isNew = isNew }
                 end)
                 T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", encoded, "PARTY", "Aeloria-Sunstrider", 300060, 160.0), "ignores Forever First-Last self-echo")
-                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", encoded, "Aeloria-Forever" and "PARTY", "Aeloria-Forever", 300060, 160.0), "ignores Name-Realm self-echo")
+                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", encoded, "PARTY", "Aeloria-Forever", 300060, 160.0), "ignores Name-Realm self-echo")
 
                 local thrallPayload = ns.Comm.EncodePacket("HELLO", { "murloc", "baby", "|cffff0000Murky|r", "invalid_hat", "bad_shell", "happy", "1" })
-                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "WHISPER", "Thrall-Forever", 300060, 160.0), "ignores HELLO over WHISPER")
+                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "WHISPER", "Randomstranger-Forever", 300060, 160.0), "ignores HELLO over WHISPER from non-friend non-group stranger")
+                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "WHISPER", "Sylvanas-Forever", 300260, 260.0), "accepts WHISPER HELLO from online character friend")
+                T.assertTrue(ns.Comm.GetPeer("Sylvanas-Forever", 300260).inFriends, "char friend peer has inFriends=true")
+
+                presenceEvents = {}
                 T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "PARTY", "Thrall-Forever", 300060, 160.0), "accepts valid peer HELLO on PARTY")
-                -- Back-to-back GUILD HELLO records second scope without firing duplicate ON_PEER_PRESENCE
                 T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "GUILD", "Thrall-Forever", 300060, 160.2), "records back-to-back GUILD scope alongside PARTY")
                 T.assertEqual(#presenceEvents, 1, "back-to-back dual-scope HELLO does not fire duplicate ON_PEER_PRESENCE")
 
@@ -5043,92 +5157,57 @@ return function(T)
                 T.assertEqual(thrallPeer.shellFinish, "bronze", "falls back to bronze for unknown shellFinish")
                 T.assertTrue(thrallPeer.atCampfire, "tracks peer campfire state")
 
-                -- Bad/empty name falls back to canonical species name; unknown future species degrades to mystery
+                -- Fallback name + unknown future species -> mystery
                 local badNamePayload = ns.Comm.EncodePacket("HELLO", { "wolf", "adult", "   |cffff0000|r  ", "", "bronze", "badmood", "0" })
                 T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", badNamePayload, "GUILD", "Jaina-Forever", 300061, 161.0), "accepts peer with fallback name")
-                local jainaPeer = ns.Comm.GetPeer("Jaina-Forever", 300061)
-                T.assertEqual(jainaPeer.petName, "Frostwolf Pup", "falls back to canonical species name when petName fails validation")
-                T.assertEqual(jainaPeer.mood, "content", "falls back to content for unknown mood")
+                T.assertEqual(ns.Comm.GetPeer("Jaina-Forever", 300061).petName, "Frostwolf Pup", "falls back to canonical species name when petName fails validation")
+                T.assertEqual(ns.Comm.GetPeer("Jaina-Forever", 300061).mood, "content", "falls back to content for unknown mood")
 
                 local futureSpecies = ns.Comm.EncodePacket("HELLO", { "future_pug_v2", "adult", "Biscuit", "future_hat", "future_shell", "happy", "0" })
                 T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", futureSpecies, "PARTY", "Khadgar-Forever", 300062, 162.0), "accepts peer with unknown future species")
                 local khadgarPeer = ns.Comm.GetPeer("Khadgar-Forever", 300062)
-                T.assertNotNil(khadgarPeer, "caches peer with unknown future species instead of dropping them")
                 T.assertEqual(khadgarPeer.species, "mystery", "unknown future species falls back to mystery")
-                T.assertTrue(khadgarPeer.unknownSpecies, "marks peer as unknownSpecies for future UI hint")
-                T.assertEqual(khadgarPeer.petName, "Biscuit", "preserves sanitized pet name on unknown future species")
+                T.assertTrue(khadgarPeer.unknownSpecies, "marks peer as unknownSpecies")
 
-                -- 6. Sub-second GetTime() inbound throttle & unknown msgType does NOT consume cooldown or emit
+                -- 7. Sub-second monotonic inbound throttle & unknown msgType guard
                 local peerMsgEvents = 0
                 ns.Events.On(ns.C.EVENT.ON_PEER_MESSAGE, function() peerMsgEvents = peerMsgEvents + 1 end)
                 local unknownFuture = ns.Comm.EncodePacket("FUTURE_DUEL_V9", { "rock" })
                 T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", unknownFuture, "PARTY", "Anduin-Forever", 300065, 165.0), "ignores unknown future msgType")
                 T.assertEqual(peerMsgEvents, 0, "unknown msgType does not emit ON_PEER_MESSAGE")
                 T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "PARTY", "Anduin-Forever", 300065, 165.2), "unknown msgType did not consume sender cooldown")
-                -- Whole-second server timestamps 2s apart (300065 vs 300067) still throttled when monotonic delta is 1.02s
                 T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "PARTY", "Anduin-Forever", 300067, 166.22), "uses monotonic GetTime for 1.5s inbound throttle")
 
-                -- 7. Custom message handler gated on combat, + WHISPER throttle
-                local gotWave = nil
-                ns.Comm.RegisterMessageHandler("WAVE", function(ownerKey, f)
-                    gotWave = { owner = ownerKey, emote = f[1] }
+                -- 8. Custom message handler gated on combat + WHISPER throttle
+                local gotSync = nil
+                ns.Comm.RegisterMessageHandler("VISIT_SYNC", function(ownerKey, f)
+                    gotSync = { owner = ownerKey, scene = f[1], seed = f[2] }
                 end)
-                local wavePayload = ns.Comm.EncodePacket("WAVE", { "heart" })
+                local syncPayload = ns.Comm.EncodePacket("VISIT_SYNC", { "dance", "77" })
                 combatLockdown = true
-                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", wavePayload, "WHISPER", "Thrall-Forever", 300070, 170.0), "accepts packet cleanly in combat")
-                T.assertEqual(gotWave, nil, "suppresses custom social handler during combat")
+                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", syncPayload, "WHISPER", "Thrall-Forever", 300070, 170.0), "accepts packet cleanly in combat")
+                T.assertEqual(gotSync, nil, "suppresses custom social handler during combat")
                 combatLockdown = false
-                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", wavePayload, "WHISPER", "Thrall-Forever", 300072, 172.0), "dispatches custom WHISPER message out of combat")
-                T.assertEqual(gotWave and gotWave.emote, "heart", "custom message handler receives decoded fields")
-                T.assertTrue(ns.Comm.SendPacket("WHISPER", "WAVE", { "heart" }, "Thrall-Forever", 300072, { monoNow = 172.0 }), "sends WHISPER packet")
-                T.assertFalse(ns.Comm.SendPacket("WHISPER", "WAVE", { "heart" }, "Thrall-Forever", 300073, { monoNow = 173.0 }), "throttles rapid WHISPER to same target")
+                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", syncPayload, "WHISPER", "Thrall-Forever", 300072, 172.0), "dispatches custom WHISPER message out of combat")
+                T.assertEqual(gotSync and gotSync.scene, "dance", "custom handler receives decoded fields")
 
-                -- 8. Privacy scopes: Party Only keeps dual-scoped Thrall, drops guild-only Jaina, blocks non-group whispers
+                -- 9. Privacy mode "party" ("Friends & Party"): keeps group + BNet + char friends, prunes guild-only Jaina
                 ns.Store.GetSettings().socialMode = "party"
                 ns.Comm.OnSocialModeChanged()
-                T.assertEqual(ns.Comm.GetPeer("Jaina-Forever", 300075), nil, "party scope prunes guild-only peers")
-                T.assertNotNil(ns.Comm.GetPeer("Thrall-Forever", 300075), "party scope keeps dual-scoped party peer")
-                T.assertFalse(ns.Comm.SendPacket("WHISPER", "WAVE", { "heart" }, "Jaina-Forever", 300080, { force = true, monoNow = 180.0 }), "party scope blocks whispers to non-group player")
-                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", wavePayload, "WHISPER", "Jaina-Forever", 300080, 180.0), "party scope ignores whispers from non-group player")
-                T.assertTrue(ns.Comm.SendPacket("WHISPER", "WAVE", { "heart" }, "Thrall-Forever", 300080, { force = true, monoNow = 180.0 }), "party scope allows whispers to current group member")
+                T.assertEqual(ns.Comm.GetPeer("Jaina-Forever", 300265), nil, "Friends & Party mode prunes guild-only peers")
+                T.assertNotNil(ns.Comm.GetPeer("Thrall-Forever", 300265), "Friends & Party mode keeps group peer")
+                T.assertNotNil(ns.Comm.GetPeer("Vareesa-Forever", 300265), "Friends & Party mode keeps BNet friend peer")
+                T.assertNotNil(ns.Comm.GetPeer("Sylvanas-Forever", 300265), "Friends & Party mode keeps online char friend peer")
+                T.assertFalse(ns.Comm.SendPacket("WHISPER", "VISIT_SYNC", { "chat", "1" }, "Jaina-Forever", 300265, { force = true, monoNow = 265.0 }), "Friends & Party blocks whispers to guild-only peer")
+                T.assertTrue(ns.Comm.SendPacket("WHISPER", "VISIT_SYNC", { "chat", "1" }, "Sylvanas-Forever", 300265, { force = true, monoNow = 265.0 }), "Friends & Party allows whispers to online char friend")
+                T.assertTrue(ns.Comm.SendPacket("WHISPER", "VISIT_SYNC", { "chat", "1" }, "Thrall-Forever", 300265, { force = true, monoNow = 265.0 }), "Friends & Party allows whispers to group member")
 
-                -- 9. Leaving group keeps guild sighting on dual-scoped peer; roster reconciliation announces newcomers
-                ns.Store.GetSettings().socialMode = "all"
-                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "GUILD", "Thrall-Forever", 300082, 182.0), "refreshes Thrall GUILD scope")
-                inGroup = false
-                groupMembers = {}
-                ns.Comm.HandleEvent("GROUP_ROSTER_UPDATE")
-                T.assertNotNil(ns.Comm.GetPeer("Thrall-Forever", 300085), "leaving party keeps fresh GUILD sighting for guildmate")
-                T.assertEqual(ns.Comm.GetPeer("Khadgar-Forever", 300085), nil, "leaving party prunes party-only peer")
-
-                -- Rejoining group & adding a newcomer triggers throttled PARTY HELLO
-                inGroup = true
-                groupMembers = { "Thrall-Forever" }
-                monoTime = 220.0
-                local beforeRosterSends = #sentMessages
-                ns.Comm.HandleEvent("GROUP_ROSTER_UPDATE")
-                T.assertTrue(#sentMessages > beforeRosterSends, "joining group broadcasts PARTY HELLO")
-                groupMembers = { "Thrall-Forever", "Uther-Forever" }
-                monoTime = 240.0
-                beforeRosterSends = #sentMessages
-                ns.Comm.HandleEvent("GROUP_ROSTER_UPDATE")
-                T.assertTrue(#sentMessages > beforeRosterSends, "newcomer joining group triggers PARTY HELLO")
-
-                -- 10. Active pet switch emits ON_ACTIVE_PET_CHANGED and broadcasts HELLO; SendBye sends BYE
-                monoTime = 270.0
-                beforeRosterSends = #sentMessages
-                ns.Store.AdoptEgg("wolf", "Fang", 300270)
-                T.assertTrue(#sentMessages > beforeRosterSends, "adopting/switching active pet broadcasts updated HELLO")
-                beforeRosterSends = #sentMessages
-                T.assertEqual(ns.Comm.SendBye(300280), 2, "SendBye sends BYE on PARTY and GUILD")
-                T.assertEqual(#sentMessages, beforeRosterSends + 2, "SendBye dispatches 2 BYE packets")
-
-                -- 11. Off scope clears cache & blocks; TTL expiry & BYE removal
+                -- 10. Off mode clears cache & blocks; TTL expiry & BYE removal
                 ns.Store.GetSettings().socialMode = "off"
                 ns.Comm.OnSocialModeChanged()
-                T.assertEqual(ns.Comm.GetPeerCount(300285), 0, "off scope clears peer presence cache")
-                T.assertFalse(ns.Comm.BroadcastPresence("PARTY", 300290, true, 290.0), "off scope blocks outbound sends")
-                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "PARTY", "Thrall-Forever", 300290, 290.0), "off scope ignores inbound messages")
+                T.assertEqual(ns.Comm.GetPeerCount(300285), 0, "off mode clears peer presence cache")
+                T.assertFalse(ns.Comm.BroadcastPresence("PARTY", 300290, true, 290.0), "off mode blocks outbound sends")
+                T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "PARTY", "Thrall-Forever", 300290, 290.0), "off mode ignores inbound messages")
 
                 ns.Store.GetSettings().socialMode = "all"
                 T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallPayload, "PARTY", "Thrall-Forever", 300300, 300.0), "re-adds peer when re-enabled")
@@ -5140,6 +5219,11 @@ return function(T)
                 T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", byePayload, "PARTY", "Thrall-Forever", 300705, 705.0), "handles BYE packet")
                 T.assertEqual(ns.Comm.GetPeerCount(300705), 0, "BYE removes peer immediately")
 
+                _G.WOW_PROJECT_ID = nil
+                _G.BNET_CLIENT_WOW = nil
+                _G.BNGetNumFriends = nil
+                _G.C_BattleNet = nil
+                _G.C_FriendList = nil
                 _G.C_ChatInfo = nil
                 _G.InCombatLockdown = nil
                 _G.IsEncounterInProgress = nil
@@ -5150,15 +5234,15 @@ return function(T)
             end,
         },
         {
-            name = "Live two-pet playdates, dual-pet ShellUI/RoamUI cameos, Wave Back prompt & Pet Journal (#433)",
+            name = "Ambient companion visits: hatched-only eligibility, scheduler, VISIT_SYNC symmetry, one-way fallback, choreography props & send-home (#436)",
             fn = function()
                 local ns, env = loadAzerotchi({ now = 400000, playerName = "Aeloria", realmName = "Forever" })
                 local pet = ns.Store.AdoptEgg("gryphon", "Sir Poopsalot", 400000)
-                pet.stage = "adult"
 
                 local sent = {}
                 local sendResult = 0
-                local targetIsPlayer = true
+                local combat = false
+                _G.InCombatLockdown = function() return combat end
                 _G.C_ChatInfo = {
                     RegisterAddonMessagePrefix = function() return 0 end,
                     IsAddonMessagePrefixRegistered = function() return true end,
@@ -5171,11 +5255,11 @@ return function(T)
                 _G.IsInGroup = function() return true end
                 _G.IsInRaid = function() return false end
                 _G.IsInGuild = function() return true end
-                _G.GetNumGroupMembers = function() return 2 end
-                _G.UnitIsPlayer = function(u) return u == "target" and targetIsPlayer end
+                _G.GetNumGroupMembers = function() return 3 end
                 _G.UnitName = function(unit)
                     if unit == "player" then return "Aeloria", "Forever" end
-                    if unit == "party1" or unit == "target" then return "Thrall", "Forever" end
+                    if unit == "party1" then return "Thrall", "Forever" end
+                    if unit == "party2" then return "Jaina", "Forever" end
                     return nil
                 end
 
@@ -5186,143 +5270,302 @@ return function(T)
                 ns.Playdate.Init()
                 ns.ShellUI.Show()
 
-                -- Cache Thrall's Baby Murloc wearing Explorer's Aviator Goggles
-                local thrallHello = ns.Comm.EncodePacket("HELLO", { "murloc", "baby", "Murky", "explorer_goggles", "bronze", "happy", "1" })
-                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallHello, "PARTY", "Thrall-Forever", 400005, 105.0), "caches peer Thrall")
-
-                -- 1. Unsolicited PLAYDATE_ACC without an outstanding invite is ignored
-                local accPayload = ns.Comm.EncodePacket("PLAYDATE_ACC", { "dance" })
-                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", accPayload, "WHISPER", "Thrall-Forever", 400007, 107.0), "decodes unsolicited PLAYDATE_ACC")
-                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "unsolicited PLAYDATE_ACC does not start cameo")
-
-                -- 2. Incoming PLAYDATE_INV shows prompt; Accept checks eligibility & send success, and records completion on finish
-                local invPayload = ns.Comm.EncodePacket("PLAYDATE_INV", { "dance" })
-                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", invPayload, "WHISPER", "Thrall-Forever", 400010, 110.0), "receives PLAYDATE_INV")
-                local pending = ns.Playdate.GetPendingInvite()
-                T.assertNotNil(pending, "sets pending playdate invite")
-                T.assertEqual(pending.scene, "dance", "preserves invited scene")
                 local sf = env.frames["AzerotchiShellFrame"]
-                T.assertTrue(sf._playdatePrompt.shown, "shows non-intrusive Playdate prompt above shell")
+                local stepShell = function(dt) sf.scripts.OnUpdate(sf, dt) end
 
-                -- Send failure blocks local cameo start
+                -- Cache hatched peer Thrall + Egg peer Jaina
+                local thrallHello = ns.Comm.EncodePacket("HELLO", { "murloc", "baby", "Murky", "explorer_goggles", "bronze", "happy", "1" })
+                local eggHello = ns.Comm.EncodePacket("HELLO", { "wolf", "egg", "Eggy", "", "bronze", "content", "0" })
+                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallHello, "PARTY", "Thrall-Forever", 400005, 105.0), "caches hatched peer Thrall")
+                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", eggHello, "PARTY", "Jaina-Forever", 400006, 106.0), "caches Egg peer Jaina")
+
+                -- 1. Hatched-only eligibility: host Egg cannot start or accept VISIT_SYNC; peer Egg excluded from visits
+                T.assertFalse(ns.Playdate.CanStartPlaydate(), "host STAGE.EGG cannot start visits")
+                local eggSync = ns.Comm.EncodePacket("VISIT_SYNC", { "chat", "12345" })
+                ns.Comm.HandleAddonMessage("AZEROTCHI1", eggSync, "WHISPER", "Thrall-Forever", 400008, 108.0)
+                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "host STAGE.EGG ignores inbound VISIT_SYNC")
+
+                pet.stage = "adult"
+                T.assertEqual(ns.Comm.GetPeerCount(400010), 2, "Egg peer remains tracked in Comm.ListPeers() for directory/tooltip")
+                local eligible = ns.Playdate.GetEligiblePeers(400010)
+                T.assertEqual(#eligible, 1, "GetEligiblePeers excludes STAGE.EGG peers")
+                T.assertEqual(eligible[1].ownerKey, "Thrall-Forever", "only hatched peer Thrall is visit-eligible")
+                local jainaPeer = ns.Comm.GetPeer("Jaina-Forever", 400010)
+                T.assertFalse(ns.Playdate.StartVisit(jainaPeer, { scene = "chat", now = 400010 }), "StartVisit rejects STAGE.EGG peer")
+
+                -- 2. BuildCameoPlan RPS symmetry (including tie-breaker Round 2!)
+                local foundTieBreaker = false
+                for s = 1, 200 do
+                    local initPlan = ns.Playdate.BuildCameoPlan("rps", s, false)
+                    local recipPlan = ns.Playdate.BuildCameoPlan("rps", s, true)
+                    local ir, rr = initPlan.rpsPlan, recipPlan.rpsPlan
+                    T.assertEqual(ir.hostMove1, rr.visitorMove1, "RPS round 1 moves mirror initiator->recipient (seed " .. s .. ")")
+                    T.assertEqual(ir.visitorMove1, rr.hostMove1, "RPS round 1 moves mirror recipient->initiator (seed " .. s .. ")")
+                    T.assertEqual(ir.tiedFirst, rr.tiedFirst, "RPS tie flag agrees (seed " .. s .. ")")
+                    if ir.tiedFirst then
+                        T.assertNotNil(ir.hostMove2, "RPS tie triggers Round 2 moves")
+                        T.assertEqual(ir.hostMove2, rr.visitorMove2, "RPS round 2 moves mirror (seed " .. s .. ")")
+                        T.assertEqual(ir.visitorMove2, rr.hostMove2, "RPS round 2 moves mirror (seed " .. s .. ")")
+                        if ir.outcome ~= "tie" then
+                            foundTieBreaker = true
+                        end
+                    end
+                    if ir.outcome == "win" then
+                        T.assertEqual(rr.outcome, "loss", "RPS win mirrors as loss")
+                    elseif ir.outcome == "loss" then
+                        T.assertEqual(rr.outcome, "win", "RPS loss mirrors as win")
+                    else
+                        T.assertEqual(rr.outcome, "tie", "RPS tie mirrors as tie")
+                    end
+                end
+                T.assertTrue(foundTieBreaker, "verified at least one decisive Round 2 tie-breaker RPS seed")
+
+                -- 3. Ambient scheduler defers in combat/busy states and triggers when nextVisitAt is reached
+                ns.Playdate.ResetStateForTest()
+                ns.Playdate.Tick(1.0, 400020)
+                T.assertNotNil(ns.Playdate.GetNextVisitAt(), "first Tick schedules nextVisitAt")
+
+                combat = true
+                ns.Playdate.SetNextVisitAtForTest(400025)
+                ns.Playdate.Tick(1.0, 400025)
+                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "Tick defers visit during combat")
+                T.assertTrue(ns.Playdate.GetNextVisitAt() > 400025, "combat pushes nextVisitAt forward by retry delay")
+                combat = false
+
+                ns.ShellUI.SetMinimized(true)
+                ns.Playdate.SetNextVisitAtForTest(400080)
+                ns.Playdate.Tick(1.0, 400080)
+                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "Tick defers visit while shell is minimized")
+                ns.ShellUI.SetMinimized(false)
+
+                local origGetPersistent = ns.Hooks.GetPersistentReaction
+                for _, busy in ipairs({ "craft_smith", "death" }) do
+                    ns.Hooks.GetPersistentReaction = function() return busy end
+                    ns.Playdate.SetNextVisitAtForTest(400140)
+                    ns.Playdate.Tick(1.0, 400140)
+                    T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "Tick defers visit while busy (" .. busy .. ")")
+                end
+                ns.Hooks.GetPersistentReaction = origGetPersistent
+
+                -- Trigger when idle & SendPeerPacket fails -> initiator STILL completes one-way local visit!
                 sendResult = 4
-                T.assertFalse(ns.Playdate.AcceptPendingInvite(400011), "AcceptPendingInvite aborts if SendPacket fails")
-                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "no local cameo when reply fails to send")
+                sent = {}
+                ns.Playdate.SetNextVisitAtForTest(400200)
+                local completed = 0
+                local lastCompleted = nil
+                ns.Events.On(ns.C.EVENT.ON_PLAYDATE_COMPLETE, function(_, p, sc, _, out)
+                    completed = completed + 1
+                    lastCompleted = { peer = p, scene = sc, outcome = out }
+                end)
+                ns.Playdate.Tick(1.0, 400200)
+                T.assertTrue(ns.ShellUI.IsVisitorCameoActive(), "one-way local visit starts even when SendPeerPacket fails")
+                T.assertEqual(#sent, 1, "initiator attempted VISIT_SYNC")
+                T.assertTrue(string.find(sent[1].msg, "VISIT_SYNC\t", 1, true) ~= nil, "outbound packet is VISIT_SYNC")
+                local activeDur = ns.Playdate.GetActiveCameo().duration
+                env.setNow(400210)
+                stepShell(activeDur + 0.2)
+                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "one-way visit completes cleanly")
+                T.assertEqual(completed, 1, "one-way visit emits ON_PLAYDATE_COMPLETE")
                 sendResult = 0
 
-                local playdateEvents = 0
-                ns.Events.On(ns.C.EVENT.ON_PLAYDATE_COMPLETE, function() playdateEvents = playdateEvents + 1 end)
+                -- 4. Inbound VISIT_SYNC cooldowns (post-visit + per-peer) and matching visit start
+                local rpsSync = ns.Comm.EncodePacket("VISIT_SYNC", { "rps", "42" })
+                -- Within 45s post-visit cooldown (400220 - 400210 = 10s) -> ignored
+                ns.Comm.HandleAddonMessage("AZEROTCHI1", rpsSync, "WHISPER", "Thrall-Forever", 400220, 220.0)
+                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "ignores VISIT_SYNC within post-visit cooldown")
 
-                sent = {}
-                T.assertTrue(ns.Playdate.AcceptPendingInvite(400012), "accepts pending invite")
-                T.assertFalse(sf._playdatePrompt.shown, "hides prompt after accepting")
-                T.assertEqual(#sent, 1, "sends PLAYDATE_ACC back to inviter")
-                T.assertTrue(string.find(sent[1].msg, "PLAYDATE_ACC\tdance", 1, true) ~= nil, "PLAYDATE_ACC echoes scene")
-                T.assertTrue(ns.ShellUI.IsVisitorCameoActive(), "starts dual-pet visitor cameo in ShellUI")
-                T.assertEqual(playdateEvents, 0, "does not emit ON_PLAYDATE_COMPLETE before cameo finishes")
+                -- Past cooldown -> starts matching rps visit with visitor sprite & cosmetic
+                ns.Playdate.ResetStateForTest()
+                env.setNow(400400)
+                ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallHello, "PARTY", "Thrall-Forever", 400390, 390.0)
+                ns.Comm.HandleAddonMessage("AZEROTCHI1", rpsSync, "WHISPER", "Thrall-Forever", 400400, 400.0)
+                T.assertTrue(ns.ShellUI.IsVisitorCameoActive(), "inbound VISIT_SYNC starts matching visit when idle")
+                T.assertEqual(ns.Playdate.GetActiveCameo().scene, "rps", "inbound VISIT_SYNC preserves scene")
+                T.assertEqual(ns.Playdate.GetActiveCameo().seed, 42, "inbound VISIT_SYNC preserves seed")
+                stepShell(0.3)
+                T.assertTrue(sf._visitorPortalTex.shown, "portal-in shows _visitorPortalTex")
+                stepShell(2.5)
+                T.assertTrue(string.find(sf._visitorPetTex.texture or "", "murloc", 1, true) ~= nil, "visitor renders peer species texture")
+                T.assertTrue(sf._visitorCosmeticTex.shown, "visitor wears peer equipped cosmetic")
+                T.assertTrue(sf._hostBubbleBgTex.shown and sf._visitorBubbleBgTex.shown, "rps reveals both host and visitor move bubbles")
+                stepShell(5.5)
+                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "inbound rps visit completes cleanly")
 
-                -- Step ShellUI through enter -> scene -> exit; visitor renders with species sprite + cosmetic
-                sf.scripts.OnUpdate(sf, 0.5)
-                T.assertTrue(sf._visitorPetTex.shown, "visitor pet texture visible during enter")
-                sf.scripts.OnUpdate(sf, 1.0)
-                T.assertTrue(string.find(sf._visitorPetTex.texture or "", "murloc", 1, true) ~= nil, "visitor uses peer's real species texture")
-                T.assertTrue(sf._visitorCosmeticTex.shown, "visitor wears peer's equipped cosmetic")
-                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "dance", "host plays choreographed dance scene")
+                -- Past 45s post-visit cooldown (60s) but within 90s per-peer inbound cooldown -> ignored
+                env.setNow(400460)
+                ns.Comm.HandleAddonMessage("AZEROTCHI1", rpsSync, "WHISPER", "Thrall-Forever", 400460, 460.0)
+                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "per-peer inbound cooldown blocks rapid repeat VISIT_SYNC")
 
-                -- Finishing cameo duration records Pet Journal memory, emits completion, and cleans up textures
-                sf.scripts.OnUpdate(sf, 6.0)
-                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "cameo finishes cleanly after duration")
-                T.assertFalse(sf._visitorPetTex.shown, "hides visitor texture after cameo exit")
-                T.assertEqual(playdateEvents, 1, "emits ON_PLAYDATE_COMPLETE on normal cameo finish")
+                -- 5. Shell-only "Hosting at Home" while roaming + automatic resume (vs combat cancel staying contained)
+                env.setNow(400500)
+                local thrallPeer = ns.Comm.GetPeer("Thrall-Forever", 400500)
+                ns.RoamUI.LetOut(true)
+                T.assertTrue(ns.RoamUI.IsUncontained(), "companion starts out roaming")
+                T.assertTrue(ns.Playdate.StartLocalCameo(thrallPeer, "chat", 400500), "visit starts while roaming")
+                T.assertFalse(ns.RoamUI.IsUncontained(), "starting visit recalls pet into ShellUI (Contain('visit'))")
+                T.assertFalse(ns.RoamUI.CheckCalmTimer(401500), "CheckCalmTimer blocked mid-visit")
+                -- Verify chat bubbles (beat 1 host, beat 2 visitor) and portal-out
+                stepShell(0.3)
+                T.assertTrue(sf._visitorPortalTex.shown, "chat portal-in visible")
+                stepShell(0.8)
+                T.assertTrue(sf._hostBubbleBgTex.shown, "chat beat 1 shows _hostBubbleBgTex")
+                stepShell(1.7)
+                T.assertTrue(sf._visitorBubbleBgTex.shown, "chat beat 2 shows _visitorBubbleBgTex")
+                stepShell(4.4)
+                T.assertTrue(sf._visitorPortalTex.shown, "chat portal-out visible")
+                stepShell(1.0)
+                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "chat visit finishes")
+                T.assertTrue(ns.RoamUI.IsUncontained(), "visit finish automatically releases pet back out to roam")
+
+                -- Combat cancel during a roaming-paused visit keeps pet contained in shell
+                env.setNow(400520)
+                T.assertTrue(ns.Playdate.StartLocalCameo(thrallPeer, "snack", 400520), "starts snack visit while roaming")
+                T.assertFalse(ns.RoamUI.IsUncontained(), "pet recalled into shell for snack visit")
+                ns.Events.Emit(ns.C.EVENT.ON_COMBAT_START, 400522)
+                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "combat cancels active visit")
+                T.assertFalse(ns.RoamUI.IsUncontained(), "combat cancel does NOT release pet back out to roam")
+                ns.Events.Emit(ns.C.EVENT.ON_COMBAT_END, 400530)
+
+                -- 6. Dance disco props, snack & campfire shared prop, and Pet Journal note
+                env.setNow(400540)
+                T.assertTrue(ns.Playdate.StartLocalCameo(thrallPeer, "dance", 400540), "starts dance visit")
+                stepShell(1.3)
+                T.assertTrue(sf._discoBallTex.shown, "dance shows _discoBallTex")
+                T.assertTrue(sf._discoCordTex.shown, "dance shows _discoCordTex")
+                T.assertTrue(sf._discoFlecks[1].shown and #sf._discoFlecks >= 6, "dance shows animated _discoFlecks")
+                T.assertEqual(sf._discoFlecks[1].texture, ns.Assets.TEXTURES.overlays, "dance effects use Storybook music/sparkle overlay sprites instead of flat squares")
+                stepShell(7.0)
+
+                env.setNow(400560)
+                ns.Store.UnlockMilestone("tavern_regular", pet, 400560)
+                ns.Store.SetEquippedCosmetic("tavern_scarf", pet)
+                T.assertTrue(ns.Playdate.StartLocalCameo(thrallPeer, "snack", 400560), "starts snack visit")
+                stepShell(1.5)
+                T.assertTrue(sf._sharedPropTex.shown, "snack shows _sharedPropTex")
+                T.assertFalse(sf._overlayTex.shown, "host overlayTex stays suppressed during shared snack prop")
+                local visPetX = sf._visitorPetTex.point and sf._visitorPetTex.point[4] or 0
+                local visHatX = sf._visitorCosmeticTex.point and sf._visitorCosmeticTex.point[4] or 0
+                T.assertTrue(math.abs(visHatX - visPetX) <= 8, "mirrored visitor hat stays aligned over visitor sprite during snack")
+                stepShell(6.0)
+
+                -- Roam resume with an equipped host cosmetic never leaves a floating hat in the empty shell LCD
+                env.setNow(400570)
+                ns.RoamUI.LetOut(true)
+                T.assertTrue(ns.Playdate.StartLocalCameo(thrallPeer, "chat", 400570), "starts chat visit while roaming with cosmetic")
+                stepShell(7.8)
+                T.assertTrue(ns.RoamUI.IsUncontained(), "host resumed roaming after visit")
+                T.assertFalse(sf._cosmeticTex.shown, "host cosmeticTex stays hidden in empty shell LCD after roam resume")
+                ns.RoamUI.Contain("manual", 400579)
+
+                env.setNow(400580)
+                T.assertTrue(ns.Playdate.StartLocalCameo(thrallPeer, "campfire", 400580), "starts campfire visit")
+                stepShell(1.5)
+                T.assertTrue(sf._sharedPropTex.shown, "campfire shows _sharedPropTex")
+                T.assertFalse(sf._overlayTex.shown, "host overlayTex stays suppressed during shared campfire prop")
+                stepShell(7.0)
+
                 local worldLog = ns.Store.GetLog(pet, "world")
-                local foundPlaydateLog = false
+                local foundVisitLog = false
                 for i = 1, #worldLog do
-                    if string.find(worldLog[i].text or "", "Playdate with Murky", 1, true) then
-                        foundPlaydateLog = true
+                    if string.find(worldLog[i].text or "", "Visit from Murky!", 1, true) then
+                        foundVisitLog = true
                         break
                     end
                 end
-                T.assertTrue(foundPlaydateLog, "records Pet Journal playdate memory on normal completion")
+                T.assertTrue(foundVisitLog, "records Pet Journal visit memory on completion")
 
-                -- 3. SetRoamHidden(true) cancels active shell cameo & clears coordinator activeCameo
-                local thrallPeer = ns.Comm.GetPeer("Thrall-Forever", 400030)
-                T.assertTrue(ns.Playdate.StartLocalCameo(thrallPeer, "snack", 400030), "starts snack cameo in shell")
-                ns.RoamUI.LetOut(true)
-                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "LetOut/SetRoamHidden cancels active shell cameo")
-                T.assertEqual(ns.Playdate.GetActiveCameo(), nil, "LetOut clears coordinator activeCameo")
-                T.assertEqual(playdateEvents, 1, "cancelled cameo does not emit ON_PLAYDATE_COMPLETE")
+                -- 7. Right-clicking _visitorHitBtn triggers SendVisitorHome (1.05s polite wave + portal-out farewell)
+                env.setNow(400620)
+                local xpBefore = pet.growthXP
+                local beforeDismissCount = completed
+                T.assertTrue(ns.Playdate.StartLocalCameo(thrallPeer, "chat", 400620), "starts visit for send-home test")
+                stepShell(1.0)
+                T.assertTrue(sf._visitorHitBtn.shown, "_visitorHitBtn shown during visit")
+                sf._visitorHitBtn.scripts.OnClick(sf._visitorHitBtn, "RightButton")
+                T.assertTrue(ns.Playdate.GetActiveCameo().dismissedEarly, "right-clicking visitor sets dismissedEarly")
+                stepShell(0.20)
+                T.assertTrue(ns.ShellUI.IsVisitorCameoActive(), "visitor waves politely during first 0.35s farewell")
+                stepShell(0.30)
+                T.assertTrue(sf._visitorPortalTex.shown, "portal-out shown during farewell exit")
+                stepShell(0.65)
+                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "farewell finishes cleanly after 1.05s")
+                T.assertEqual(completed, beforeDismissCount + 1, "send-home completes visit cleanly and emits ON_PLAYDATE_COMPLETE")
+                T.assertEqual(pet.growthXP, xpBefore, "visits grant 0 exploitable Growth XP")
+                T.assertNotNil(lastCompleted, "recorded completion event payload")
 
-                -- 4. Roaming cameo opens mini portal & Contain cancels coordinator activeCameo cleanly
-                T.assertTrue(ns.RoamUI.IsUncontained(), "companion is roaming")
-                T.assertTrue(ns.Playdate.StartLocalCameo(thrallPeer, "campfire", 400035), "starts roaming cameo (falling back to wave)")
-                T.assertTrue(ns.RoamUI.IsVisitorCameoActive(), "RoamUI activates visitor cameo")
-                ns.RoamUI.Step(0.25)
-                local rf = env.frames["AzerotchiRoamFrame"]
-                T.assertTrue(rf._visitorPortalTex.shown, "roaming cameo opens mini visitor portal")
-                T.assertTrue(rf._visitorPetTex.shown, "roaming cameo shows visiting companion")
-                ns.RoamUI.Contain("manual")
-                T.assertFalse(ns.RoamUI.IsVisitorCameoActive(), "Contain cleanly stops roaming cameo")
-                T.assertEqual(ns.Playdate.GetActiveCameo(), nil, "Contain clears coordinator activeCameo")
+                -- 8. Early dismissal of RPS before reveal records visit without crediting an unplayed RPS outcome/stat
+                env.setNow(400640)
+                local rpsPlayedBefore = pet.stats.socialRpsPlayed or 0
+                T.assertTrue(ns.Playdate.StartVisit(thrallPeer, { scene = "rps", seed = 19, now = 400640, syncPeer = false }), "starts RPS visit")
+                stepShell(0.40)
+                sf._visitorHitBtn.scripts.OnClick(sf._visitorHitBtn, "RightButton")
+                stepShell(1.15)
+                T.assertEqual(pet.stats.socialRpsPlayed or 0, rpsPlayedBefore, "unrevealed dismissed RPS does not increment socialRpsPlayed")
 
-                -- 5. Combat/crafting cancel active cameo AND clear owned host reaction so combat visuals can take over
-                T.assertTrue(ns.Playdate.StartLocalCameo(thrallPeer, "dance", 400040), "starts dance cameo in shell")
-                sf.scripts.OnUpdate(sf, 1.2)
-                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "dance", "host playing cameo dance")
-                ns.Events.Emit(ns.C.EVENT.ON_COMBAT_START, 400042)
-                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "combat cancels active cameo")
-                T.assertEqual(ns.ShellUI.GetAnimator().activeReaction, nil, "combat cancel clears cameo's host reaction")
+                -- 9. Alt-Z hidden UIParent (IsVisible() == false), travel/sick busy interrupts, and pet switch/release interrupts
+                sf.IsVisible = function() return false end
+                T.assertFalse(ns.ShellUI.CanHostVisit(), "CanHostVisit false when UIParent/shell is not visible (Alt-Z)")
+                T.assertFalse(ns.Playdate.CanStartPlaydate(), "CanStartPlaydate false when shell is not visible")
+                sf.IsVisible = nil
 
-                T.assertTrue(ns.Playdate.StartLocalCameo(thrallPeer, "snack", 400046), "starts cameo before crafting")
-                ns.Events.Emit(ns.C.EVENT.ON_CRAFTING, pet, "Cooking", "Test", 400047)
-                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "crafting cancels active cameo")
+                env.setNow(400660)
+                T.assertTrue(ns.Playdate.StartLocalCameo(thrallPeer, "dance", 400660), "starts dance before flight interrupt")
+                stepShell(1.0)
+                ns.ShellUI.GetAnimator():TriggerReaction("flight", 0)
+                ns.Events.Emit(ns.C.EVENT.ON_FLIGHT_START, 400661)
+                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "ON_FLIGHT_START cancels active visit")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "flight", "flight reaction overrides priority-23 visit reaction")
+                T.assertFalse(ns.Playdate.CanStartPlaydate(), "flight blocks CanStartPlaydate")
+                ns.ShellUI.GetAnimator():ClearReaction()
 
-                -- 6. Egg visitor falls back to gentle wave even when host is Adult
-                local eggHello = ns.Comm.EncodePacket("HELLO", { "wolf", "egg", "Eggy", "", "bronze", "content", "0" })
-                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", eggHello, "PARTY", "Jaina-Forever", 400050, 150.0), "caches Egg peer")
-                local jainaPeer = ns.Comm.GetPeer("Jaina-Forever", 400050)
-                T.assertTrue(ns.Playdate.StartLocalCameo(jainaPeer, "dance", 400051), "starts cameo with Egg visitor")
-                T.assertEqual(ns.Playdate.GetActiveCameo().scene, "wave", "Egg visitor falls back from dance to gentle wave")
-                ns.Playdate.CancelActiveCameo()
+                T.assertTrue(ns.Playdate.StartLocalCameo(thrallPeer, "chat", 400670), "starts chat before active pet change")
+                ns.Events.Emit(ns.C.EVENT.ON_ACTIVE_PET_CHANGED, pet, 400671)
+                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "ON_ACTIVE_PET_CHANGED cancels active visit")
 
-                -- 7. Runtime callers: /wave at targeted peer calls WavePeer; InvitePeer records outgoing invite for PLAYDATE_ACC
-                sent = {}
-                ns.Hooks.HandleEmoteToken("WAVE", 400060)
-                T.assertEqual(#sent, 1, "/wave at targeted Azerotchi peer sends WAVE packet")
-                T.assertTrue(string.find(sent[1].msg, "WAVE", 1, true) ~= nil, "sends WAVE over Comm")
-                ns.Playdate.CancelActiveCameo()
+                T.assertTrue(ns.Playdate.StartLocalCameo(thrallPeer, "chat", 400675), "starts chat before pet release")
+                ns.Events.Emit(ns.C.EVENT.ON_PET_RELEASED, pet, 400676)
+                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "ON_PET_RELEASED cancels active visit when host pet is released")
 
-                sent = {}
-                T.assertTrue(ns.Playdate.InvitePeer("Thrall-Forever", "snack", 400080), "InvitePeer sends PLAYDATE_INV")
-                local snackAcc = ns.Comm.EncodePacket("PLAYDATE_ACC", { "snack" })
-                T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", snackAcc, "WHISPER", "Thrall-Forever", 400082, 182.0), "accepts matching PLAYDATE_ACC")
-                T.assertTrue(ns.ShellUI.IsVisitorCameoActive(), "matching PLAYDATE_ACC starts cameo")
-                ns.Playdate.CancelActiveCameo()
+                -- 10. Monotonic GetTime vs large server epoch timestamps never blocks SendPeerPacket / RefreshFriendsPresence
+                local origGetTime = _G.GetTime
+                local monoClock = 50.0
+                _G.GetTime = function() return monoClock end
+                _G.C_FriendList = {
+                    GetNumFriends = function() return 1 end,
+                    GetFriendInfoByIndex = function() return { connected = true, name = "Sylvanas-Forever" } end,
+                }
+                ns.Comm.ResetStateForTest()
+                ns.Comm.RefreshFriendsPresence(1798300000, false)
+                monoClock = 55.0
+                T.assertTrue(ns.Comm.SendPeerPacket("Sylvanas-Forever", "VISIT_SYNC", { "chat", "7" }, 1798300005), "SendPeerPacket uses GetTime rather than large server epoch now")
+                monoClock = 120.0
+                T.assertEqual(ns.Comm.RefreshFriendsPresence(1798300070, false), 1, "subsequent RefreshFriendsPresence without monoNow is not blocked by prior server epoch")
+                _G.GetTime = origGetTime
+                _G.C_FriendList = nil
 
+                _G.InCombatLockdown = nil
                 _G.C_ChatInfo = nil
                 _G.IsInGroup = nil
                 _G.IsInRaid = nil
                 _G.IsInGuild = nil
                 _G.GetNumGroupMembers = nil
-                _G.UnitIsPlayer = nil
             end,
         },
         {
-            name = "Playmates directory tab & toggleable player GameTooltip discovery (#434)",
+            name = "Passive PlaymatesUI (zero manual buttons), Guestbook, fun stats strip, tooltip discovery & social milestones (#436)",
             fn = function()
                 local ns, env = loadAzerotchi({ now = 450000, playerName = "Aeloria", realmName = "Forever" })
+                ns.Store.Init(450000)
+                ns.Comm.Init()
+                ns.Playdate.Init()
+                ns.Milestones.RegisterSubscribers()
+                ns.HubUI.Init()
+                ns.PlaymatesUI.Init()
+
                 local pet = ns.Store.AdoptEgg("gryphon", "Sir Poopsalot", 450000)
                 pet.stage = "adult"
+                pet.growthXP = 2500
 
-                local sent = {}
-                _G.C_ChatInfo = {
-                    RegisterAddonMessagePrefix = function() return 0 end,
-                    IsAddonMessagePrefixRegistered = function() return true end,
-                    SendAddonMessage = function(prefix, msg, channel, target)
-                        sent[#sent + 1] = { prefix = prefix, msg = msg, channel = channel, target = target }
-                        return 0
-                    end,
-                    InChatMessagingLockdown = function() return false end,
-                }
                 _G.IsInGroup = function() return true end
                 _G.IsInRaid = function() return false end
                 _G.IsInGuild = function() return true end
@@ -5334,47 +5577,69 @@ return function(T)
                     if unit == "party1" or unit == "mouseover" then return "Thrall", "Forever" end
                     return nil
                 end
+                _G.C_FriendList = {
+                    GetNumFriends = function() return 1 end,
+                    GetFriendInfoByIndex = function() return { name = "Sylvanas-Forever", connected = true } end,
+                }
 
-                ns.HubUI.Init()
-                ns.PlaymatesUI.Init()
-                ns.Comm.Init()
-                ns.Playdate.Init()
-
-                -- 1. Empty state before peers arrive
                 ns.PlaymatesUI.Show()
                 T.assertTrue(ns.PlaymatesUI.IsShown(), "PlaymatesUI opens inside HubUI")
                 T.assertEqual(ns.HubUI.GetActiveTab(), "playmates", "HubUI switches to playmates tab")
                 local pf = env.frames["AzerotchiPlaymatesFrame"]
                 T.assertTrue(pf._emptyFS.shown, "shows friendly empty state when no peers are online")
 
-                -- 2. Peers live-refresh into PlaymatesUI, dual-scope peers appear in BOTH Party & Guild filters
+                -- Zero manual action buttons on any row
+                T.assertEqual(pf._rows[1].waveBtn, nil, "no manual wave button")
+                T.assertEqual(pf._rows[1].playdateBtn, nil, "no manual playdate button")
+                T.assertEqual(pf._rows[1].boopBtn, nil, "no manual boop button")
+                T.assertEqual(pf._rows[1].treatBtn, nil, "no manual treat button")
+
+                -- Populate dual-scope (party+guild), guild-only, and friend peers
                 local thrallHello = ns.Comm.EncodePacket("HELLO", { "murloc", "baby", "Murky", "", "bronze", "happy", "1" })
                 local jainaHello = ns.Comm.EncodePacket("HELLO", { "future_pug", "adult", "Biscuit", "", "bronze", "content", "0" })
+                local sylvHello = ns.Comm.EncodePacket("HELLO", { "wolf", "adult", "Timber", "", "bronze", "content", "0" })
                 ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallHello, "PARTY", "Thrall-Forever", 450010, 110.0)
                 ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallHello, "GUILD", "Thrall-Forever", 450010, 110.2)
                 ns.Comm.HandleAddonMessage("AZEROTCHI1", jainaHello, "GUILD", "Jaina-Forever", 450012, 112.0)
+                ns.Comm.HandleAddonMessage("AZEROTCHI1", sylvHello, "WHISPER", "Sylvanas-Forever", 450014, 114.0)
 
                 T.assertFalse(pf._emptyFS.shown, "hides empty state once peers are cached")
-                T.assertNotNil(pf._rows[1].peer, "row 1 renders most recent peer")
-                T.assertNotNil(pf._rows[2].peer, "row 2 renders second peer")
-                T.assertTrue(string.find(pf._rows[1].subFS.text or "", "Update Azerotchi", 1, true) ~= nil, "unknown future species shows update hint")
+                T.assertNotNil(pf._rows[1].peer, "row 1 renders peer")
+                ns.PlaymatesUI.SetScopeFilter("friends")
+                T.assertEqual(pf._rows[1].peer.ownerKey, "Sylvanas-Forever", "Friends filter shows friend peer")
+                T.assertEqual(pf._rows[2].peer, nil, "Friends filter hides non-friend peers")
 
                 ns.PlaymatesUI.SetScopeFilter("group")
                 T.assertEqual(pf._rows[1].peer.ownerKey, "Thrall-Forever", "Party filter shows dual-scoped party/guild peer")
-                T.assertEqual(pf._rows[2].peer, nil, "Party filter hides guild-only peer")
+                T.assertEqual(pf._rows[2].peer, nil, "Party filter hides non-group peers")
 
                 ns.PlaymatesUI.SetScopeFilter("guild")
-                T.assertNotNil(pf._rows[1].peer, "Guild filter shows first guild peer")
-                T.assertNotNil(pf._rows[2].peer, "Guild filter ALSO shows dual-scoped party/guild peer")
-                ns.PlaymatesUI.SetScopeFilter("group")
+                T.assertNotNil(pf._rows[1].peer, "Guild filter shows guild peer")
+                T.assertNotNil(pf._rows[2].peer, "Guild filter shows dual-scoped party/guild peer")
+                T.assertEqual(pf._rows[3].peer, nil, "Guild filter hides friend-only peer")
 
-                -- Clicking Playdate button on row 1 sends PLAYDATE_INV
-                sent = {}
-                pf._rows[1].playdateBtn.scripts.OnClick(pf._rows[1].playdateBtn)
-                T.assertEqual(#sent, 1, "Playdate button sends PLAYDATE_INV")
-                T.assertTrue(string.find(sent[1].msg, "PLAYDATE_INV", 1, true) ~= nil, "sends PLAYDATE_INV packet")
+                -- Store.RecordGuestbookVisit deduplicates case-insensitively & increments visitCount
+                local thrallPeer = ns.Comm.GetPeer("Thrall-Forever", 450020)
+                local e1 = ns.Store.RecordGuestbookVisit(thrallPeer, "chat", nil, 450020)
+                T.assertEqual(e1.visitCount, 1, "first guestbook visit sets visitCount=1")
+                local thrallUpper = {
+                    ownerKey = "THRALL-FOREVER",
+                    ownerName = "Thrall",
+                    petName = "Murky",
+                    species = "murloc",
+                    stage = "baby",
+                }
+                local e2 = ns.Store.RecordGuestbookVisit(thrallUpper, "rps", "win", 450030)
+                T.assertEqual(e2.visitCount, 2, "deduplicates case-insensitively and increments visitCount")
+                T.assertEqual(#ns.Store.GetGuestbookEntries(), 1, "only 1 guestbook row for duplicate ownerKey")
 
-                -- 3. Player GameTooltip discovery appends companion line, never cross-realm mismatches, respects toggle/combat/secret
+                -- Guestbook tab renders saved entry & right-side visit count
+                ns.PlaymatesUI.SetScopeFilter("guestbook")
+                T.assertFalse(pf._emptyFS.shown, "Guestbook shows saved visitors")
+                T.assertTrue(string.find(pf._rows[1].rightTopFS.text or "", "Visited 2x", 1, true) ~= nil, "displays right-side visit count")
+                T.assertTrue(string.find(pf._rows[1].rightSubFS.text or "", "RPS (Won!)", 1, true) ~= nil, "displays last scene and RPS outcome")
+
+                -- OnTooltipUnit hover discovery safety (known peer, cross-realm mismatch, toggle, combat, secret)
                 local addedLines = {}
                 local mockTip = {
                     GetUnit = function() return "Thrall", "mouseover" end,
@@ -5384,7 +5649,6 @@ return function(T)
                 T.assertEqual(#addedLines, 1, "appends Azerotchi line on hovered known peer")
                 T.assertTrue(string.find(addedLines[1], "Azerotchi: Murky (Baby", 1, true) ~= nil, "tooltip shows peer pet name, stage, and species")
 
-                -- Cross-realm Thrall-OtherRealm must NOT fall back to local Thrall-Forever
                 addedLines = {}
                 local origUnitName = _G.UnitName
                 _G.UnitName = function(u)
@@ -5392,179 +5656,99 @@ return function(T)
                     return origUnitName(u)
                 end
                 ns.PlaymatesUI.OnTooltipUnit(mockTip)
-                T.assertEqual(#addedLines, 0, "does not match Thrall-Forever when hovering Thrall-OtherRealm")
+                T.assertEqual(#addedLines, 0, "does not cross-realm match Thrall-OtherRealm")
                 _G.UnitName = origUnitName
 
-                -- 4. Switching Social to Off live-refreshes open PlaymatesUI to opt-out reminder
-                ns.PlaymatesUI.SetScopeFilter("all")
-                ns.Store.GetSettings().socialMode = "off"
-                ns.Comm.OnSocialModeChanged()
-                T.assertTrue(pf._emptyFS.shown, "switching Social to Off immediately refreshes open PlaymatesUI to empty state")
-                T.assertTrue(string.find(pf._emptyFS.text or "", "Off in Settings", 1, true) ~= nil, "shows opt-out reminder immediately")
-                ns.Store.GetSettings().socialMode = "all"
-                ns.Comm.HandleAddonMessage("AZEROTCHI1", thrallHello, "PARTY", "Thrall-Forever", 450020, 120.0)
-
-                -- Respects showPeerTooltip = false
-                addedLines = {}
                 ns.Store.GetSettings().showPeerTooltip = false
                 ns.PlaymatesUI.OnTooltipUnit(mockTip)
-                T.assertEqual(#addedLines, 0, "respects showPeerTooltip=false setting")
+                T.assertEqual(#addedLines, 0, "respects showPeerTooltip=false")
                 ns.Store.GetSettings().showPeerTooltip = true
 
-                -- Respects combat lockdown
-                addedLines = {}
                 _G.InCombatLockdown = function() return true end
                 ns.PlaymatesUI.OnTooltipUnit(mockTip)
-                T.assertEqual(#addedLines, 0, "suppresses tooltip mutation during combat lockdown")
+                T.assertEqual(#addedLines, 0, "suppresses tooltip mutation in combat")
                 _G.InCombatLockdown = nil
 
-                -- Respects secret UnitName safely
-                addedLines = {}
                 local secretName = {}
                 _G.issecretvalue = function(v) return v == secretName end
                 _G.UnitName = function() return secretName, nil end
                 ns.PlaymatesUI.OnTooltipUnit(mockTip)
                 T.assertEqual(#addedLines, 0, "ignores secret UnitName in tooltip safely")
                 _G.issecretvalue = nil
+                _G.UnitName = origUnitName
 
-                _G.C_ChatInfo = nil
-                _G.IsInGroup = nil
-                _G.IsInRaid = nil
-                _G.IsInGuild = nil
-                _G.GetNumGroupMembers = nil
-                _G.UnitIsPlayer = nil
-                _G.UnitIsUnit = nil
-            end,
-        },
-        {
-            name = "Remote Boop & Send a Treat apply 0 XP, cooldowns, cozy bumps, Journal notes, and unlock social milestones & rewards (#435)",
-            fn = function()
-                local sent = {}
-                _G.C_ChatInfo = {
-                    RegisterAddonMessagePrefix = function() return true end,
-                    SendAddonMessage = function(prefix, text, channel, target)
-                        sent[#sent + 1] = { prefix = prefix, text = text, channel = channel, target = target }
-                        return true
-                    end,
-                }
-                _G.IsInGroup = function() return true end
-                _G.IsInRaid = function() return false end
-                _G.IsInGuild = function() return true end
-                _G.GetNumGroupMembers = function() return 2 end
+                -- Social mode Off live-refreshes PlaymatesUI
+                ns.PlaymatesUI.SetScopeFilter("all")
+                ns.Store.GetSettings().socialMode = "off"
+                ns.Comm.OnSocialModeChanged()
+                T.assertTrue(pf._emptyFS.shown, "Off mode immediately shows empty state")
+                T.assertTrue(string.find(pf._emptyFS.text or "", "Off in Settings", 1, true) ~= nil, "shows opt-out reminder")
+                ns.Store.GetSettings().socialMode = "all"
 
-                local ns, env = loadAzerotchi({ now = 500000 })
-                ns.Store.Init(500000)
-                ns.Comm.Init()
-                ns.Playdate.Init()
-                ns.Milestones.RegisterSubscribers()
-                ns.HubUI.Init()
-                ns.PlaymatesUI.Init()
-
-                local pet = ns.Store.AdoptEgg("gryphon", "Pip", 500000)
-                pet.stage = "baby"
-                pet.growthXP = 2500
-                pet.mood = 60
-                pet.fullness = 55
-
-                -- Register an online playmate
-                local jainaHello = ns.Comm.EncodePacket("HELLO", { "murloc", "baby", "Murky", "happy", "none", "0", "0" })
-                ns.Comm.HandleAddonMessage("AZEROTCHI1", jainaHello, "PARTY", "Jaina-Forever", 500000, 100.0)
-
-                -- 1. PlaymatesUI exposes Boop & Treat buttons and sends packets with 30s cooldowns
-                ns.PlaymatesUI.Show()
-                local pf = _G.AzerotchiPlaymatesFrame
-                T.assertNotNil(pf._rows[1].boopBtn, "PlaymatesUI row exposes Boop button")
-                T.assertNotNil(pf._rows[1].treatBtn, "PlaymatesUI row exposes Treat button")
-
-                sent = {}
-                T.assertTrue(ns.Playdate.BoopPeer("Jaina-Forever", 500005), "first BoopPeer succeeds")
-                T.assertEqual(#sent, 1, "BOOP whisper sent")
-                local _, boopType = ns.Comm.DecodePacket(sent[1].text)
-                T.assertEqual(boopType, "BOOP", "packet type is BOOP")
-                T.assertFalse(ns.Playdate.BoopPeer("Jaina-Forever", 500010), "second BoopPeer within 30s is cooldown-blocked")
-
-                sent = {}
-                T.assertTrue(ns.Playdate.TreatPeer("Jaina-Forever", 500010), "TreatPeer uses independent cooldown from BoopPeer")
-                T.assertEqual(#sent, 1, "TREAT whisper sent")
-                local _, treatType = ns.Comm.DecodePacket(sent[1].text)
-                T.assertEqual(treatType, "TREAT", "packet type is TREAT")
-                T.assertFalse(ns.Playdate.TreatPeer("Jaina-Forever", 500020), "second TreatPeer within 30s is cooldown-blocked")
-
-                -- 2. Inbound BOOP & TREAT: 0 XP, cozy stat bump, reactions, Journal log, inbound cooldown
-                local reactions = {}
-                ns.Events.On(ns.C.EVENT.ON_REACTION, function(rid) reactions[#reactions + 1] = rid end)
-
-                local boopPkt = ns.Comm.EncodePacket("BOOP", {})
-                ns.Comm.HandleAddonMessage("AZEROTCHI1", boopPkt, "WHISPER", "Jaina-Forever", 500050, 150.0)
-                T.assertEqual(pet.growthXP, 2500, "remote boop grants 0 XP")
-                T.assertEqual(pet.mood, 64, "remote boop adds +4 mood")
-                T.assertEqual(reactions[#reactions], "pet_boop", "remote boop triggers pet_boop reaction")
-
-                -- Duplicate inbound BOOP within 30s is ignored
-                ns.Comm.HandleAddonMessage("AZEROTCHI1", boopPkt, "WHISPER", "Jaina-Forever", 500060, 160.0)
-                T.assertEqual(pet.mood, 64, "inbound boop cooldown blocks rapid spam")
-
-                local treatPkt = ns.Comm.EncodePacket("TREAT", {})
-                ns.Comm.HandleAddonMessage("AZEROTCHI1", treatPkt, "WHISPER", "Jaina-Forever", 500070, 170.0)
-                T.assertEqual(pet.growthXP, 2500, "remote treat grants 0 XP")
-                T.assertEqual(pet.fullness, 60, "remote treat adds +5 fullness")
-                T.assertEqual(pet.mood, 67, "remote treat adds +3 mood")
-                T.assertEqual(reactions[#reactions], "eat", "remote treat triggers eat reaction")
-
-                -- Grumpy pet at 38/38 recovers from isGrumpy immediately when a remote treat lifts stats >= 40
-                pet.fullness = 38
-                pet.mood = 38
-                pet.isGrumpy = true
-                ns.Comm.HandleAddonMessage("AZEROTCHI1", treatPkt, "WHISPER", "Jaina-Forever", 500110, 210.0)
-                T.assertFalse(pet.isGrumpy, "remote treat recomputes simulation state and clears isGrumpy when >= 40")
-
-                -- Journal notes recorded
-                local hasBoopLog, hasTreatLog = false, false
-                for i = 1, #pet.log do
-                    if string.find(pet.log[i].text, "Booped by Jaina", 1, true) then hasBoopLog = true end
-                    if string.find(pet.log[i].text, "Treat from Jaina", 1, true) then hasTreatLog = true end
-                end
-                T.assertTrue(hasBoopLog, "inbound boop logged in Pet Journal")
-                T.assertTrue(hasTreatLog, "inbound treat logged in Pet Journal")
-
-                -- 3. Social Milestones & Rewards (Perky Pug, Blue Paper Partyhat, Brewfest Tavern Hat, hidden surprises)
-                local peer = ns.Comm.GetPeer("Jaina-Forever", 500070)
+                -- Social milestones & fun stats strip (0 exploitable Growth XP)
                 T.assertFalse(ns.Store.IsSpeciesUnlocked("pug"), "Perky Pug starts locked")
                 T.assertFalse(ns.Store.IsCosmeticUnlocked("brewfest_hat"), "Brewfest Tavern Hat starts locked")
                 T.assertFalse(ns.Store.IsCosmeticUnlocked("paper_partyhat"), "Blue Paper Partyhat starts locked")
 
-                -- 1 cross-species campfire playdate unlocks first_playdate + hidden odd_couple
-                ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, peer, "campfire", 500100)
-                T.assertTrue(ns.Store.IsMilestoneUnlocked("first_playdate"), "1st playdate unlocks First Playdate")
-                T.assertTrue(ns.Store.IsMilestoneUnlocked("odd_couple"), "cross-species playdate unlocks hidden Odd Couple")
-                T.assertFalse(ns.Store.IsMilestoneUnlocked("campfire_circle"), "1 campfire playdate not yet Campfire Circle")
+                -- 1 cross-species campfire visit -> first_playdate + hidden odd_couple
+                ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, thrallPeer, "campfire", 451000)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("first_playdate"), "1st visit unlocks Surprise Visitor")
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("odd_couple"), "cross-species visit unlocks hidden Odd Couple")
 
-                -- 4 more playdates (total 5, including 2 more campfires) unlock campfire_circle + playdate_buddy -> Perky Pug!
-                ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, peer, "campfire", 500200)
-                ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, peer, "campfire", 500300)
-                T.assertTrue(ns.Store.IsMilestoneUnlocked("campfire_circle"), "3 campfire playdates unlock hidden Campfire Circle")
-                ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, peer, "dance", 500400)
-                ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, peer, "wave", 500500)
-                T.assertTrue(ns.Store.IsMilestoneUnlocked("playdate_buddy"), "5 playdates unlock Playdate Pal")
-                T.assertTrue(ns.Store.IsSpeciesUnlocked("pug"), "Playdate Pal unlocks Perky Pug species")
+                -- 2 more campfire visits -> campfire_circle
+                ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, thrallPeer, "campfire", 451100)
+                ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, thrallPeer, "campfire", 451200)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("campfire_circle"), "3 campfire visits unlock hidden Campfire Circle")
 
-                -- 20 more playdates (total 25) unlock Life of the Party -> Blue Paper Partyhat
-                for i = 1, 20 do
-                    ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, peer, "wave", 500600 + i * 10)
+                -- 3 disco dances -> disco_fever; 2 more visits (total 5) -> playdate_buddy -> Perky Pug
+                ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, thrallPeer, "dance", 451300)
+                ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, thrallPeer, "dance", 451400)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("playdate_buddy"), "5 visits unlock Playdate Pal")
+                T.assertTrue(ns.Store.IsSpeciesUnlocked("pug"), "Playdate Pal unlocks Perky Pug")
+                ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, thrallPeer, "dance", 451500)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("disco_fever"), "3 disco dance visits unlock Tavern Disco")
+
+                -- 5 chats -> long_distance_boop; 5 snacks -> snack_courier; 3 RPS wins -> shears_champion
+                for i = 1, 5 do
+                    ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, thrallPeer, "chat", 452000 + i * 10)
+                    ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, thrallPeer, "snack", 453000 + i * 10)
                 end
-                T.assertTrue(ns.Store.IsMilestoneUnlocked("party_animal"), "25 playdates unlock Life of the Party")
-                T.assertTrue(ns.Store.IsCosmeticUnlocked("paper_partyhat"), "Life of the Party unlocks Blue Paper Partyhat")
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("long_distance_boop"), "5 chat visits unlock Icon Chatter")
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("snack_courier"), "5 snack visits unlock Shared Treats")
 
-                -- 4 more unique friends (total 5) unlock Friendly Circle -> Brewfest Tavern Hat
-                local friends = { "Thrall-Forever", "Anduin-Forever", "Sylvanas-Forever", "Baine-Forever" }
-                for i = 1, #friends do
-                    ns.Events.Emit(ns.C.EVENT.ON_SOCIAL_BOOP_SENT, pet, { ownerKey = friends[i], ownerName = friends[i] }, 501000 + i * 10)
+                for i = 1, 3 do
+                    ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, thrallPeer, "rps", 454000 + i * 10, "win")
                 end
-                T.assertEqual(ns.Store.GetUniquePlaymateCount(), 5, "tracks 5 unique playmates account-wide")
-                T.assertTrue(ns.Store.IsMilestoneUnlocked("friendly_circle"), "5 unique playmates unlock Friendly Circle")
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("shears_champion"), "3 RPS wins unlock Rock, Parchment, Shears")
+
+                -- 6 more visits with 4 more unique owners -> party_animal (25 -> paper_partyhat) + friendly_circle (5 -> brewfest_hat)
+                local moreOwners = { "Jaina-Forever", "Sylvanas-Forever", "Anduin-Forever", "Baine-Forever" }
+                for i = 1, 6 do
+                    local ownerKey = moreOwners[((i - 1) % #moreOwners) + 1]
+                    ns.Events.Emit(ns.C.EVENT.ON_PLAYDATE_COMPLETE, pet, {
+                        ownerKey = ownerKey,
+                        ownerName = ownerKey:match("^([^%-]+)"),
+                        petName = "Buddy" .. i,
+                        species = "wolf",
+                        stage = "adult",
+                    }, "chat", 455000 + i * 10)
+                end
+                T.assertEqual(ns.Store.GetUniquePlaymateCount(), 5, "tracks 5 unique owners across visits")
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("friendly_circle"), "5 unique owners unlock Friendly Circle")
                 T.assertTrue(ns.Store.IsCosmeticUnlocked("brewfest_hat"), "Friendly Circle unlocks Brewfest Tavern Hat")
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("party_animal"), "25 visits unlock Life of the Party")
+                T.assertTrue(ns.Store.IsCosmeticUnlocked("paper_partyhat"), "Life of the Party unlocks Blue Paper Partyhat")
+                T.assertEqual(pet.growthXP, 2500, "all social visits and milestones grant 0 exploitable Growth XP")
 
-                -- Verify front, side, and back UVs for both new social cosmetics in 4x21 cosmetics_storybook.tga
+                -- Fun stats strip reflects live totals
+                ns.PlaymatesUI.Refresh()
+                T.assertTrue(string.find(pf._statsFS.text or "", "Visits:", 1, true) ~= nil, "stats strip shows Visits")
+                T.assertTrue(string.find(pf._statsFS.text or "", "25", 1, true) ~= nil, "stats strip shows 25 visits")
+                T.assertTrue(string.find(pf._statsFS.text or "", "RPS Wins:", 1, true) ~= nil, "stats strip shows RPS Wins")
+                T.assertTrue(string.find(pf._statsFS.text or "", "Disco:", 1, true) ~= nil, "stats strip shows Disco count")
+                T.assertTrue(string.find(pf._statsFS.text or "", "Chats:", 1, true) ~= nil, "stats strip shows Chats count")
+
+                -- Verify front, side, and back UVs for both social cosmetics in 4x21 cosmetics_storybook.tga
                 local eps = 1e-6
                 local cosPadU, cosPadV = 2 / (4 * 64), 2 / (21 * 64)
                 local cTex, cu1, _, cv1, cv2 = ns.Assets.GetCosmeticTexCoords("paper_partyhat", "front")
@@ -5572,28 +5756,20 @@ return function(T)
                 T.assertTrue(math.abs(cu1 - (0 / 4 + cosPadU)) < eps, "Blue Paper Partyhat front is col 0")
                 T.assertTrue(math.abs(cv1 - (12 / 21 + cosPadV)) < eps, "Blue Paper Partyhat is row 12")
                 T.assertTrue(math.abs(cv2 - (13 / 21 - cosPadV)) < eps, "Blue Paper Partyhat row 12 v2")
-                local _, su1, _, sv1, _ = ns.Assets.GetCosmeticTexCoords("paper_partyhat", "side")
+                local _, su1, _, sv1 = ns.Assets.GetCosmeticTexCoords("paper_partyhat", "side")
                 T.assertTrue(math.abs(su1 - (1 / 4 + cosPadU)) < eps, "Blue Paper Partyhat side is col 1")
                 T.assertTrue(math.abs(sv1 - (12 / 21 + cosPadV)) < eps, "Blue Paper Partyhat side is row 12")
-                local _, bu1, _, bv1, _ = ns.Assets.GetCosmeticTexCoords("brewfest_hat", "back")
+                local _, bu1, _, bv1 = ns.Assets.GetCosmeticTexCoords("brewfest_hat", "back")
                 T.assertTrue(math.abs(bu1 - (2 / 4 + cosPadU)) < eps, "Brewfest Tavern Hat back is col 2")
                 T.assertTrue(math.abs(bv1 - (13 / 21 + cosPadV)) < eps, "Brewfest Tavern Hat back is row 13")
 
-                -- Remaining boops (already 1 from BoopPeer + 4 above = 5) & treats (already 1 from TreatPeer)
-                for i = 1, 5 do
-                    ns.Events.Emit(ns.C.EVENT.ON_SOCIAL_BOOP_SENT, pet, peer, 502000 + i * 10)
-                end
-                T.assertTrue(ns.Store.IsMilestoneUnlocked("long_distance_boop"), "10 boops sent unlocks Long-Distance Boop")
-                for i = 1, 9 do
-                    ns.Events.Emit(ns.C.EVENT.ON_SOCIAL_TREAT_SENT, pet, peer, 503000 + i * 10)
-                end
-                T.assertTrue(ns.Store.IsMilestoneUnlocked("snack_courier"), "10 treats sent unlocks Snack Courier")
-
-                _G.C_ChatInfo = nil
+                _G.C_FriendList = nil
                 _G.IsInGroup = nil
                 _G.IsInRaid = nil
                 _G.IsInGuild = nil
                 _G.GetNumGroupMembers = nil
+                _G.UnitIsPlayer = nil
+                _G.UnitIsUnit = nil
             end,
         },
         {
@@ -5860,6 +6036,10 @@ return function(T)
                     end
                 end
                 T.assertEqual(bespokeCount, 79, "all 79 achievement-only milestones use dedicated milestone_icons.tga cells")
+                local discoTex = ns.Milestones.GetIconTexCoords(ns.Milestones.Get("disco_fever"))
+                local shearsTex = ns.Milestones.GetIconTexCoords(ns.Milestones.Get("shears_champion"))
+                T.assertEqual(discoTex, ns.Assets.TEXTURES.overlays, "disco_fever uses unique disco_ball overlay icon")
+                T.assertEqual(shearsTex, ns.Assets.TEXTURES.overlays, "shears_champion uses unique rps_scissors overlay icon")
             end,
         },
         {

@@ -46,7 +46,7 @@ local TABS = {
     {
         id = "playmates",
         label = "Playmates",
-        tip = "See online party and guildmates running Azerotchi and start playdates.",
+        tip = "Browse nearby companions, your visitor guestbook, and fun visit stats.",
         iconKind = "overlay",
         iconId = "heart",
     },
@@ -135,6 +135,13 @@ local function syncHeaderSubtitle()
             return
         end
     elseif activeTab == "playmates" then
+        local scope = ns.PlaymatesUI and ns.PlaymatesUI.GetScopeFilter and ns.PlaymatesUI.GetScopeFilter() or "all"
+        if scope == "guestbook" then
+            local entries = (ns.Store and ns.Store.GetGuestbookEntries and ns.Store.GetGuestbookEntries()) or {}
+            local n = #entries
+            countFS:SetText("|cffffe270" .. tostring(n) .. "|r " .. (n == 1 and "Visitor" or "Visitors"))
+            return
+        end
         local n = ns.Comm and ns.Comm.GetPeerCount and ns.Comm.GetPeerCount() or 0
         countFS:SetText("|cffffe270" .. tostring(n) .. "|r " .. (n == 1 and "Playmate" or "Playmates"))
         return

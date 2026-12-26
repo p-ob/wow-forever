@@ -1450,14 +1450,14 @@ Milestones.CATALOG = {
         end,
     },
     -- =========================================================================
-    -- SOCIAL & PLAYDATES (#435 / #309 — Optional, never blocks solo 1-60)
+    -- SOCIAL & AMBIENT COMPANION VISITS (#436 / #309 — Optional, never blocks solo 1-60)
     -- =========================================================================
     {
         id = "first_playdate",
-        name = "First Playdate",
+        name = "Surprise Visitor",
         category = "Social",
         rarity = "common",
-        desc = "Complete your first companion playdate.",
+        desc = "Share your first companion visit.",
         statKey = STAT.PLAYDATES,
         target = 1,
         iconOverlay = "wave",
@@ -1467,7 +1467,7 @@ Milestones.CATALOG = {
         name = "Playdate Pal",
         category = "Social",
         rarity = "rare",
-        desc = "Complete 5 companion playdates.",
+        desc = "Share 5 companion visits.",
         statKey = STAT.PLAYDATES,
         target = 5,
         rewardSpeciesId = "pug",
@@ -1477,7 +1477,7 @@ Milestones.CATALOG = {
         name = "Life of the Party",
         category = "Social",
         rarity = "epic",
-        desc = "Complete 25 companion playdates.",
+        desc = "Share 25 companion visits.",
         statKey = STAT.PLAYDATES,
         target = 25,
         cosmetic = {
@@ -1497,7 +1497,7 @@ Milestones.CATALOG = {
         name = "Friendly Circle",
         category = "Social",
         rarity = "uncommon",
-        desc = "Share playdates, boops, or treats with 5 different Azerotchi owners.",
+        desc = "Share companion visits with 5 different Azerotchi owners.",
         target = 5,
         cosmetic = {
             id = "brewfest_hat",
@@ -1516,23 +1516,49 @@ Milestones.CATALOG = {
     },
     {
         id = "long_distance_boop",
-        name = "Long-Distance Boop",
+        name = "Icon Chatter",
         category = "Social",
         rarity = "common",
-        desc = "Send 10 friendly remote boops to friends' companions.",
-        statKey = STAT.SOCIAL_BOOPS_SENT,
-        target = 10,
+        desc = "Share 5 icon-bubble chats with visiting companions.",
+        target = 5,
         iconOverlay = "heart",
+        evaluator = function(pet)
+            local st = pet and pet.stats
+            return st and ((st.socialChats or 0) + (st.socialBoopsSent or 0)) or 0
+        end,
     },
     {
         id = "snack_courier",
-        name = "Snack Courier",
+        name = "Shared Treats",
         category = "Social",
         rarity = "uncommon",
-        desc = "Send 10 cozy treats to friends' companions.",
-        statKey = STAT.SOCIAL_TREATS_SENT,
-        target = 10,
+        desc = "Share 5 snack visits with visiting companions.",
+        target = 5,
         iconOverlay = "snack",
+        evaluator = function(pet)
+            local st = pet and pet.stats
+            return st and ((st.socialSnacks or 0) + (st.socialTreatsSent or 0)) or 0
+        end,
+    },
+    {
+        id = "disco_fever",
+        name = "Tavern Disco",
+        category = "Social",
+        rarity = "rare",
+        desc = "Share 3 disco dance parties during companion visits.",
+        statKey = STAT.SOCIAL_DANCES,
+        target = 3,
+        iconOverlay = "disco_ball",
+    },
+    {
+        id = "shears_champion",
+        name = "Rock, Parchment, Shears",
+        category = "Social",
+        rarity = "uncommon",
+        desc = "Win 3 games of Rock, Paper, Scissors during companion visits.",
+        statKey = STAT.SOCIAL_RPS_WINS,
+        target = 3,
+        iconOverlay = "rps_scissors",
     },
     {
         id = "campfire_circle",
@@ -1540,7 +1566,7 @@ Milestones.CATALOG = {
         category = "Social",
         rarity = "rare",
         hidden = true,
-        desc = "Share 3 campfire playdates with another Azerotchi owner.",
+        desc = "Share 3 campfire visits with another Azerotchi owner.",
         statKey = STAT.SOCIAL_CAMPFIRES,
         target = 3,
         iconOverlay = "campfire",
@@ -1551,7 +1577,7 @@ Milestones.CATALOG = {
         category = "Social",
         rarity = "uncommon",
         hidden = true,
-        desc = "Complete a playdate with a companion of a different species.",
+        desc = "Share a visit with a companion of a different species.",
         statKey = STAT.SOCIAL_CROSS_SPECIES,
         target = 1,
         iconOverlay = "sparkle",
@@ -2189,21 +2215,39 @@ function Milestones.RegisterSubscribers()
         bumpAndCheck(pet, loadout, 1, ts)
     end)
 
-    E.On(EV.ON_PLAYDATE_COMPLETE, function(pet, peer, scene, ts)
+    E.On(EV.ON_PLAYDATE_COMPLETE, function(pet, peer, scene, ts, outcome)
         if not pet then
             return
         end
-        if peer and peer.ownerKey and ns.Store and ns.Store.RecordSocialPlaymate then
-            ns.Store.RecordSocialPlaymate(peer.ownerKey, ts)
+        if peer and peer.ownerKey and ns.Store then
+            if ns.Store.RecordGuestbookVisit then
+                ns.Store.RecordGuestbookVisit(peer, scene, outcome, ts)
+            elseif ns.Store.RecordSocialPlaymate then
+                ns.Store.RecordSocialPlaymate(peer.ownerKey, ts)
+            end
         end
-        if scene == "campfire" and ns.Store and ns.Store.IncrementPetStat then
-            ns.Store.IncrementPetStat(pet, STAT.SOCIAL_CAMPFIRES, 1)
-        end
-        if peer and peer.species and peer.species ~= "mystery" and not peer.unknownSpecies
-            and pet.species and pet.species ~= peer.species
-            and ns.Store and ns.Store.IncrementPetStat
-        then
-            ns.Store.IncrementPetStat(pet, STAT.SOCIAL_CROSS_SPECIES, 1)
+        if ns.Store and ns.Store.IncrementPetStat then
+            if scene == "campfire" then
+                ns.Store.IncrementPetStat(pet, STAT.SOCIAL_CAMPFIRES, 1)
+            elseif scene == "chat" then
+                ns.Store.IncrementPetStat(pet, STAT.SOCIAL_CHATS, 1)
+            elseif scene == "snack" then
+                ns.Store.IncrementPetStat(pet, STAT.SOCIAL_SNACKS, 1)
+            elseif scene == "dance" then
+                ns.Store.IncrementPetStat(pet, STAT.SOCIAL_DANCES, 1)
+            elseif scene == "rps" then
+                if outcome ~= nil then
+                    ns.Store.IncrementPetStat(pet, STAT.SOCIAL_RPS_PLAYED, 1)
+                    if outcome == "win" then
+                        ns.Store.IncrementPetStat(pet, STAT.SOCIAL_RPS_WINS, 1)
+                    end
+                end
+            end
+            if peer and peer.species and peer.species ~= "mystery" and not peer.unknownSpecies
+                and pet.species and pet.species ~= peer.species
+            then
+                ns.Store.IncrementPetStat(pet, STAT.SOCIAL_CROSS_SPECIES, 1)
+            end
         end
         bumpAndCheck(pet, STAT.PLAYDATES, 1, ts)
     end)

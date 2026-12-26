@@ -33,9 +33,9 @@ local state = {
 }
 
 local SOCIAL_OPTIONS = {
-    { value = "all", label = "Party & Guild" },
-    { value = "party", label = "Party Only" },
-    { value = "off", label = "Off" },
+    { value = "all", label = "Friends, Party & Guild", w = 146 },
+    { value = "party", label = "Friends & Party", w = 112 },
+    { value = "off", label = "Off", w = 64 },
 }
 
 local HOLIDAY_OPTIONS = {
@@ -385,9 +385,10 @@ local function buildCanvasPanel()
     socialLbl:SetText("Social & Playdates:")
 
     state.socialButtons = {}
+    local socialX = PAD + 114
     for i = 1, #SOCIAL_OPTIONS do
         local opt = SOCIAL_OPTIONS[i]
-        local ctl = createPillButton(p, PAD + 114 + (i - 1) * 96, socialRowY + 4, 90, opt.label, function()
+        local ctl = createPillButton(p, socialX, socialRowY + 4, opt.w, opt.label, function()
             ns.Store.GetSettings().socialMode = opt.value
             if ns.Sound then ns.Sound.Play("button", { manual = true }) end
             if ns.Comm and ns.Comm.OnSocialModeChanged then
@@ -395,6 +396,7 @@ local function buildCanvasPanel()
             end
             SettingsUI.Refresh()
         end)
+        socialX = socialX + opt.w + 8
         ctl.value = opt.value
         state.socialButtons[i] = ctl
     end
