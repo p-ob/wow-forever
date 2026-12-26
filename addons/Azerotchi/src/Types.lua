@@ -54,7 +54,7 @@
 ---@field b number
 
 ---@alias AzerotchiStarterCombatId "gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"
----@alias AzerotchiCosmeticId "winter_hat"|"laurel_wreath"|"champion_halo"|"explorer_goggles"|"adventurer_cap"|"dungeon_crown"|"angler_hat"|"artisan_loupe"|"kobold_candle"|"tavern_scarf"|"elder_starlight"|"legend_solar_crown"|"paper_partyhat"|"brewfest_hat"|"shell_stormwind"|"shell_orgrimmar"|"shell_dalaran"|"shell_emerald"|AzerotchiStarterCombatId
+---@alias AzerotchiCosmeticId "winter_hat"|"laurel_wreath"|"champion_halo"|"explorer_goggles"|"adventurer_cap"|"dungeon_crown"|"angler_hat"|"artisan_loupe"|"kobold_candle"|"tavern_scarf"|"elder_starlight"|"legend_solar_crown"|"paper_partyhat"|"brewfest_hat"|"firelord_helm"|"shell_stormwind"|"shell_orgrimmar"|"shell_dalaran"|"shell_emerald"|AzerotchiStarterCombatId
 ---@alias AzerotchiCombatCosmeticChoice "auto"|"none"|AzerotchiCosmeticId
 ---@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnHearthstone"|"OnCrafting"|"OnCraftComplete"|"OnGathering"|"OnGatherComplete"|"OnFishCaught"|"OnQuestComplete"|"OnPetHatched"|"OnPetEvolved"|"OnActivePetChanged"|"OnHolidayActive"|"OnMilestoneUnlocked"|"OnCosmeticChanged"|"OnBackdropDiscovered"|"OnPetReleased"|"OnPlaydateComplete"|"OnSocialBoopSent"|"OnSocialInteractionReceived"|"OnSocialTreatSent"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnCareBlocked"|"OnRoamStart"|"OnWeatherObserved"|"OnAnnoyed"|"OnDance"|"OnSleep"|"OnSwimStart"|"OnPeerPresence"|"OnPeerMessage"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
 

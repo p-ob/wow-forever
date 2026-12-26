@@ -3208,35 +3208,21 @@ function drawPetFrame(pal, isAdult, row, frame, opts) {
       t.set(cx, headY - 10, ...BELLY);
     }
   } else if (style === "firelord") {
-    // Lil' Firelord (Ragnaros): blazing flame aura, forged bronze-iron horned helm & molten visor face!
-    const iron = hex("#45383c");
-    const ironHi = hex("#7a686e");
-    const bronze = hex("#c77b28");
+    // Lil' Firelord (Ragnaros): unhelmed blazing flame crown & craggy volcanic charcoal brow ridges (hats/crowns equip cleanly without helmet clash!)
+    const brow = hex("#36282c");
     const flicker = (frame % 2 === 0) ? 0 : 1;
-    // Blazing flame aura behind helm (clamped inside top border so flames never clip flat)
-    const flameTop = Math.max(2, headY - (isAdult ? 9 : 8) - flicker);
-    t.ellipse(cx, headY - 1, headRx + 1.2, headRy + 1.2, BODY);
+    const flameTop = Math.max(2, headY - (isAdult ? 8 : 7) - flicker);
+    t.ellipse(cx, headY - 1, headRx + 1.0, headRy + 1.0, BODY);
+    t.rect(cx - 3, flameTop + 2, 6, 3, BODY);
     t.rect(cx - 2, flameTop + 1, 4, 3, CREST);
     t.rect(cx - 1, flameTop, 2, 2, BELLY);
-    t.rect(cx - 5, Math.max(2, headY - (isAdult ? 7 : 6)), 2, 3, BODY);
-    t.rect(cx + 3, Math.max(2, headY - (isAdult ? 7 : 6)), 2, 3, BODY);
-    // Fiery inner elemental head
+    t.rect(cx - 5, Math.max(2, headY - (isAdult ? 6 : 5)), 2, 3, CREST);
+    t.rect(cx + 3, Math.max(2, headY - (isAdult ? 6 : 5)), 2, 3, CREST);
+    // Fiery inner elemental head + volcanic charcoal brow ridges
     t.ellipse(cx, headY, headRx - 0.5, headRy - 0.5, BODY);
     t.ellipse(cx, headY + 1, headRx * 0.68, headRy * 0.58, CREST);
-    // Forged dark-iron & bronze Firelord crown/brow plate
-    t.rect(cx - 5, headY - 5, 10, 2, iron);
-    t.rect(cx - 4, headY - 5, 8, 1, ironHi);
-    t.rect(cx - 5, headY - 3, 10, 1, bronze);
-    t.rect(cx - 6, headY - 3, 2, 4, iron); // left cheek guard
-    t.rect(cx + 4, headY - 3, 2, 4, iron); // right cheek guard
-    // Swept curved Firelord horns (outward then upward with molten gold tips!)
-    const hornTop = Math.max(2, headY - 8);
-    t.rect(cx - 8, headY - 6, 3, 2, bronze);
-    t.rect(cx - 9, hornTop, 2, Math.max(3, headY - 5 - hornTop), CREST);
-    t.set(cx - 8, hornTop, ...BELLY);
-    t.rect(cx + 5, headY - 6, 3, 2, bronze);
-    t.rect(cx + 7, hornTop, 2, Math.max(3, headY - 5 - hornTop), CREST);
-    t.set(cx + 7, hornTop, ...BELLY);
+    t.rect(cx - 5, headY - 3, 4, 1, brow);
+    t.rect(cx + 1, headY - 3, 4, 1, brow);
   }
 
   // 5. Legs / Feet (hidden when sleeping)
@@ -3561,23 +3547,15 @@ function drawSideHead(t, pal, isAdult, hx, hy, eyeMode) {
     t.rect(hx - 6, earTop, 2, 2, SHADE);
     t.rect(hx - 5, Math.max(3, hy - 8), 1, 4, CREST);
   } else if (pal.style === "firelord") {
-    // Lil' Firelord side-profile: blazing crown flame, forged dark-iron/bronze horned helm & shoulder pauldron (#414)
+    // Lil' Firelord side-profile: unhelmed blazing crown flame, volcanic charcoal brow & spiked shoulder pauldron
     const iron = hex("#45383c");
     const ironHi = hex("#7a686e");
     const bronze = hex("#c77b28");
-    const flameTop = Math.max(2, hy - (isAdult ? 8 : 7));
-    // Crown flame plume
+    const flameTop = Math.max(2, hy - (isAdult ? 7 : 6));
+    t.rect(hx - 4, flameTop + 2, 6, 3, BODY);
     t.rect(hx - 3, flameTop + 1, 4, 3, CREST);
     t.rect(hx - 2, flameTop, 2, 2, BELLY);
-    // Forged iron & bronze brow plate + cheek guard
-    t.rect(hx - 5, hy - 5, 10, 2, iron);
-    t.rect(hx - 4, hy - 5, 8, 1, ironHi);
-    t.rect(hx - 4, hy - 3, 9, 1, bronze);
-    t.rect(hx - 5, hy - 3, 3, 4, iron);
-    // Swept Firelord horn curving back & up
-    t.rect(hx - 7, hy - 6, 3, 2, bronze);
-    t.rect(hx - 8, Math.max(2, hy - 8), 2, 3, CREST);
-    t.set(hx - 7, Math.max(2, hy - 9), ...BELLY);
+    t.rect(hx, hy - 3, 4, 1, iron);
     // Dark spiked shoulder pauldron tucked at the neck/shoulder
     t.rect(hx - 5, hy + 4, 5, 4, iron);
     t.rect(hx - 5, hy + 4, 5, 1, bronze);
@@ -3968,16 +3946,10 @@ function drawPetBackFrame(pal, isAdult, frame) {
     t.rect(cx + 4, headY - 3, 3, 4, WING);
     t.rect(cx - 5, headY + 4, 10, 2, CREST);
   } else if (style === "firelord") {
-    const iron = hex("#45383c");
-    const bronze = hex("#c77b28");
     const flicker = (frame % 2 === 0) ? 0 : 1;
-    t.rect(cx - 2, headY - 9 - flicker, 4, 4, CREST);
-    t.rect(cx - 5, headY - 4, 10, 4, iron);
-    t.rect(cx - 5, headY - 2, 10, 1, bronze);
-    t.rect(cx - 8, headY - 6, 3, 2, bronze);
-    t.rect(cx - 9, headY - 9, 2, 4, CREST);
-    t.rect(cx + 5, headY - 6, 3, 2, bronze);
-    t.rect(cx + 7, headY - 9, 2, 4, CREST);
+    t.rect(cx - 4, headY - 6 - flicker, 8, 4, BODY);
+    t.rect(cx - 2, headY - 8 - flicker, 4, 4, CREST);
+    t.rect(cx - 1, headY - 8 - flicker, 2, 2, BELLY);
   }
 
   t.outline(OUTLINE);
@@ -4353,16 +4325,14 @@ function drawPetDanceFrame(speciesId, pal, isAdult, frame) {
     t.rect(cx - 5, headY - 6, 2, 3, SHADE);
     t.rect(cx + 3, headY - 6, 2, 3, SHADE);
   } else if (style === "firelord") {
-    const iron = hex("#383440");
-    const bronze = hex("#c77b28");
+    const brow = hex("#383440");
     const fl = (frame % 2 === 0) ? 0 : 1;
     t.ellipse(cx, headY, headRx, headRy, BODY);
-    t.rect(cx - 5, headY - 4, 10, 4, iron);
-    t.rect(cx - 5, headY - 2, 10, 1, bronze);
+    t.rect(cx - 4, headY - 7 - fl, 8, 4, BODY);
     t.rect(cx - 2, headY - 9 - fl, 4, 5, CREST);
     t.rect(cx - 1, headY - 8 - fl, 2, 2, BELLY);
-    t.rect(cx - 8, headY - 8 - fl, 2, 4, CREST);
-    t.rect(cx + 6, headY - 8 - fl, 2, 4, CREST);
+    t.rect(cx - 5, headY - 3, 4, 1, brow);
+    t.rect(cx + 1, headY - 3, 4, 1, brow);
   }
 
   // Joyful dancing eyes (happy ^ ^ arcs on beat frames, bright sparkling eyes on off-beats)
@@ -5141,6 +5111,33 @@ function buildCosmetics() {
     t.set(23, 11, ...FEATH_HI);
   });
 
+  // 14: firelord_helm (Lord of the Flame — Forged Blackrock dark-iron & bronze horned Crown of the Firelord)
+  cell(14, (t) => {
+    const IRON_DK = hex("#2e2226");
+    const IRON = hex("#4a383e");
+    const BRONZE = hex("#c97b28");
+    const MAGMA = hex("#ff6b1a");
+    const GOLD = hex("#ffd24d");
+    const CORE = hex("#fff59d");
+    // Forged dark-iron & bronze brow band + dome
+    t.rect(7, 17, 18, 5, IRON_DK);
+    t.rect(8, 15, 16, 5, IRON);
+    t.rect(7, 17, 18, 1, BRONZE);
+    t.rect(7, 21, 18, 1, BRONZE);
+    // Glowing magma runes on band + diamond fire-amber centerpiece gem & flame crest
+    t.set(9, 19, ...MAGMA); t.set(11, 19, ...GOLD);
+    t.set(20, 19, ...GOLD); t.set(22, 19, ...MAGMA);
+    t.rect(14, 16, 4, 5, BRONZE);
+    t.rect(15, 17, 2, 3, MAGMA);
+    t.set(15, 18, ...CORE);
+    t.rect(14, 12, 4, 4, MAGMA);
+    t.rect(15, 10, 2, 4, GOLD);
+    t.set(16, 10, ...CORE);
+    // Swept curved molten-tipped Ragnaros horns
+    t.rect(4, 16, 3, 3, IRON); t.rect(3, 13, 3, 3, BRONZE); t.rect(4, 10, 2, 3, MAGMA); t.set(5, 9, ...GOLD);
+    t.rect(25, 16, 3, 3, IRON); t.rect(26, 13, 3, 3, BRONZE); t.rect(26, 10, 2, 3, MAGMA); t.set(26, 9, ...GOLD);
+  });
+
   // -------------------------------------------------------------------------
   // Right-facing side-profile cosmetic variants (cells 32..43 = cell + 32, #356)
   // Drawn facing RIGHT; Animator flips UVs horizontally when self.facing == -1.
@@ -5598,6 +5595,49 @@ function buildCosmetics() {
     t.rect(9, 17, 14, 2, GOLD);
     t.rect(7, 10, 3, 5, FEATH);
     t.rect(6, 8, 3, 3, FEATH_DK);
+  });
+
+  // 60: firelord_helm (Side — right-facing dark-iron & bronze Firelord crown with front fire gem & swept horn)
+  cell(60, (t) => {
+    const IRON_DK = hex("#2e2226");
+    const IRON = hex("#4a383e");
+    const BRONZE = hex("#c97b28");
+    const MAGMA = hex("#ff6b1a");
+    const GOLD = hex("#ffd24d");
+    const CORE = hex("#fff59d");
+    t.rect(8, 17, 16, 5, IRON_DK);
+    t.rect(9, 15, 14, 5, IRON);
+    t.rect(8, 17, 16, 1, BRONZE);
+    t.rect(8, 21, 16, 1, BRONZE);
+    t.set(12, 19, ...MAGMA); t.set(15, 19, ...GOLD);
+    // Front fire-amber crest gem + flame
+    t.rect(21, 16, 3, 5, BRONZE);
+    t.rect(22, 17, 2, 3, MAGMA);
+    t.rect(19, 12, 3, 4, MAGMA);
+    t.rect(20, 10, 2, 3, GOLD);
+    // Swept horn curving back-left & upward
+    t.rect(9, 14, 4, 3, IRON);
+    t.rect(7, 11, 3, 4, BRONZE);
+    t.rect(8, 8, 2, 3, MAGMA);
+    t.set(8, 7, ...CORE);
+  });
+
+  // 61: firelord_helm (Back — dark-iron & bronze magma-veined helm dome with symmetric swept horns)
+  cell(61, (t) => {
+    const IRON_DK = hex("#2e2226");
+    const IRON = hex("#4a383e");
+    const BRONZE = hex("#c97b28");
+    const MAGMA = hex("#ff6b1a");
+    const GOLD = hex("#ffd24d");
+    t.rect(7, 17, 18, 5, IRON_DK);
+    t.rect(8, 14, 16, 6, IRON);
+    t.rect(7, 17, 18, 1, BRONZE);
+    t.rect(7, 21, 18, 1, BRONZE);
+    t.line(13, 15, 15, 20, MAGMA);
+    t.line(18, 15, 16, 20, MAGMA);
+    t.rect(15, 11, 2, 3, GOLD);
+    t.rect(4, 16, 3, 3, IRON); t.rect(3, 13, 3, 3, BRONZE); t.rect(4, 10, 2, 3, MAGMA); t.set(5, 9, ...GOLD);
+    t.rect(25, 16, 3, 3, IRON); t.rect(26, 13, 3, 3, BRONZE); t.rect(26, 10, 2, 3, MAGMA); t.set(26, 9, ...GOLD);
   });
 
   return sheet;

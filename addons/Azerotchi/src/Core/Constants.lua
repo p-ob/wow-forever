@@ -168,6 +168,7 @@ C.MILESTONE_ID = {
     COMBAT_TWIN_BLADES = "combat_twin_blades",
     COMBAT_HEAVY_HITTER = "combat_heavy_hitter",
     PLAYDATE_BUDDY = "playdate_buddy",
+    FIRELORD_ASCENDANT = "firelord_ascendant",
 }
 
 ---Pet Journal log entry categories.

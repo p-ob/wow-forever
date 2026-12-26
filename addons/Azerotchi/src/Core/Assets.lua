@@ -226,6 +226,7 @@ do
         { id = "gear_hunter",        row = 17, size = 45, sideSize = 36 },
         { id = "gear_dualwield",     row = 18, size = 45, sideSize = 36 },
         { id = "gear_twohand",       row = 19, size = 37, sideSize = 33 },
+        { id = "firelord_helm",      row = 20, size = 42, sideSize = 35 },
     }
     for i = 1, #COS_ROWS do
         local c = COS_ROWS[i]
@@ -236,7 +237,7 @@ do
             sideCell = base + 1,
             backCell = base + 2,
             cols = 4,
-            rows = 20,
+            rows = 21,
             cellWidth = 64,
             cellHeight = 64,
             gutterPx = 2,

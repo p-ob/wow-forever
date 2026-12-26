@@ -505,7 +505,8 @@ if (-not $SkipGlobalAtlases) {
         @{ id = "gear_caster";        row = 16; socket = "crown"; floating = $false; ovCell = 26 },
         @{ id = "gear_hunter";        row = 17; socket = "crown"; floating = $false; ovCell = 27 },
         @{ id = "gear_dualwield";     row = 18; socket = "crown"; floating = $false; ovCell = 28 },
-        @{ id = "gear_twohand";       row = 19; socket = "crown"; floating = $false; ovCell = 29 }
+        @{ id = "gear_twohand";       row = 19; socket = "crown"; floating = $false; ovCell = 29 },
+        @{ id = "firelord_helm";      row = 20; socket = "crown"; floating = $false; ovCell = -1 }
     )
 
     $cosBmp = if (Test-Path -LiteralPath $cosPath -PathType Leaf) { [StorybookCutoutBaker]::LoadTgaAny($cosPath) } else { $null }
@@ -514,7 +515,7 @@ if (-not $SkipGlobalAtlases) {
         if ($null -eq $cosBmp) { Add-Err "Missing cosmetics_storybook.tga: $cosPath" }
         if ($null -eq $ovBmp)  { Add-Err "Missing overlays_storybook.tga: $ovPath" }
         if ($null -ne $cosBmp -and $null -ne $ovBmp) {
-            if (-not [StorybookCutoutBaker]::VerifyCellGuttersTransparent($cosBmp, 4, 20, 64, 2)) {
+            if (-not [StorybookCutoutBaker]::VerifyCellGuttersTransparent($cosBmp, 4, 21, 64, 2)) {
                 Add-Err "cosmetics_storybook.tga failed 2px transparent gutter check"
             }
             if (-not [StorybookCutoutBaker]::VerifyCellGuttersTransparent($ovBmp, 4, 16, 64, 2)) {
@@ -605,7 +606,7 @@ if (-not $SkipGlobalAtlases) {
             }
 
             if ($cosIssues -eq 0) {
-                Add-Pass "cosmetics_storybook.tga: all 60 cells (20 wearables x Front/Side/Back) pass chroma, mannequin, rim-contact & centering checks"
+                Add-Pass "cosmetics_storybook.tga: all 63 cells (21 wearables x Front/Side/Back) pass chroma, mannequin, rim-contact & centering checks"
             }
 
             # Check all 63 cells of overlays_storybook.tga
