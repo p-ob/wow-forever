@@ -5433,6 +5433,7 @@ return function(T)
                 T.assertTrue(sf._discoBallTex.shown, "dance shows _discoBallTex")
                 T.assertTrue(sf._discoCordTex.shown, "dance shows _discoCordTex")
                 T.assertTrue(sf._discoFlecks[1].shown and #sf._discoFlecks >= 6, "dance shows animated _discoFlecks")
+                T.assertEqual(sf._discoFlecks[1].texture, ns.Assets.TEXTURES.overlays, "dance effects use Storybook music/sparkle overlay sprites instead of flat squares")
                 stepShell(7.0)
 
                 env.setNow(400560)

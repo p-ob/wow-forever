@@ -82,7 +82,7 @@ local visit = {
     discoCordTex = nil,
     ---@type any
     discoBallTex = nil,
-    ---@type { tex: any, r: number, g: number, b: number, bx: number, by: number, phase: number, spdX: number, spdY: number }[]
+    ---@type { tex: any, overlayId: AzerotchiOverlayId, size: number, flipX: boolean, r: number, g: number, b: number, bx: number, by: number, phase: number, spdX: number, spdY: number, kind: "note"|"sparkle" }[]
     discoFlecks = {},
     ---@type AzerotchiAnimatorInstance?
     animator = nil,
@@ -434,13 +434,39 @@ function visit.step(dt, activePet)
                     visit.discoCordTex:SetPoint("TOP", screen, "TOP", 0, 0)
                     visit.discoCordTex:Show()
                 end
-                if dropFrac > 0.4 then
+                if dropFrac > 0.35 then
                     for i = 1, #visit.discoFlecks do
                         local fl = visit.discoFlecks[i]
                         if fl and fl.tex then
-                            local fx = fl.bx + math.sin(me * fl.spdX + fl.phase) * 16
-                            local fy = fl.by + math.cos(me * fl.spdY + fl.phase * 1.3) * 8
-                            local fa = 0.32 + 0.32 * (0.5 + 0.5 * math.sin(me * 5.0 + fl.phase))
+                            local oTex, ou1, ou2, ov1, ov2, oFilter = ns.Assets.GetOverlayTexCoords(fl.overlayId, fl.flipX)
+                            if oTex then
+                                fl.tex:SetTexture(oTex, "CLAMP", "CLAMP", oFilter or "LINEAR")
+                                fl.tex:SetTexCoord(ou1, ou2, ov1, ov2)
+                            end
+                            if fl.tex.SetVertexColor then
+                                fl.tex:SetVertexColor(fl.r, fl.g, fl.b, 1)
+                            end
+                            local fx, fy, fa, fsz
+                            if fl.kind == "sparkle" then
+                                local pulse = 0.5 + 0.5 * math.sin(me * fl.spdY + fl.phase)
+                                fx = fl.bx + math.sin(me * fl.spdX + fl.phase) * 2.5
+                                fy = fl.by + math.cos(me * fl.spdX + fl.phase) * 2.0
+                                fa = (0.25 + 0.70 * pulse) * dropFrac
+                                fsz = math.max(8, math.floor(fl.size * (0.82 + 0.26 * pulse) + 0.5))
+                            else
+                                local cycle = ((me * fl.spdY) + fl.phase) % 1.0
+                                local env = 1.0
+                                if cycle < 0.20 then
+                                    env = cycle / 0.20
+                                elseif cycle > 0.72 then
+                                    env = (1.0 - cycle) / 0.28
+                                end
+                                fx = fl.bx + math.sin(cycle * math.pi * 2 + fl.phase * 4.0) * 4.5
+                                fy = fl.by + (cycle * 18.0)
+                                fa = math.max(0.05, 0.92 * env * dropFrac)
+                                fsz = math.max(10, math.floor(fl.size * (0.88 + 0.16 * env) + 0.5))
+                            end
+                            fl.tex:SetSize(fsz, fsz)
                             fl.tex:ClearAllPoints()
                             fl.tex:SetPoint("CENTER", screen, "CENTER", fx, fy)
                             if fl.tex.SetAlpha then fl.tex:SetAlpha(fa) end
@@ -1651,23 +1677,34 @@ local function buildShellFrame()
     visit.discoBallTex:Hide()
 
     local fleckDefs = {
-        { r = 0.30, g = 0.92, b = 1.00, bx = -32, by = -14, phase = 0.0, spdX = 1.8, spdY = 2.4 },
-        { r = 1.00, g = 0.85, b = 0.25, bx = -10, by = -6,  phase = 1.1, spdX = 2.2, spdY = 1.7 },
-        { r = 1.00, g = 0.42, b = 0.72, bx = 12,  by = -18, phase = 2.3, spdX = 1.5, spdY = 2.1 },
-        { r = 0.32, g = 0.95, b = 0.55, bx = 30,  by = -8,  phase = 3.2, spdX = 2.0, spdY = 1.9 },
-        { r = 0.76, g = 0.55, b = 1.00, bx = -20, by = 4,   phase = 4.4, spdX = 1.7, spdY = 2.3 },
-        { r = 1.00, g = 0.62, b = 0.22, bx = 18,  by = 2,   phase = 5.1, spdX = 2.3, spdY = 1.6 },
+        { kind = "note",    overlayId = "music",   size = 18, flipX = false, r = 1.00, g = 0.96, b = 0.80, bx = -38, by = 4,  phase = 0.00, spdX = 1.8, spdY = 0.56 },
+        { kind = "note",    overlayId = "music",   size = 17, flipX = true,  r = 0.68, g = 0.98, b = 1.00, bx = -16, by = 8,  phase = 0.48, spdX = 2.1, spdY = 0.50 },
+        { kind = "note",    overlayId = "music",   size = 18, flipX = false, r = 1.00, g = 0.74, b = 0.90, bx = 16,  by = 6,  phase = 0.24, spdX = 1.9, spdY = 0.54 },
+        { kind = "note",    overlayId = "music",   size = 17, flipX = true,  r = 0.74, g = 1.00, b = 0.84, bx = 38,  by = 8,  phase = 0.73, spdX = 2.0, spdY = 0.52 },
+        { kind = "sparkle", overlayId = "sparkle", size = 14, flipX = false, r = 0.86, g = 0.97, b = 1.00, bx = -16, by = 27, phase = 0.40, spdX = 2.2, spdY = 6.20 },
+        { kind = "sparkle", overlayId = "sparkle", size = 13, flipX = true,  r = 1.00, g = 0.96, b = 0.78, bx = 16,  by = 24, phase = 2.50, spdX = 2.4, spdY = 5.80 },
     }
     visit.discoFlecks = {}
     local discoFleckTexList = {}
     for i = 1, #fleckDefs do
         local fd = fleckDefs[i]
         local flTex = screen:CreateTexture(nil, "OVERLAY", nil, 2)
-        flTex:SetSize(4, 4)
-        flTex:SetColorTexture(fd.r, fd.g, fd.b, 0.50)
+        flTex:SetSize(fd.size, fd.size)
+        local oTex, ou1, ou2, ov1, ov2, oFilter = ns.Assets.GetOverlayTexCoords(fd.overlayId, fd.flipX)
+        if oTex then
+            flTex:SetTexture(oTex, "CLAMP", "CLAMP", oFilter or "LINEAR")
+            flTex:SetTexCoord(ou1, ou2, ov1, ov2)
+        end
+        if flTex.SetVertexColor then
+            flTex:SetVertexColor(fd.r, fd.g, fd.b, 1)
+        end
         flTex:Hide()
         visit.discoFlecks[i] = {
             tex = flTex,
+            kind = fd.kind,
+            overlayId = fd.overlayId,
+            size = fd.size,
+            flipX = fd.flipX,
             r = fd.r,
             g = fd.g,
             b = fd.b,
