@@ -331,6 +331,38 @@ public static class StorybookCutoutBaker
         return count > 0 ? (float)((sumX / count) / w) : 0.5f;
     }
 
+    /// <summary>
+    /// Measures the normalized horizontal centroid [0..1] of opaque pixels in the bottom
+    /// <paramref name="bottomFrac"/> band of a cutout part. Used to center front-facing Torso
+    /// sprites on their ground-contact paws/feet rather than the trimmed bounding box when a
+    /// curled tail widens one side, keeping heads aligned directly over the chest.
+    /// </summary>
+    public static float MeasureBottomBandCenterX(Bitmap part, float bottomFrac = 0.28f)
+    {
+        if (part == null || part.Width <= 0 || part.Height <= 0) return 0.5f;
+        int w = part.Width, h = part.Height;
+        int bandH = Math.Max(1, (int)Math.Round(h * bottomFrac));
+        int startY = Math.Max(0, h - bandH);
+        var bd = part.LockBits(new Rectangle(0, startY, w, h - startY), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        int rows = h - startY;
+        byte[] buf = new byte[bd.Stride * rows];
+        Marshal.Copy(bd.Scan0, buf, 0, buf.Length);
+        part.UnlockBits(bd);
+        double sumX = 0;
+        long count = 0;
+        for (int y = 0; y < rows; y++)
+        {
+            int rowOff = y * bd.Stride;
+            for (int x = 0; x < w; x++)
+            {
+                if (buf[rowOff + x * 4 + 3] > 128) { sumX += x; count++; }
+            }
+        }
+        if (count <= 0) return 0.5f;
+        float norm = (float)((sumX / count) / w);
+        return Math.Max(0.38f, Math.Min(0.62f, norm));
+    }
+
     public static Bitmap TintPart(Bitmap src, float rScale, float gScale, float bScale, float aScale = 1.0f)
     {
         var dst = new Bitmap(src.Width, src.Height, PixelFormat.Format32bppArgb);
@@ -690,6 +722,9 @@ function Extract-StagePartKit([string]$sheetPath, $gridSpec, $cellsSpec) {
         if ($kit.ContainsKey("BackBody")) {
             $kit["BackBodyHeadNormX"] = [double][StorybookCutoutBaker]::MeasureTopBandCenterX($kit["BackBody"], 0.32)
         }
+        if ($kit.ContainsKey("Torso")) {
+            $kit["TorsoFeetNormX"] = [double][StorybookCutoutBaker]::MeasureBottomBandCenterX($kit["Torso"], 0.28)
+        }
         return $kit
     } finally {
         $src.Dispose()
@@ -818,7 +853,8 @@ function Render-CutoutCell(
         }
 
         if ($kit.ContainsKey("Torso")) {
-            $torsoPivX = [float](Get-PropOrDefault $geom "torsoPivotX" 0.48)
+            $defaultTorsoPivX = if ($kit.ContainsKey("TorsoFeetNormX")) { [double]$kit["TorsoFeetNormX"] } else { 0.48 }
+            $torsoPivX = [float](Get-PropOrDefault $geom "torsoPivotX" $defaultTorsoPivX)
             [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["Torso"], $bx, $fy, $torsoW, $torsoH, $torsoPivX, 0.96, 0.0, $sqX, $sqY, $false)
         }
         $hx = $bx + $lookX * $s
@@ -894,12 +930,23 @@ function Render-CutoutCell(
             $nearFrntAng  = [float]$legs4.nearFront[0]; $nearFrntLift = [float]$legs4.nearFront[1]
         }
         $bipedHipX = [float](Get-PropOrDefault $geom "bipedHipOffsetX" -3.0)
-        if ($kit.ContainsKey("SideLeg") -and -not $seated) {
-            if ($locomotion -eq "quadruped") {
-                [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx - 18.0 * $s, $hipY - $farRearLift * $s, $legW, $legH, 0.48, 0.20, -$farRearAng, 1.0, 1.0, $false)
-                [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx + 12.0 * $s, $hipY - $farFrntLift * $s, $legW, $legH, 0.48, 0.20, -$farFrntAng, 1.0, 1.0, $false)
-            } elseif ($locomotion -eq "biped") {
-                [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx + ($bipedHipX + 1.0) * $s, $hipY - $lift1 * $s, $legW, $legH, 0.48, 0.20, -$legAng1, 1.0, 1.0, $false)
+        if ($kit.ContainsKey("SideLeg")) {
+            if ($seated) {
+                $sitHipY = $hipY - 3.0 * $s
+                if ($locomotion -eq "quadruped") {
+                    # Cozy seated far legs: hind haunch tucked forward, front paw extended slightly forward
+                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx - 14.0 * $s, $sitHipY, $legW, $legH * 0.88, 0.48, 0.20, -56.0, 1.0, 1.0, $false)
+                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx + 14.0 * $s, $sitHipY, $legW, $legH * 0.88, 0.48, 0.20, -34.0, 1.0, 1.0, $false)
+                } elseif ($locomotion -eq "biped") {
+                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx + ($bipedHipX + 2.0) * $s, $sitHipY, $legW, $legH * 0.88, 0.48, 0.20, -54.0, 1.0, 1.0, $false)
+                }
+            } else {
+                if ($locomotion -eq "quadruped") {
+                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx - 18.0 * $s, $hipY - $farRearLift * $s, $legW, $legH, 0.48, 0.20, -$farRearAng, 1.0, 1.0, $false)
+                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx + 12.0 * $s, $hipY - $farFrntLift * $s, $legW, $legH, 0.48, 0.20, -$farFrntAng, 1.0, 1.0, $false)
+                } elseif ($locomotion -eq "biped") {
+                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx + ($bipedHipX + 1.0) * $s, $hipY - $lift1 * $s, $legW, $legH, 0.48, 0.20, -$legAng1, 1.0, 1.0, $false)
+                }
             }
         }
 
@@ -910,12 +957,23 @@ function Render-CutoutCell(
             [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideBody"], $cx + $sideBodyX * $s, $bodyY, $sideBW, $sideBH, 0.50, 0.56, $pitchDeg, 1.0, 1.0, $false)
         }
 
-        if ($kit.ContainsKey("SideLeg") -and -not $seated) {
-            if ($locomotion -eq "quadruped") {
-                [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx - 22.0 * $s, $hipY - $nearRearLift * $s, $legW, $legH, 0.48, 0.20, -$nearRearAng, 1.0, 1.0, $false)
-                [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx + 8.0 * $s,  $hipY - $nearFrntLift * $s, $legW, $legH, 0.48, 0.20, -$nearFrntAng, 1.0, 1.0, $false)
-            } elseif ($locomotion -eq "biped") {
-                [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx + ($bipedHipX - 1.0) * $s, $hipY - $lift2 * $s, $legW, $legH, 0.48, 0.20, -$legAng2, 1.0, 1.0, $false)
+        if ($kit.ContainsKey("SideLeg")) {
+            if ($seated) {
+                $sitHipY = $hipY - 3.0 * $s
+                if ($locomotion -eq "quadruped") {
+                    # Cozy seated near legs resting on the ground toward the campfire
+                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx - 18.0 * $s, $sitHipY, $legW, $legH * 0.88, 0.48, 0.20, -52.0, 1.0, 1.0, $false)
+                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx + 10.0 * $s, $sitHipY, $legW, $legH * 0.88, 0.48, 0.20, -30.0, 1.0, 1.0, $false)
+                } elseif ($locomotion -eq "biped") {
+                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx + ($bipedHipX - 1.0) * $s, $sitHipY, $legW, $legH * 0.88, 0.48, 0.20, -48.0, 1.0, 1.0, $false)
+                }
+            } else {
+                if ($locomotion -eq "quadruped") {
+                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx - 22.0 * $s, $hipY - $nearRearLift * $s, $legW, $legH, 0.48, 0.20, -$nearRearAng, 1.0, 1.0, $false)
+                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx + 8.0 * $s,  $hipY - $nearFrntLift * $s, $legW, $legH, 0.48, 0.20, -$nearFrntAng, 1.0, 1.0, $false)
+                } elseif ($locomotion -eq "biped") {
+                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx + ($bipedHipX - 1.0) * $s, $hipY - $lift2 * $s, $legW, $legH, 0.48, 0.20, -$legAng2, 1.0, 1.0, $false)
+                }
             }
         }
 
