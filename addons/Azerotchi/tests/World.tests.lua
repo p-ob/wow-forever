@@ -5234,6 +5234,122 @@ return function(T)
             end,
         },
         {
+            name = "Peer-to-peer outdated version detection & protocol mismatch awareness (#494)",
+            fn = function()
+                local origAddOns = _G.C_AddOns
+                local origBattleNet = _G.C_BattleNet
+                local origBNGetNumFriends = _G.BNGetNumFriends
+                local origProjectId = _G.WOW_PROJECT_ID
+                local origBnetClient = _G.BNET_CLIENT_WOW
+
+                local ok, err = pcall(function()
+                    local metaVersion = "0.2.0"
+                    _G.C_AddOns = {
+                        GetAddOnMetadata = function(name, field)
+                            if name == "Azerotchi" and field == "Version" then
+                                return metaVersion
+                            end
+                            return nil
+                        end,
+                    }
+                    _G.WOW_PROJECT_ID = 2
+                    _G.BNET_CLIENT_WOW = "WoW"
+                    _G.BNGetNumFriends = function() return 1 end
+                    _G.C_BattleNet = {
+                        GetGameAccountInfoByID = function(id)
+                            if id == 88 then
+                                return {
+                                    gameAccountID = 88,
+                                    isOnline = true,
+                                    clientProgram = "WoW",
+                                    wowProjectID = 2,
+                                    characterName = "Alleria",
+                                    realmName = "Forever",
+                                }
+                            end
+                            return nil
+                        end,
+                    }
+
+                    local ns, env = loadAzerotchi({ now = 350000, playerName = "Aeloria", realmName = "Forever" })
+                    ns.Store.AdoptEgg("gryphon", "Skye", 350000)
+
+                    -- 1. Reads local version & appends as trailing optional field #8 in presence packets
+                    T.assertEqual(ns.Comm.GetAddonVersion(), "0.2.0", "reads Azerotchi version from C_AddOns.GetAddOnMetadata")
+                    local fields = ns.Comm.BuildPresenceFields()
+                    T.assertNotNil(fields, "BuildPresenceFields succeeds")
+                    T.assertEqual(fields[8], "0.2.0", "presence fields include trailing semver string")
+
+                    -- 2. Backwards compatible with 7-field older packets & ignores equal/older/prerelease/malformed versions
+                    local legacyHello = ns.Comm.EncodePacket("HELLO", { "murloc", "baby", "Murky", "", "bronze", "happy", "0" })
+                    T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", legacyHello, "PARTY", "Thrall-Forever", 350010, 10.0), "accepts 7-field legacy HELLO")
+                    T.assertNil(ns.Comm.GetPeer("Thrall-Forever", 350010).addonVersion, "legacy peer has nil addonVersion")
+
+                    local sameVerHello = ns.Comm.EncodePacket("HELLO", { "wolf", "adult", "Timber", "", "bronze", "happy", "0", "0.2.0" })
+                    local olderVerHello = ns.Comm.EncodePacket("HELLO", { "wolf", "adult", "Timber", "", "bronze", "happy", "0", "0.1.9" })
+                    local preVerHello = ns.Comm.EncodePacket("HELLO", { "wolf", "adult", "Timber", "", "bronze", "happy", "0", "0.3.0-beta" })
+                    local badVerHello = ns.Comm.EncodePacket("HELLO", { "wolf", "adult", "Timber", "", "bronze", "happy", "0", "not-a-version" })
+                    T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", sameVerHello, "PARTY", "Jaina-Forever", 350011, 11.0), "same version accepted")
+                    T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", olderVerHello, "GUILD", "Khadgar-Forever", 350012, 12.0), "older version accepted")
+                    T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", preVerHello, "GUILD", "Anduin-Forever", 350013, 13.0), "prerelease version accepted without notice")
+                    T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", badVerHello, "GUILD", "Velen-Forever", 350014, 14.0), "malformed version accepted without notice")
+                    T.assertFalse(ns.Comm.IsVersionOutdated(), "no false positive for equal/older/prerelease/malformed versions")
+                    T.assertEqual(#env.printed, 0, "no chat notice printed")
+
+                    -- 3. Respects user mute setting (notifyOutdatedVersion = false)
+                    ns.Store.GetSettings().notifyOutdatedVersion = false
+                    local newerHello = ns.Comm.EncodePacket("HELLO", { "wolf", "adult", "Timber", "", "bronze", "happy", "0", "0.3.0" })
+                    T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", newerHello, "GUILD", "Baine-Forever", 350020, 20.0), "newer version HELLO accepted while muted")
+                    T.assertTrue(ns.Comm.IsVersionOutdated(), "outdated state tracked even when chat notice muted")
+                    T.assertEqual(ns.Comm.GetLatestSeenVersion(), "0.3.0", "records latest peer version")
+                    T.assertEqual(ns.Comm.GetPeer("Baine-Forever", 350020).addonVersion, "0.3.0", "stores peer addonVersion")
+                    T.assertEqual(#env.printed, 0, "muted setting suppresses chat notice")
+
+                    -- 4. Re-enabling setting notifies once per session, even across multiple peers & BNet
+                    ns.Store.GetSettings().notifyOutdatedVersion = true
+                    local evenNewerHello = ns.Comm.EncodePacket("HELLO", { "wolf", "adult", "Timber", "", "bronze", "happy", "0", "0.3.1" })
+                    T.assertTrue(ns.Comm.HandleBNetAddonMessage("AZEROTCHI1", evenNewerHello, "WHISPER", 88, 350030, 30.0), "accepts BNet HELLO with newer version")
+                    T.assertEqual(#env.printed, 1, "prints single polite outdated notice")
+                    T.assertTrue(string.find(env.printed[1], "v0.3.1", 1, true) ~= nil, "notice mentions newer peer version")
+                    T.assertTrue(string.find(env.printed[1], "v0.2.0", 1, true) ~= nil, "notice mentions local version")
+
+                    local anotherNewer = ns.Comm.EncodePacket("HELLO", { "wolf", "adult", "Timber", "", "bronze", "happy", "0", "0.4.0" })
+                    T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", anotherNewer, "PARTY", "Genn-Forever", 350040, 40.0), "subsequent newer HELLO accepted")
+                    T.assertEqual(#env.printed, 1, "throttled to once per session")
+                    T.assertEqual(ns.Comm.GetLatestSeenVersion(), "0.4.0", "tracks highest peer version seen")
+
+                    -- 5. Higher PROTOCOL_VERSION mismatch triggers outdated notice while still dropping packet
+                    ns.Comm.ResetStateForTest()
+                    local beforePrints = #env.printed
+                    local futureProtoPacket = "2\tHELLO\tmurloc\tbaby\tMurky"
+                    T.assertEqual(ns.Comm.DecodePacket(futureProtoPacket), nil, "DecodePacket still rejects higher protocol version")
+                    T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", futureProtoPacket, "PARTY", "Thrall-Forever", 350050, 50.0), "HandleAddonMessage drops higher protocol packet")
+                    T.assertTrue(ns.Comm.IsVersionOutdated(), "higher protocol marks local addon outdated")
+                    T.assertEqual(#env.printed, beforePrints + 1, "higher protocol prints outdated notice once")
+
+                    -- Repeated higher protocol over BNet stays throttled
+                    T.assertFalse(ns.Comm.HandleBNetAddonMessage("AZEROTCHI1", "3\tHELLO\twolf\tadult\tTimber", "WHISPER", 88, 350060, 60.0), "BNet drops higher protocol packet")
+                    T.assertEqual(#env.printed, beforePrints + 1, "protocol notice stays throttled once per session")
+
+                    -- Protocol mismatch ignored when socialMode is off or sender is self
+                    ns.Comm.ResetStateForTest()
+                    ns.Store.GetSettings().socialMode = "off"
+                    T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", futureProtoPacket, "PARTY", "Thrall-Forever", 350070, 70.0), "socialMode off ignores higher protocol")
+                    T.assertFalse(ns.Comm.IsVersionOutdated(), "socialMode off does not flag outdated")
+                    ns.Store.GetSettings().socialMode = "all"
+                    T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", futureProtoPacket, "PARTY", "Aeloria-Forever", 350075, 75.0), "self-echo ignores higher protocol")
+                    T.assertFalse(ns.Comm.IsVersionOutdated(), "self-echo does not flag outdated")
+                end)
+
+                _G.C_AddOns = origAddOns
+                _G.C_BattleNet = origBattleNet
+                _G.BNGetNumFriends = origBNGetNumFriends
+                _G.WOW_PROJECT_ID = origProjectId
+                _G.BNET_CLIENT_WOW = origBnetClient
+                if not ok then error(err, 0) end
+            end,
+        },
+        {
             name = "Ambient companion visits: hatched-only eligibility, scheduler, VISIT_SYNC symmetry, one-way fallback, choreography props & send-home (#436)",
             fn = function()
                 local ns, env = loadAzerotchi({ now = 400000, playerName = "Aeloria", realmName = "Forever" })

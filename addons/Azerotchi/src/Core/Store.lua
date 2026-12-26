@@ -167,6 +167,7 @@ local function defaultSettings()
         holidayMode = "auto",
         socialMode = "all",
         showPeerTooltip = true,
+        notifyOutdatedVersion = true,
         welcomeSeen = false,
         showMinimapButton = true,
         minimapAngle = 195,

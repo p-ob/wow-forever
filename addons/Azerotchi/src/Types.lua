@@ -213,6 +213,7 @@
 ---@field holidayMode AzerotchiHolidayMode
 ---@field socialMode AzerotchiSocialMode
 ---@field showPeerTooltip boolean
+---@field notifyOutdatedVersion boolean
 ---@field welcomeSeen boolean
 ---@field showMinimapButton boolean
 ---@field minimapAngle number
@@ -1139,6 +1140,7 @@ AzerotchiDB = nil
 ---@field shellFinish string
 ---@field mood AzerotchiMoodState
 ---@field atCampfire boolean
+---@field addonVersion? string
 ---@field lastSeenAt number
 
 ---@class AzerotchiCommModule
@@ -1152,6 +1154,9 @@ AzerotchiDB = nil
 ---@field INBOUND_PEER_COOLDOWN_SECONDS number
 ---@field MAX_MESSAGE_BYTES integer
 ---@field GetSocialMode fun(): AzerotchiSocialMode
+---@field GetAddonVersion fun(): string?
+---@field IsVersionOutdated fun(): boolean
+---@field GetLatestSeenVersion fun(): string?
 ---@field IsSelfOwnerKey fun(ownerKey?: string): boolean
 ---@field IsPrefixRegistered fun(): boolean
 ---@field EncodePacket fun(msgType: string, fields?: string[]): string?

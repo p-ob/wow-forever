@@ -227,5 +227,134 @@ return function(T)
                 if not ok then error(err, 0) end
             end,
         },
+        {
+            name = "Version parses, compares, reads metadata safely, and throttles outdated notices once per session",
+            fn = function()
+                Mock.Reset()
+                _G.POBCore = nil
+                _G.issecretvalue = nil
+                _G.hasanysecretvalues = nil
+                Mock.LoadModule("libs/POBCore/Safe.lua", "TestAddon", {})
+                Mock.LoadModule("libs/POBCore/Version.lua", "TestAddon", {})
+
+                local Version = _G.POBCore.Version
+                T.assertNotNil(Version, "POBCore.Version populated")
+
+                -- Version guard preserves newer table
+                local verRef = Version
+                _G.POBCore._versionModuleVersion = 999
+                verRef._sentinel = "newer"
+                Mock.LoadModule("libs/POBCore/Version.lua", "TestAddon2", {})
+                T.assertEqual(_G.POBCore.Version, verRef, "Version reference preserved under version guard")
+                T.assertEqual(_G.POBCore.Version._sentinel, "newer", "newer Version not overwritten")
+
+                -- Strict semver parsing & normalization
+                local maj, min, pat = Version.Parse("0.2.0")
+                T.assertEqual(maj, 0, "major parsed")
+                T.assertEqual(min, 2, "minor parsed")
+                T.assertEqual(pat, 0, "patch parsed")
+                T.assertEqual(Version.Normalize(" 1.12.03 "), "1.12.3", "trims whitespace and normalizes integers")
+
+                -- Rejects malformed, prerelease, dev, and secret values
+                local secretToken = {}
+                _G.issecretvalue = function(v) return v == secretToken end
+                T.assertNil(Version.Parse(secretToken), "rejects secret value")
+                T.assertNil(Version.Parse(""), "rejects empty string")
+                T.assertNil(Version.Parse("0.2.0-beta"), "rejects prerelease suffix")
+                T.assertNil(Version.Parse("0.2.0-dev"), "rejects dev suffix")
+                T.assertNil(Version.Parse("v0.2.0"), "rejects leading v")
+                T.assertNil(Version.Parse("0.2"), "rejects 2-part version")
+                T.assertNil(Version.Parse("0.2.0.1"), "rejects 4-part version")
+                T.assertNil(Version.Parse("@project-version@"), "rejects packager placeholder")
+                T.assertNil(Version.Parse(123), "rejects non-string")
+
+                -- Numeric semver comparison
+                T.assertEqual(Version.Compare("0.2.0", "0.2.0"), 0, "equal versions")
+                T.assertEqual(Version.Compare("0.10.0", "0.2.0"), 1, "numeric minor comparison (0.10.0 > 0.2.0)")
+                T.assertEqual(Version.Compare("0.2.0", "0.2.1"), -1, "patch comparison")
+                T.assertEqual(Version.Compare("1.0.0", "0.99.99"), 1, "major comparison")
+                T.assertNil(Version.Compare("0.2.0-beta", "0.2.0"), "invalid version returns nil")
+                T.assertTrue(Version.IsNewer("0.3.0", "0.2.0"), "0.3.0 is newer than 0.2.0")
+                T.assertFalse(Version.IsNewer("0.2.0", "0.2.0"), "same version is not newer")
+                T.assertFalse(Version.IsNewer("0.1.9", "0.2.0"), "older version is not newer")
+                T.assertFalse(Version.IsNewer("0.3.0-rc1", "0.2.0"), "prerelease is ignored")
+                T.assertFalse(Version.IsNewer(secretToken, "0.2.0"), "secret peer version is ignored")
+
+                -- C_AddOns.GetAddOnMetadata reading with secret/missing fallback
+                local origAddOns = _G.C_AddOns
+                local ok, err = pcall(function()
+                    _G.C_AddOns = nil
+                    T.assertNil(Version.GetAddonVersion("TestAddon"), "nil when C_AddOns missing")
+
+                    ---@type any
+                    local metaVal = "0.2.0"
+                    _G.C_AddOns = {
+                        GetAddOnMetadata = function(name, field)
+                            if name == "TestAddon" and field == "Version" then
+                                return metaVal
+                            end
+                            return nil
+                        end,
+                    }
+                    T.assertEqual(Version.GetAddonVersion("TestAddon"), "0.2.0", "reads normalized metadata version")
+                    metaVal = "0.2.0-dev"
+                    T.assertNil(Version.GetAddonVersion("TestAddon"), "dev metadata returns nil")
+                    metaVal = secretToken
+                    T.assertNil(Version.GetAddonVersion("TestAddon"), "secret metadata returns nil")
+
+                    -- Tracker: muted, then enabled, then throttled once per session
+                    metaVal = "0.2.0"
+                    local notices = {}
+                    local allowNotify = false
+                    local tracker = Version.CreateTracker({
+                        addonName = "TestAddon",
+                        protocolVersion = 1,
+                        shouldNotify = function() return allowNotify end,
+                        onOutdated = function(info) notices[#notices + 1] = info end,
+                    })
+
+                    T.assertEqual(tracker:GetLocalVersion(), "0.2.0", "tracker reads local version")
+                    T.assertFalse(tracker:ObserveVersion("0.1.0", "PeerA"), "older version ignored")
+                    T.assertFalse(tracker:ObserveVersion("0.2.0", "PeerA"), "same version ignored")
+                    T.assertFalse(tracker:ObserveVersion("0.3.0", "PeerA"), "muted tracker suppresses callback")
+                    T.assertTrue(tracker:IsOutdated(), "outdated state still recorded when muted")
+                    T.assertEqual(tracker:GetLatestPeerVersion(), "0.3.0", "latest peer version recorded")
+                    T.assertFalse(tracker:HasNotified(), "not marked notified while muted")
+                    T.assertEqual(#notices, 0, "no callback while muted")
+
+                    allowNotify = true
+                    T.assertTrue(tracker:ObserveVersion("0.3.1", "PeerB"), "unmuted tracker notifies on newer version")
+                    T.assertEqual(#notices, 1, "callback fired once")
+                    T.assertEqual(notices[1].reason, "version", "notice reason is version")
+                    T.assertEqual(notices[1].localVersion, "0.2.0", "localVersion passed")
+                    T.assertEqual(notices[1].peerVersion, "0.3.1", "peerVersion passed")
+                    T.assertEqual(notices[1].sender, "PeerB", "sender passed")
+                    T.assertTrue(tracker:HasNotified(), "marked notified")
+
+                    -- Subsequent newer versions or protocol bumps do not re-notify in same session
+                    T.assertFalse(tracker:ObserveVersion("0.4.0", "PeerC"), "throttled once per session")
+                    T.assertEqual(tracker:GetLatestPeerVersion(), "0.4.0", "still tracks highest version seen")
+                    T.assertFalse(tracker:ObserveProtocol(2, "PeerD"), "protocol bump throttled after version notice")
+                    T.assertEqual(tracker:GetHighestPeerProtocol(), 2, "still tracks highest protocol seen")
+                    T.assertEqual(#notices, 1, "still only one notice per session")
+
+                    -- Reset clears session throttle and supports protocol-mismatch trigger
+                    tracker:Reset()
+                    T.assertFalse(tracker:IsOutdated(), "Reset clears outdated flag")
+                    T.assertFalse(tracker:HasNotified(), "Reset clears notified flag")
+                    T.assertFalse(tracker:ObserveProtocol(1, "PeerE"), "same protocol ignored")
+                    T.assertFalse(tracker:ObserveProtocol(1.5, "PeerE"), "non-integer protocol ignored")
+                    T.assertFalse(tracker:ObserveProtocol(secretToken, "PeerE"), "secret protocol ignored")
+                    T.assertTrue(tracker:ObserveProtocol(2, "PeerF"), "higher protocol triggers notice")
+                    T.assertEqual(#notices, 2, "protocol notice fired after reset")
+                    T.assertEqual(notices[2].reason, "protocol", "notice reason is protocol")
+                    T.assertEqual(notices[2].localProtocol, 1, "localProtocol passed")
+                    T.assertEqual(notices[2].peerProtocol, 2, "peerProtocol passed")
+                end)
+
+                _G.C_AddOns = origAddOns
+                if not ok then error(err, 0) end
+            end,
+        },
     })
 end
