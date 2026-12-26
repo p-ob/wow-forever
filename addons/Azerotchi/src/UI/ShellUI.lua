@@ -56,6 +56,7 @@ local visit = {
     DISMISS_WAVE_SECONDS = 0.35,
     DISMISS_PORTAL_SECONDS = 0.70,
     DISMISS_TOTAL = 1.05,
+    REACTION_PRIORITY = 23,
     ---@type any
     screen = nil,
     ---@type any
@@ -212,6 +213,13 @@ function visit.step(dt, activePet)
     if not va or not vAnim or not visit.petTex or not screen then
         return 0, 4, false
     end
+    if ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Playdate and ns.Playdate.IsBusyReaction then
+        local persistent = ns.Hooks.GetPersistentReaction()
+        if persistent and ns.Playdate.IsBusyReaction(persistent) then
+            ns.Playdate.CancelActiveCameo()
+            return 0, 4, false
+        end
+    end
 
     local cameo = va.cameo
     local scene = cameo.scene
@@ -339,6 +347,7 @@ function visit.step(dt, activePet)
                             hostExtraY = bounce
                             visExtraY = bounce
                         elseif e < 4.45 then
+                            cameo.rpsRevealed = true
                             local pop = e - 2.25
                             visit.showBubble("host", plan.hostMove1, pop)
                             visit.showBubble("visitor", plan.visitorMove1, pop)
@@ -359,6 +368,7 @@ function visit.step(dt, activePet)
                             hostExtraY = bounce
                             visExtraY = bounce
                         elseif e < 5.35 then
+                            cameo.rpsRevealed = true
                             local pop = e - 4.05
                             visit.showBubble("host", plan.hostMove2 or plan.hostMove1, pop)
                             visit.showBubble("visitor", plan.visitorMove2 or plan.visitorMove1, pop)
@@ -366,13 +376,14 @@ function visit.step(dt, activePet)
                     end
 
                     if e >= outcomeStart then
+                        cameo.rpsRevealed = true
                         local outElapsed = e - outcomeStart
                         local outRem = math.max(0.5, midEnd - outcomeStart)
                         local joyBounce = math.abs(math.sin(outElapsed * 8.0)) * 5
                         if va.rpsPhase ~= 2 then
                             va.rpsPhase = 2
                             if plan.outcome == "win" then
-                                if animator then animator:TriggerReaction("happy", outRem, 40) end
+                                if animator then animator:TriggerReaction("happy", outRem, visit.REACTION_PRIORITY) end
                                 vAnim:ClearReaction()
                                 vAnim:SetBaseState("idle")
                             elseif plan.outcome == "loss" then
@@ -380,10 +391,10 @@ function visit.step(dt, activePet)
                                     animator:ClearReaction()
                                     animator:SetBaseState("idle")
                                 end
-                                vAnim:TriggerReaction("happy", outRem, 40)
+                                vAnim:TriggerReaction("happy", outRem, visit.REACTION_PRIORITY)
                             else
-                                if animator then animator:TriggerReaction("happy", outRem, 40) end
-                                vAnim:TriggerReaction("happy", outRem, 40)
+                                if animator then animator:TriggerReaction("happy", outRem, visit.REACTION_PRIORITY) end
+                                vAnim:TriggerReaction("happy", outRem, visit.REACTION_PRIORITY)
                             end
                         end
                         if plan.outcome == "win" then
@@ -405,8 +416,8 @@ function visit.step(dt, activePet)
             elseif scene == "dance" then
                 if not va.sceneStarted then
                     va.sceneStarted = true
-                    if animator then animator:TriggerReaction("dance", midDur, 40) end
-                    vAnim:TriggerReaction("dance", midDur, 40)
+                    if animator then animator:TriggerReaction("dance", midDur, visit.REACTION_PRIORITY) end
+                    vAnim:TriggerReaction("dance", midDur, visit.REACTION_PRIORITY)
                 end
                 local dropFrac = 1.0
                 if me < 0.35 then
@@ -477,8 +488,8 @@ function visit.step(dt, activePet)
             elseif isSharedPropScene then
                 if not va.sceneStarted then
                     va.sceneStarted = true
-                    if animator then animator:TriggerReaction(cameo.hostReaction or "eat", midDur, 40) end
-                    vAnim:TriggerReaction(cameo.visitorReaction or "eat", midDur, 40)
+                    if animator then animator:TriggerReaction(cameo.hostReaction or "eat", midDur, visit.REACTION_PRIORITY) end
+                    vAnim:TriggerReaction(cameo.visitorReaction or "eat", midDur, visit.REACTION_PRIORITY)
                 end
                 if visit.sharedPropTex then
                     local propId = (scene == "campfire") and "campfire" or "food_bowl"
@@ -497,8 +508,8 @@ function visit.step(dt, activePet)
             else
                 if not va.sceneStarted then
                     va.sceneStarted = true
-                    if animator then animator:TriggerReaction(cameo.hostReaction or "wave", midDur, 40) end
-                    vAnim:TriggerReaction(cameo.visitorReaction or "wave", midDur, 40)
+                    if animator then animator:TriggerReaction(cameo.hostReaction or "wave", midDur, visit.REACTION_PRIORITY) end
+                    vAnim:TriggerReaction(cameo.visitorReaction or "wave", midDur, visit.REACTION_PRIORITY)
                 end
             end
         else
@@ -541,7 +552,7 @@ function visit.step(dt, activePet)
         visit.petTex:SetTexCoord(visSnap.u2, visSnap.u1, visSnap.v1, visSnap.v2)
         if visit.cosmeticTex and visSnap.cosmeticTexture then
             visit.cosmeticTex:SetTexCoord(visSnap.cu2, visSnap.cu1, visSnap.cv1, visSnap.cv2)
-            local mirrorOffsetX = (visSnap.offsetX - (vDef and vDef.petOffsetX or 0)) - ns.Paperdoll.Project(visSnap.cosmeticX, 56)
+            local mirrorOffsetX = visSnap.offsetX - ns.Paperdoll.Project(visSnap.cosmeticX, 56)
             local cosY = 4 + visExtraY + visSnap.offsetY + ns.Paperdoll.Project(visSnap.cosmeticY, 56)
             visit.cosmeticTex:ClearAllPoints()
             visit.cosmeticTex:SetPoint("CENTER", screen, "CENTER", visBaseX + mirrorOffsetX, cosY)
@@ -2178,6 +2189,13 @@ local function buildShellFrame()
         end
         local activePet = ns.Store.GetActivePet()
         if not activePet then
+            if visit.active then
+                if ns.Playdate and ns.Playdate.CancelActiveCameo then
+                    ns.Playdate.CancelActiveCameo()
+                else
+                    ShellUI.StopVisitorCameo()
+                end
+            end
             cancelPowerOnSequence(false)
             ceremony.cancel(false)
             if petTex then petTex:Hide() end
@@ -2237,8 +2255,16 @@ local function buildShellFrame()
                 if visit.active then
                     hostX, hostY, suppressHostOverlay = visit.step(dt or 0, activePet)
                 end
-                local hostOv = suppressHostOverlay and nil or overlayTex
-                snap = animator:ApplyToTextures(petTex, hostOv, screen, hostX, hostY, hostX + 38, 26, 26, cosmeticTex)
+                if not roamHidden then
+                    ---@type any
+                    local hostOv = nil
+                    if not suppressHostOverlay then
+                        hostOv = overlayTex
+                    end
+                    snap = animator:ApplyToTextures(petTex, hostOv, screen, hostX, hostY, hostX + 38, 26, 26, cosmeticTex)
+                else
+                    stepTumbleweed(dt)
+                end
             end
         elseif shellPortal then
             if tumbleweedTex then tumbleweedTex:Hide() end
@@ -3007,6 +3033,12 @@ end
 ---@return boolean
 function ShellUI.CanHostVisit()
     if not shellFrame or userHidden or inCombatState then
+        return false
+    end
+    if type(shellFrame.IsShown) == "function" and not shellFrame:IsShown() then
+        return false
+    end
+    if type(shellFrame.IsVisible) == "function" and not shellFrame:IsVisible() then
         return false
     end
     local settings = ns.Store and ns.Store.GetSettings and ns.Store.GetSettings() or nil

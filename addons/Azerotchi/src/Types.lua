@@ -1168,6 +1168,7 @@ AzerotchiDB = nil
 ---@field startedAt number
 ---@field resumeRoamAfter boolean
 ---@field dismissedEarly? boolean
+---@field rpsRevealed? boolean
 ---@field chatBeats? AzerotchiChatBeat[]
 ---@field rpsPlan? AzerotchiRpsPlan
 
@@ -1184,6 +1185,7 @@ AzerotchiDB = nil
 ---@field SNACK_FULLNESS_GAIN number
 ---@field SCENES table<AzerotchiPlaydateScene, { duration: number, hostReaction: AzerotchiReactionId, visitorReaction: AzerotchiReactionId, label: string }>
 ---@field IsStageEligible fun(stage?: AzerotchiStage): boolean
+---@field IsBusyReaction fun(reactionId?: string): boolean
 ---@field GetEligiblePeers fun(now?: number): AzerotchiPeerInfo[]
 ---@field CanStartPlaydate fun(): boolean
 ---@field BuildCameoPlan fun(scene: AzerotchiPlaydateScene, seed: number, isInboundSync?: boolean): { seed: integer, chatBeats?: AzerotchiChatBeat[], rpsPlan?: AzerotchiRpsPlan }

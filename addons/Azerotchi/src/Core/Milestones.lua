@@ -2236,9 +2236,11 @@ function Milestones.RegisterSubscribers()
             elseif scene == "dance" then
                 ns.Store.IncrementPetStat(pet, STAT.SOCIAL_DANCES, 1)
             elseif scene == "rps" then
-                ns.Store.IncrementPetStat(pet, STAT.SOCIAL_RPS_PLAYED, 1)
-                if outcome == "win" then
-                    ns.Store.IncrementPetStat(pet, STAT.SOCIAL_RPS_WINS, 1)
+                if outcome ~= nil then
+                    ns.Store.IncrementPetStat(pet, STAT.SOCIAL_RPS_PLAYED, 1)
+                    if outcome == "win" then
+                        ns.Store.IncrementPetStat(pet, STAT.SOCIAL_RPS_WINS, 1)
+                    end
                 end
             end
             if peer and peer.species and peer.species ~= "mystery" and not peer.unknownSpecies

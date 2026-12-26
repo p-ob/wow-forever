@@ -5437,15 +5437,31 @@ return function(T)
                 stepShell(7.0)
 
                 env.setNow(400560)
+                ns.Store.UnlockMilestone("tavern_regular", pet, 400560)
+                ns.Store.SetEquippedCosmetic("tavern_scarf", pet)
                 T.assertTrue(ns.Playdate.StartLocalCameo(thrallPeer, "snack", 400560), "starts snack visit")
                 stepShell(1.5)
                 T.assertTrue(sf._sharedPropTex.shown, "snack shows _sharedPropTex")
+                T.assertFalse(sf._overlayTex.shown, "host overlayTex stays suppressed during shared snack prop")
+                local visPetX = sf._visitorPetTex.point and sf._visitorPetTex.point[4] or 0
+                local visHatX = sf._visitorCosmeticTex.point and sf._visitorCosmeticTex.point[4] or 0
+                T.assertTrue(math.abs(visHatX - visPetX) <= 8, "mirrored visitor hat stays aligned over visitor sprite during snack")
                 stepShell(6.0)
+
+                -- Roam resume with an equipped host cosmetic never leaves a floating hat in the empty shell LCD
+                env.setNow(400570)
+                ns.RoamUI.LetOut(true)
+                T.assertTrue(ns.Playdate.StartLocalCameo(thrallPeer, "chat", 400570), "starts chat visit while roaming with cosmetic")
+                stepShell(7.8)
+                T.assertTrue(ns.RoamUI.IsUncontained(), "host resumed roaming after visit")
+                T.assertFalse(sf._cosmeticTex.shown, "host cosmeticTex stays hidden in empty shell LCD after roam resume")
+                ns.RoamUI.Contain("manual", 400579)
 
                 env.setNow(400580)
                 T.assertTrue(ns.Playdate.StartLocalCameo(thrallPeer, "campfire", 400580), "starts campfire visit")
                 stepShell(1.5)
                 T.assertTrue(sf._sharedPropTex.shown, "campfire shows _sharedPropTex")
+                T.assertFalse(sf._overlayTex.shown, "host overlayTex stays suppressed during shared campfire prop")
                 stepShell(7.0)
 
                 local worldLog = ns.Store.GetLog(pet, "world")
@@ -5476,6 +5492,56 @@ return function(T)
                 T.assertEqual(completed, beforeDismissCount + 1, "send-home completes visit cleanly and emits ON_PLAYDATE_COMPLETE")
                 T.assertEqual(pet.growthXP, xpBefore, "visits grant 0 exploitable Growth XP")
                 T.assertNotNil(lastCompleted, "recorded completion event payload")
+
+                -- 8. Early dismissal of RPS before reveal records visit without crediting an unplayed RPS outcome/stat
+                env.setNow(400640)
+                local rpsPlayedBefore = pet.stats.socialRpsPlayed or 0
+                T.assertTrue(ns.Playdate.StartVisit(thrallPeer, { scene = "rps", seed = 19, now = 400640, syncPeer = false }), "starts RPS visit")
+                stepShell(0.40)
+                sf._visitorHitBtn.scripts.OnClick(sf._visitorHitBtn, "RightButton")
+                stepShell(1.15)
+                T.assertEqual(pet.stats.socialRpsPlayed or 0, rpsPlayedBefore, "unrevealed dismissed RPS does not increment socialRpsPlayed")
+
+                -- 9. Alt-Z hidden UIParent (IsVisible() == false), travel/sick busy interrupts, and pet switch/release interrupts
+                sf.IsVisible = function() return false end
+                T.assertFalse(ns.ShellUI.CanHostVisit(), "CanHostVisit false when UIParent/shell is not visible (Alt-Z)")
+                T.assertFalse(ns.Playdate.CanStartPlaydate(), "CanStartPlaydate false when shell is not visible")
+                sf.IsVisible = nil
+
+                env.setNow(400660)
+                T.assertTrue(ns.Playdate.StartLocalCameo(thrallPeer, "dance", 400660), "starts dance before flight interrupt")
+                stepShell(1.0)
+                ns.ShellUI.GetAnimator():TriggerReaction("flight", 0)
+                ns.Events.Emit(ns.C.EVENT.ON_FLIGHT_START, 400661)
+                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "ON_FLIGHT_START cancels active visit")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "flight", "flight reaction overrides priority-23 visit reaction")
+                T.assertFalse(ns.Playdate.CanStartPlaydate(), "flight blocks CanStartPlaydate")
+                ns.ShellUI.GetAnimator():ClearReaction()
+
+                T.assertTrue(ns.Playdate.StartLocalCameo(thrallPeer, "chat", 400670), "starts chat before active pet change")
+                ns.Events.Emit(ns.C.EVENT.ON_ACTIVE_PET_CHANGED, pet, 400671)
+                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "ON_ACTIVE_PET_CHANGED cancels active visit")
+
+                T.assertTrue(ns.Playdate.StartLocalCameo(thrallPeer, "chat", 400675), "starts chat before pet release")
+                ns.Events.Emit(ns.C.EVENT.ON_PET_RELEASED, pet, 400676)
+                T.assertFalse(ns.ShellUI.IsVisitorCameoActive(), "ON_PET_RELEASED cancels active visit when host pet is released")
+
+                -- 10. Monotonic GetTime vs large server epoch timestamps never blocks SendPeerPacket / RefreshFriendsPresence
+                local origGetTime = _G.GetTime
+                local monoClock = 50.0
+                _G.GetTime = function() return monoClock end
+                _G.C_FriendList = {
+                    GetNumFriends = function() return 1 end,
+                    GetFriendInfoByIndex = function() return { connected = true, name = "Sylvanas-Forever" } end,
+                }
+                ns.Comm.ResetStateForTest()
+                ns.Comm.RefreshFriendsPresence(1798300000, false)
+                monoClock = 55.0
+                T.assertTrue(ns.Comm.SendPeerPacket("Sylvanas-Forever", "VISIT_SYNC", { "chat", "7" }, 1798300005), "SendPeerPacket uses GetTime rather than large server epoch now")
+                monoClock = 120.0
+                T.assertEqual(ns.Comm.RefreshFriendsPresence(1798300070, false), 1, "subsequent RefreshFriendsPresence without monoNow is not blocked by prior server epoch")
+                _G.GetTime = origGetTime
+                _G.C_FriendList = nil
 
                 _G.InCombatLockdown = nil
                 _G.C_ChatInfo = nil

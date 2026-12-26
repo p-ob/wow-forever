@@ -823,7 +823,7 @@ function Comm.SendPacket(channel, msgType, fields, target, now, opts)
         return false
     end
 
-    local mono = getMonoNow((type(opts) == "table" and opts.monoNow) or now)
+    local mono = getMonoNow(type(opts) == "table" and opts.monoNow or nil)
     local force = type(opts) == "table" and opts.force == true
 
     if channel == "WHISPER" then
@@ -910,7 +910,7 @@ function Comm.SendPeerPacket(ownerKey, msgType, fields, now, opts)
         or state.bnetFriendsByKey[lowerKey]
         or nil
 
-    local mono = getMonoNow((type(opts) == "table" and opts.monoNow) or now)
+    local mono = getMonoNow(type(opts) == "table" and opts.monoNow or nil)
     local force = type(opts) == "table" and opts.force == true
 
     if gaID and type(C_BattleNet) == "table" and type(C_BattleNet.SendGameData) == "function" then
@@ -926,7 +926,7 @@ function Comm.SendPeerPacket(ownerKey, msgType, fields, now, opts)
         end
     end
 
-    return Comm.SendPacket("WHISPER", msgType, fields, normKey, now, opts)
+    return Comm.SendPacket("WHISPER", msgType, fields, normKey, now, { force = force, monoNow = mono })
 end
 
 ---@param pet? AzerotchiPet
@@ -1019,7 +1019,7 @@ function Comm.RefreshFriendsPresence(now, force, monoNow)
         return 0
     end
 
-    local mono = getMonoNow(monoNow or now)
+    local mono = getMonoNow(monoNow)
     local sent = 0
     for i = 1, #bnetList do
         local entry = bnetList[i]
@@ -1297,7 +1297,7 @@ function Comm.HandleAddonMessage(prefix, text, channel, sender, now, monoNow)
     end
 
     local ts = now or (ns.Store and ns.Store.Now and ns.Store.Now()) or 0
-    local mono = getMonoNow(monoNow or now)
+    local mono = getMonoNow(monoNow)
     local lowerKey = string.lower(ownerKey)
     local lastIn = state.lastInboundBySender[lowerKey] or -9999
     local withinCooldown = (mono - lastIn) < Comm.INBOUND_PEER_COOLDOWN_SECONDS
@@ -1379,7 +1379,7 @@ function Comm.HandleBNetAddonMessage(prefix, text, channel, senderID, now, monoN
     end
 
     local ts = now or (ns.Store and ns.Store.Now and ns.Store.Now()) or 0
-    local mono = getMonoNow(monoNow or now)
+    local mono = getMonoNow(monoNow)
     local lowerKey = string.lower(ownerKey)
     local lastIn = state.lastInboundBySender[lowerKey] or -9999
     local withinCooldown = (mono - lastIn) < Comm.INBOUND_PEER_COOLDOWN_SECONDS

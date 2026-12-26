@@ -90,6 +90,20 @@ local BUSY_REACTIONS = {
     death_faint = true,
     evolve = true,
     hatch = true,
+    flight = true,
+    boat = true,
+    swimming = true,
+    sick = true,
+    teleport = true,
+    hearthstone = true,
+    sleep = true,
+    sleep_mirror = true,
+    afk_nap = true,
+    eat = true,
+    drink = true,
+    falling = true,
+    dungeon_clear = true,
+    level_up = true,
     craft_smith = true,
     craft_tailor = true,
     craft_alchemy = true,
@@ -169,6 +183,12 @@ end
 ---@return boolean
 function Playdate.IsStageEligible(stage)
     return stage == STAGE.BABY or stage == STAGE.ADULT
+end
+
+---@param reactionId? string
+---@return boolean
+function Playdate.IsBusyReaction(reactionId)
+    return type(reactionId) == "string" and BUSY_REACTIONS[reactionId] == true
 end
 
 ---@param now? number
@@ -581,8 +601,41 @@ function Playdate.Init()
         ns.Events.On(EV.ON_DEATH, cancelOnBusy)
         ns.Events.On(EV.ON_CRAFTING, cancelOnBusy)
         ns.Events.On(EV.ON_GATHERING, cancelOnBusy)
+        ns.Events.On(EV.ON_FLIGHT_START, cancelOnBusy)
+        ns.Events.On(EV.ON_TRANSPORT_ZONE, cancelOnBusy)
+        ns.Events.On(EV.ON_SWIM_START, cancelOnBusy)
+        ns.Events.On(EV.ON_HEARTHSTONE, cancelOnBusy)
+        ns.Events.On(EV.ON_SLEEP, cancelOnBusy)
+        ns.Events.On(EV.ON_EATING, cancelOnBusy)
+        ns.Events.On(EV.ON_DRINKING, cancelOnBusy)
+        ns.Events.On(EV.ON_FALLING, cancelOnBusy)
+        ns.Events.On(EV.ON_SICK_CHANGED, function(_, isSick)
+            if isSick == true then
+                Playdate.CancelActiveCameo()
+            end
+        end)
+        ns.Events.On(EV.ON_REACTION, function(reactId)
+            if Playdate.IsBusyReaction(reactId) then
+                Playdate.CancelActiveCameo()
+            end
+        end)
+        ns.Events.On(EV.ON_CARE, function(_, action)
+            if action == C.CARE.FEED or action == C.CARE.NAP then
+                Playdate.CancelActiveCameo()
+            end
+        end)
         ns.Events.On(EV.ON_PET_HATCHED, cancelOnBusy)
         ns.Events.On(EV.ON_PET_EVOLVED, cancelOnBusy)
+        ns.Events.On(EV.ON_ACTIVE_PET_CHANGED, cancelOnBusy)
+        ns.Events.On(EV.ON_PET_RELEASED, function(releasedPet)
+            if not state.activeCameo then
+                return
+            end
+            local active = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+            if not active or not state.activeHostPet or (type(releasedPet) == "table" and releasedPet.id == state.activeHostPet.id) or active.id ~= state.activeHostPet.id then
+                Playdate.CancelActiveCameo()
+            end
+        end)
     end
 end
 
@@ -610,12 +663,15 @@ function Playdate.OnCameoFinished(now)
         ns.OnPetUpdated(hostPet, res)
     end
 
-    local rpsOutcome = (cameo.rpsPlan and cameo.rpsPlan.outcome) or nil
+    -- Only credit an RPS game/outcome once the deciding moves were actually revealed (or on natural completion in headless tests).
+    local rpsCompleted = (cameo.scene == "rps") and (cameo.rpsRevealed == true or cameo.dismissedEarly ~= true)
+    local rpsOutcome = (rpsCompleted and cameo.rpsPlan and cameo.rpsPlan.outcome) or nil
     local cfg = Playdate.SCENES[cameo.scene] or Playdate.SCENES.chat
     if ns.Store and ns.Store.AddLog then
         local peerDesc = formatPeerDesc(peer)
         local title = "Visit from " .. peer.petName .. "!"
-        local detail = (cfg.label:sub(1, 1):upper() .. cfg.label:sub(2)) .. " with " .. peerDesc
+        local baseLabel = (cameo.scene == "rps" and not rpsCompleted) and "visited briefly" or cfg.label
+        local detail = (baseLabel:sub(1, 1):upper() .. baseLabel:sub(2)) .. " with " .. peerDesc
         if cameo.scene == "rps" and rpsOutcome then
             if rpsOutcome == "win" then
                 detail = detail .. " (Won!)"
