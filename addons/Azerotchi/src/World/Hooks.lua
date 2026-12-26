@@ -370,7 +370,7 @@ local state = {
     teleportArrivingUntil = nil,
     atCampfire = false,
     campfireSince = nil,
-    campfireRestGranted = false,
+    campfireRestGrantedByPet = {},
     hadTimedCampfire = false,
     timedCampfireExp = nil,
     timedCampfireInstanceId = nil,
@@ -738,7 +738,7 @@ function Hooks.GetPersistentReaction()
     if state.isStealthed and not isEgg then
         return "stealth"
     end
-    if state.isAFK and not isEgg then
+    if state.isAFK and not isEgg and not state.inCombat then
         return (state.afkStage == "nap") and "afk_nap" or "afk_wait"
     end
     return nil
@@ -812,14 +812,14 @@ function Hooks.StopSleeping()
 end
 
 ---Updates player <AFK> state from PLAYER_FLAGS_CHANGED / polling (12.0 secret-safe, #465).
----@param now? number
+---@param _now? number
 ---@param monoNow? number
-function Hooks.CheckPlayerAFK(now, monoNow)
+function Hooks.CheckPlayerAFK(_now, monoNow)
     local afk = readPlayerAFK()
     if afk == nil then
         return
     end
-    local monoTs = getFallClock(monoNow or now)
+    local monoTs = getFallClock(monoNow)
     if afk then
         if not state.isAFK then
             state.isAFK = true
@@ -1224,11 +1224,11 @@ function Hooks.CheckPlayerAuras(now, monoNow)
     if sawProximityCampfire then
         if (not wasAtCampfire) or (state.campfireSince == nil) then
             state.campfireSince = monoTs
-            state.campfireRestGranted = false
+            state.campfireRestGrantedByPet = {}
         end
     else
         state.campfireSince = nil
-        state.campfireRestGranted = false
+        state.campfireRestGrantedByPet = {}
     end
 
     local proximityEntered = sawProximityCampfire and (not wasAtCampfire)
@@ -1240,7 +1240,7 @@ function Hooks.CheckPlayerAuras(now, monoNow)
     local campfireDwellReached = sawProximityCampfire
         and (state.campfireSince ~= nil)
         and ((monoTs - state.campfireSince) >= Hooks.CAMPFIRE_REST_MIN_SECONDS)
-        and (not state.campfireRestGranted)
+        and (not state.campfireRestGrantedByPet[pet.id])
     local shouldRestCompanion = timedCampfireTriggered or campfireDwellReached
 
     local didSettleTick = false
@@ -1267,7 +1267,7 @@ function Hooks.CheckPlayerAuras(now, monoNow)
         -- Checked independently after egg warming so a newly hatched Baby also receives Campfire Rested on Camp Benefits / Bonfires.
         grantCampfireRestedIfEligible(pet, ts, didSettleTick)
         if sawProximityCampfire or timedCampfireTriggered then
-            state.campfireRestGranted = true
+            state.campfireRestGrantedByPet[pet.id] = true
         end
     end
 
@@ -1513,11 +1513,11 @@ function Hooks.PollMovement(now, fallNow)
         and (not state.inCombat)
         and (not state.isDead)
         and state.campfireSince ~= nil
-        and (not state.campfireRestGranted)
+        and (not state.campfireRestGrantedByPet[pet.id])
         and pet.stage ~= "egg"
         and (fallTs - state.campfireSince) >= Hooks.CAMPFIRE_REST_MIN_SECONDS
     then
-        state.campfireRestGranted = true
+        state.campfireRestGrantedByPet[pet.id] = true
         grantCampfireRestedIfEligible(pet, ts, false)
     end
 
@@ -1658,7 +1658,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         state.isSleeping = false
         state.atCampfire = false
         state.campfireSince = nil
-        state.campfireRestGranted = false
+        state.campfireRestGrantedByPet = {}
         state.isHearthing = false
         state.hearthCastGUID = nil
         state.hearthSpellID = nil
@@ -2089,7 +2089,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         end
         state.teleportArrivingUntil = nil
         state.campfireSince = nil
-        state.campfireRestGranted = false
+        state.campfireRestGrantedByPet = {}
         syncPersistentVisual()
         if ns.Events then
             ns.Events.Emit(EV.ON_COMBAT_START, now)
@@ -2421,7 +2421,7 @@ function Hooks.ResetStateForTest()
     state.teleportArrivingUntil = nil
     state.atCampfire = false
     state.campfireSince = nil
-    state.campfireRestGranted = false
+    state.campfireRestGrantedByPet = {}
     state.hadTimedCampfire = false
     state.timedCampfireExp = nil
     state.timedCampfireInstanceId = nil

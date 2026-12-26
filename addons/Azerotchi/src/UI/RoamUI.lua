@@ -585,6 +585,9 @@ function RoamUI.Contain(reason, now)
         if petTex and petTex.SetVertexColor then
             petTex:SetVertexColor(1, 1, 1, 1)
         end
+        if animator then
+            animator:InvalidateTextureCache()
+        end
     end
     local wasOut = state.uncontained
     state.uncontained = false
@@ -653,6 +656,23 @@ function RoamUI.OnCombatStart(now)
     local settings = ns.Store.GetSettings()
     if settings.autoContainInCombat and state.uncontained then
         RoamUI.Contain("combat", now)
+    elseif roamCeremony and state.uncontained and animator then
+        roamCeremony = nil
+        if petTex and petTex.SetVertexColor then
+            petTex:SetVertexColor(1, 1, 1, 1)
+        end
+        animator:InvalidateTextureCache()
+        local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+        if pet then
+            animator:SyncFromPet(pet)
+        end
+        local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
+        if persistent and not isShellOnlyReaction(persistent) then
+            animator:TriggerReaction(persistent, 0)
+        end
+        if petTex and roamFrame then
+            animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24, nil, cosmeticTex)
+        end
     end
 end
 
@@ -871,9 +891,17 @@ function RoamUI.Step(dt)
 
     -- Lightweight evolution shimmer & silhouette pulse on the perch (#463)
     if roamCeremony then
-        if roamCeremony.petId ~= pet.id then
+        local inCombat = ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat() == true
+        local isDead = ns.Hooks and ns.Hooks.IsDead and ns.Hooks.IsDead() == true
+        if inCombat or isDead or roamCeremony.petId ~= pet.id then
             roamCeremony = nil
             if petTex and petTex.SetVertexColor then petTex:SetVertexColor(1, 1, 1, 1) end
+            animator:InvalidateTextureCache()
+            animator:SyncFromPet(pet)
+            local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
+            if persistent and not isShellOnlyReaction(persistent) then
+                animator:TriggerReaction(persistent, 0)
+            end
         else
             roamCeremony.elapsed = roamCeremony.elapsed + (dt or 0)
             local p = ns.Sim.Clamp(roamCeremony.elapsed / roamCeremony.duration, 0, 1)
@@ -895,6 +923,7 @@ function RoamUI.Step(dt)
             else
                 roamCeremony = nil
                 if petTex and petTex.SetVertexColor then petTex:SetVertexColor(1, 1, 1, 1) end
+                animator:InvalidateTextureCache()
                 animator:SyncFromPet(pet)
                 animator:TriggerReaction("evolve", 3.5, 65)
                 if ns.Sound then

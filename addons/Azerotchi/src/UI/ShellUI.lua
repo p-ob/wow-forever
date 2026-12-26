@@ -84,6 +84,8 @@ local ceremony = {
     BEAT2_END = 2.00,
     TOTAL = 4.50,
     ---@type any
+    screen = nil,
+    ---@type any
     flashTex = nil,
     ---@type any
     burstTex = nil,
@@ -93,7 +95,9 @@ local ceremony = {
 
 ---@param restoreTrueStage? boolean
 function ceremony.cancel(restoreTrueStage)
-    local hadCeremony = ceremony.state ~= nil
+    local prev = ceremony.state
+    local hadCeremony = prev ~= nil
+    local ownedReaction = (prev and prev.revealed) and prev.kind or nil
     ceremony.state = nil
     if ceremony.flashTex then ceremony.flashTex:Hide() end
     if ceremony.burstTex then ceremony.burstTex:Hide() end
@@ -103,12 +107,22 @@ function ceremony.cancel(restoreTrueStage)
             petTex:SetVertexColor(1, 1, 1, 1)
         end
     end
-    if hadCeremony and restoreTrueStage and animator then
-        local active = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
-        if active then
-            animator:SyncFromPet(active)
-            if not roamHidden and petTex then
-                animator:ApplyToTextures(petTex, overlayTex, nil, 0, 4, 38, 26, 26, cosmeticTex)
+    if hadCeremony and animator then
+        animator:InvalidateTextureCache()
+        if ownedReaction and animator:GetCurrentReactionId() == ownedReaction then
+            animator:ClearReaction()
+        end
+        if restoreTrueStage then
+            local active = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+            if active then
+                animator:SyncFromPet(active)
+                local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
+                if persistent then
+                    animator:TriggerReaction(persistent, 0)
+                end
+                if not roamHidden and petTex then
+                    animator:ApplyToTextures(petTex, overlayTex, ceremony.screen, 0, 4, 38, 26, 26, cosmeticTex)
+                end
             end
         end
     end
@@ -135,6 +149,19 @@ function ceremony.step(dt, activePet, screen)
     local flashTex = ceremony.flashTex
     local burstTex = ceremony.burstTex
     local snap = nil
+
+    -- Process the one-shot reveal threshold before selecting the render beat so frame hitches
+    -- jumping across Beat 2 still perform the stage reveal, invalidate cached textures, and play fanfare.
+    local revealAt = ceremony.BEAT1_END + (ceremony.BEAT2_END - ceremony.BEAT1_END) * 0.25
+    if (not cs.revealed) and e >= revealAt then
+        cs.revealed = true
+        animator:InvalidateTextureCache()
+        animator:SyncFromPet(activePet)
+        animator:TriggerReaction(cs.kind, 3.0, 65)
+        if ns.Sound then
+            ns.Sound.PlayReaction(cs.kind, { milestone = true })
+        end
+    end
 
     if e < ceremony.BEAT1_END then
         local p = math.max(0, math.min(1, e / ceremony.BEAT1_END))
@@ -203,14 +230,6 @@ function ceremony.step(dt, activePet, screen)
         end
     elseif e < ceremony.BEAT2_END then
         local p = math.max(0, math.min(1, (e - ceremony.BEAT1_END) / (ceremony.BEAT2_END - ceremony.BEAT1_END)))
-        if (not cs.revealed) and p >= 0.25 then
-            cs.revealed = true
-            animator:SyncFromPet(activePet)
-            animator:TriggerReaction(cs.kind, 3.0, 65)
-            if ns.Sound then
-                ns.Sound.PlayReaction(cs.kind, { milestone = true })
-            end
-        end
         if cs.revealed then
             snap = animator:ApplyToTextures(petTex, overlayTex, screen, 0, 4, 38, 26, 26, cosmeticTex)
         end
@@ -1173,6 +1192,7 @@ local function buildShellFrame()
     powerOffCurtainTex:Hide()
 
     -- Multi-beat hatch & evolution ceremony flash & starburst overlays (#463)
+    ceremony.screen = screen
     ceremony.flashTex = screen:CreateTexture(nil, "OVERLAY", nil, 5)
     ceremony.flashTex:SetAllPoints(screen)
     ceremony.flashTex:SetColorTexture(1.0, 0.96, 0.80, 0.0)
@@ -2082,7 +2102,11 @@ function ShellUI.PlayStageCeremony(kind, pet, opts)
 
     cancelPowerOnSequence(false)
     if visitorCameo then
-        ShellUI.StopVisitorCameo()
+        if ns.Playdate and ns.Playdate.CancelActiveCameo then
+            ns.Playdate.CancelActiveCameo()
+        else
+            ShellUI.StopVisitorCameo()
+        end
     end
 
     local resolvedSp = (pet.species == "mystery") and "gryphon" or pet.species

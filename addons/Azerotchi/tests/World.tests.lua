@@ -3974,6 +3974,16 @@ return function(T)
                 T.assertEqual(ns.Sim.GetCampfireRestedRemaining(pet, 95102), ns.Sim.CAMPFIRE_RESTED_DURATION_SECONDS, "Campfire Rested lasts 20 minutes")
 
                 -- Leaving Cozy Fire after earning Campfire Rested clears the campfire scene while keeping the 20m buff
+                -- First verify switching to a second Baby/Adult while staying at the fire also grants Campfire Rested (#480)
+                local petB = ns.Store.AdoptEgg("wolf", "Ash", 95103)
+                petB.stage = "baby"
+                petB.growthXP = 3000
+                petB.lastTickAt = 95103
+                ns.Hooks.PollMovement(95105, 203)
+                T.assertTrue(ns.Sim.IsCampfireRested(petB, 95105), "switching companions at an earned campfire grants Campfire Rested per pet")
+                ns.Store.ReleasePet(petB.id, 95106)
+                ns.Store.SetActivePet(pet.id, 95106)
+
                 buffs = {}
                 ns.Hooks.CheckPlayerAuras(95110, 208)
                 T.assertFalse(ns.Hooks.IsAtCampfire(), "leaving Cozy Fire clears campfire scene")
@@ -6058,6 +6068,34 @@ return function(T)
                 ns.Hooks.CheckPlayerAuras(720055, 155)
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), "afk_nap", "leaving campfire restores afk_nap")
 
+                -- Combat excludes AFK even when combat gear is set to "none"
+                pet.equippedCombatCosmetic = "none"
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "combat explicitly excludes AFK even with combat gear set to none")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                pet.equippedCombatCosmetic = "auto"
+
+                -- HandleEvent(PLAYER_FLAGS_CHANGED) uses monotonic GetTime() so PollMovement transitions to afk_nap
+                local origGetTime = _G.GetTime
+                local fakeClock = 155
+                _G.GetTime = function() return fakeClock end
+                isAFK = false
+                ns.Hooks.HandleEvent("PLAYER_FLAGS_CHANGED", "player")
+                anim:ClearReaction()
+                isAFK = true
+                ns.Hooks.HandleEvent("PLAYER_FLAGS_CHANGED", "player")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "afk_wait", "PLAYER_FLAGS_CHANGED starts afk_wait on monotonic clock")
+                fakeClock = 201
+                ns.Hooks.PollMovement(720058)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "afk_nap", "PollMovement advances HandleEvent AFK to afk_nap after 45s monotonic")
+                _G.GetTime = origGetTime
+                -- Restore AFK state for step 5 (short AFK return at monoTs=160)
+                isAFK = false
+                ns.Hooks.CheckPlayerAFK(720059, 158)
+                anim:ClearReaction()
+                isAFK = true
+                ns.Hooks.CheckPlayerAFK(720059, 159)
+
                 -- 5. Short AFK return (< 5 min) clears AFK without triggering wave greeting
                 isAFK = false
                 ns.Hooks.CheckPlayerAFK(720060, 160)
@@ -6165,6 +6203,7 @@ return function(T)
                 T.assertTrue(sf._ceremonyFlashTex.shown, "Beat 2 shows LCD flash")
                 T.assertTrue(sf._ceremonyBurstTex.shown, "Beat 2 shows expanding starburst")
                 T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "hatch", "Beat 2 triggers hatch celebration")
+                T.assertEqual(sf._petTex.texture, ns.Assets.STORYBOOK_PETS[egg.species].texture, "Beat 2 invalidates animator cache and switches texture from egg sheet to baby sheet")
 
                 -- Step into Beat 3 (reveal & celebration at t = 2.25s): flash/burst hidden, species voice_happy played
                 stepShell(0.55)
@@ -6183,7 +6222,7 @@ return function(T)
                 stepShell(2.50)
                 T.assertFalse(ns.ShellUI.IsCeremonyActive(), "Hatch ceremony finishes cleanly after 4.5s")
 
-                -- 2. Baby -> Adult Evolution Ceremony cancelled cleanly by combat mid-Beat 1
+                -- 2. Baby -> Adult Evolution Ceremony cancelled cleanly by combat mid-Beat 1 AND post-reveal Beat 3
                 egg.growthXP = ns.Sim.STAGE_ADULT_XP - 10
                 local evoRes = ns.Sim.AddGrowthXP(egg, 20, 730100)
                 T.assertTrue(evoRes.evolved, "pet evolved in simulation")
@@ -6194,6 +6233,19 @@ return function(T)
                 T.assertFalse(ns.ShellUI.IsCeremonyActive(), "entering combat cancels ceremony cleanly")
                 T.assertFalse(sf._ceremonyFlashTex.shown, "combat cancel hides flash overlay")
                 T.assertEqual(ns.ShellUI.GetAnimator().stage, "adult", "combat cancel snaps animator to true Adult stage")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+
+                -- Post-reveal combat cancel clears priority-65 ceremony reaction and restores persistent combat reaction
+                ns.ShellUI.PlayStageCeremony("evolve", egg)
+                -- Also verify frame hitch skipping Beat 2 (1.4s -> 2.2s) still triggers reveal & reaction
+                stepShell(1.40)
+                T.assertFalse(ns.ShellUI.GetCeremonyState().revealed, "not yet revealed at 1.4s")
+                stepShell(0.80)
+                T.assertTrue(ns.ShellUI.GetCeremonyState().revealed, "frame hitch skipping Beat 2 still triggers reveal")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "evolve", "hitch reveal triggers evolve reaction")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                T.assertFalse(ns.ShellUI.IsCeremonyActive(), "post-reveal combat cancels ceremony")
+                T.assertTrue(ns.ShellUI.GetAnimator():GetCurrentReactionId() ~= "evolve", "post-reveal combat clears priority-65 evolve reaction")
                 ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
 
                 -- 3. Hidden / minimized shell skips ceremony cleanly and snaps to new stage
@@ -6220,6 +6272,15 @@ return function(T)
                 T.assertFalse(ns.RoamUI.IsCeremonyActive(), "perch ceremony finishes after 1.5s")
                 T.assertEqual(ns.RoamUI.GetAnimator().stage, "adult", "roaming animator swaps to Adult on completion")
                 T.assertEqual(ns.RoamUI.GetAnimator():GetCurrentReactionId(), "evolve", "roaming pet plays evolve jump on perch")
+
+                -- With autoContainInCombat = false, combat during roaming buildup cancels buildup immediately
+                ns.Store.GetSettings().autoContainInCombat = false
+                ns.RoamUI.PlayEvolutionCeremony(pet2)
+                T.assertTrue(ns.RoamUI.IsCeremonyActive(), "roaming ceremony restarted for combat-cancel check")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                T.assertFalse(ns.RoamUI.IsCeremonyActive(), "combat cancels roaming buildup even when autoContainInCombat is false")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                ns.Store.GetSettings().autoContainInCombat = true
                 ns.RoamUI.Contain("manual")
             end,
         },

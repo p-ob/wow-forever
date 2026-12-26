@@ -684,6 +684,7 @@ AzerotchiDB = nil
 ---@field Advance fun(self: AzerotchiAnimatorInstance, dt: number)
 ---@field Step fun(self: AzerotchiAnimatorInstance, dt: number): AzerotchiRenderSnapshot
 ---@field GetRenderSnapshot fun(self: AzerotchiAnimatorInstance): AzerotchiRenderSnapshot
+---@field InvalidateTextureCache fun(self: AzerotchiAnimatorInstance, tex?: any)
 ---@field ApplyToTextures fun(self: AzerotchiAnimatorInstance, petTex: any, overlayTex?: any, anchorFrame?: any, baseX?: number, baseY?: number, overlayBaseX?: number, overlayBaseY?: number, defaultOverlaySize?: number, cosmeticTex?: any, spriteSizePx?: number): AzerotchiRenderSnapshot
 
 ---@class AzerotchiAnimatorModule
