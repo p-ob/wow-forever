@@ -434,6 +434,7 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
             ns.Milestones.RegisterChatHyperlinks()
         end
         if ns.Playdate then ns.Playdate.Init() end
+        if ns.Toys then ns.Toys.Init() end
 
         local loginNow = ns.Store.Now()
         local shouldPowerOn = ns.Store.WasAwayForPowerOn and ns.Store.WasAwayForPowerOn(loginNow) or false

@@ -18,7 +18,7 @@ A suite of addons for **World of Warcraft: Forever**.
 | [`Harvester`](addons/Harvester/README.md) | Profession-aware gathering helper for Mining, Herbalism, and Fishing with auto-recorded World Map & Minimap pins, farming route loops, an on-screen rotating waypoint HUD, centered FarmHUD overlay, and node sharing. | `/hv`, `/harvester` |
 | [`Squawker`](addons/Squawker/README.md) | Modern chat replacement for WoW with persistent message history, organized channels, DMs & Battle.net whispers, Social hub (Friends & Guild), party & raid tools (roster, loot rolls, combat stats, MVP awards, voice), and server chat analytics. | `/squawk`, `/squawk settings`, `/squawk whatsnew`, `/squawk reset`, `/squawk help` |
 | [`Commander`](addons/Commander/README.md) | Role-aware combat HUD with secret-safe threat meter, pack aggro tracker, tank/healer buff watchdog, healer/tank watch, and dispel alerts built for WoW: Forever. | `/commander`, `/cmd` |
-| [`Azerotchi`](addons/Azerotchi/README.md) | Cozy WoW-native pocket companion (11 species + Mystery Egg) that hatches from Egg to Adult alongside your adventures, reacts to combat, crafting, travel & holidays, and roams your UI. | `/azerotchi`, `/tchi` |
+| [`Azerotchi`](addons/Azerotchi/README.md) | Cozy WoW-native pocket companion (16 species + Mystery Egg) that hatches from Egg to Adult alongside your adventures, reacts to combat, crafting, travel & holidays, plays spontaneously with unlockable toys, hosts ambient friend visits, and roams your UI. | `/azerotchi`, `/tchi` |
 
 ## Installation & Local Development
 

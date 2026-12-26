@@ -1,8 +1,8 @@
 ﻿<#
 .SYNOPSIS
-    Extracts #FF00FF chroma-keyed Storybook reaction, combat-helm, travel & scene overlays and
-    packs all 68 cells into addons/Azerotchi/src/Textures/overlays_storybook.tga (4x17 atlas of
-    64x64 cells, RLE Type-10 TGA, 2px transparent gutters, #461, #469, #436).
+    Extracts #FF00FF chroma-keyed Storybook reaction, combat-helm, travel, scene & toy overlays and
+    packs all 76 cells into addons/Azerotchi/src/Textures/overlays_storybook.tga (4x19 atlas of
+    64x64 cells, RLE Type-10 TGA, 2px transparent gutters, #461, #469, #436, #324).
 .DESCRIPTION
     Non-worn reaction icons, crafting/gathering benches, tumblers, portals, and VFX are centered
     uniformly inside each 64x64 cell. Worn reaction gear (17:wind, 18:lifering, 19:bubbles,
@@ -44,7 +44,7 @@ $cosDir  = Join-Path $artDir "cosmetics"
 $outPath = Join-Path (Join-Path (Split-Path -Parent $artDir) "src\Textures") "overlays_storybook.tga"
 
 $cols = 4
-$rows = 17
+$rows = 19
 $inner = $CellSize - ($GutterPx * 2)
 $atlas = [System.Drawing.Bitmap]::new($cols * $CellSize, $rows * $CellSize, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
 $ga = [System.Drawing.Graphics]::FromImage($atlas)
@@ -188,7 +188,7 @@ $sheetFiles = @(
     @{ file = "overlays_sheet2_master.png"; baseIdx = 16; count = 16 },
     @{ file = "overlays_sheet3_master.png"; baseIdx = 32; count = 16 },
     @{ file = "overlays_sheet4_master.png"; baseIdx = 48; count = 15 },
-    @{ file = "overlays_sheet5_master.png"; baseIdx = 63; count = 5  }
+    @{ file = "overlays_sheet5_master.png"; baseIdx = 63; count = 13 }
 )
 $hullPath = Join-Path $ovDir "lifering_master.png"
 $mannequinWorn = @(

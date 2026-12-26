@@ -54,8 +54,11 @@ local state = {
     phaseRemaining = 4.0,
     perchRemaining = PERCH_STAY_SECONDS,
     perchSyncAccum = 0,
+    toyTickAccum = 0,
     currentPerch = nil,
     hop = nil,
+    soloSession = nil,
+    toyCtx = nil,
 }
 
 ---Returns true for shell-viewport diorama scenes (campfire, dining bowls, crafting/gathering props)
@@ -247,6 +250,9 @@ end
 ---@param perchId? string
 ---@return boolean
 function RoamUI.HopToPerch(perchId)
+    if state.soloSession and ns.Toys and ns.Toys.CancelSoloPlay then
+        ns.Toys.CancelSoloPlay()
+    end
     local perches = RoamUI.DiscoverPerches()
     local target = selectTargetPerch(perches, perchId)
     if not target then
@@ -301,6 +307,9 @@ local function isAutoRoamBlocked()
         or (ns.Playdate and ns.Playdate.GetActiveCameo and ns.Playdate.GetActiveCameo() ~= nil)
     then
         return true, "visit"
+    end
+    if ns.ShellUI and ns.ShellUI.IsSoloToyActive and ns.ShellUI.IsSoloToyActive() then
+        return true, "toy"
     end
     local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
     if persistent and (AUTO_ROAM_BLOCKED_REACTIONS[persistent] or isShellOnlyReaction(persistent)) then
@@ -423,9 +432,37 @@ local function buildRoamFrame()
     overlayTex:SetPoint("TOPRIGHT", f, "TOPRIGHT", 6, 10)
     overlayTex:Hide()
 
+    local toyPropTex = f:CreateTexture(nil, "OVERLAY", nil, 2)
+    toyPropTex:SetSize(24, 24)
+    toyPropTex:SetPoint("CENTER", f, "CENTER", 0, -16)
+    toyPropTex:Hide()
+
+    local toyFx1Tex = f:CreateTexture(nil, "OVERLAY", nil, 3)
+    toyFx1Tex:SetSize(15, 15)
+    toyFx1Tex:SetPoint("CENTER", f, "CENTER", 0, 18)
+    toyFx1Tex:Hide()
+
+    local toyFx2Tex = f:CreateTexture(nil, "OVERLAY", nil, 3)
+    toyFx2Tex:SetSize(14, 14)
+    toyFx2Tex:SetPoint("CENTER", f, "CENTER", 0, 22)
+    toyFx2Tex:Hide()
+
+    state.toyCtx = {
+        roamFrame = f,
+        petTex = petTex,
+        cosmeticTex = cosmeticTex,
+        overlayTex = overlayTex,
+        propTex = toyPropTex,
+        fx1Tex = toyFx1Tex,
+        fx2Tex = toyFx2Tex,
+    }
+
     f._petTex = petTex
     f._cosmeticTex = cosmeticTex
     f._overlayTex = overlayTex
+    f._toyPropTex = toyPropTex
+    f._toyFx1Tex = toyFx1Tex
+    f._toyFx2Tex = toyFx2Tex
 
     f:SetScript("OnClick", function(_, button)
         if button == "RightButton" then
@@ -545,6 +582,13 @@ end
 ---@param reason? string
 ---@param now? number
 function RoamUI.Contain(reason, now)
+    if state.soloSession then
+        if ns.Toys and ns.Toys.CancelSoloPlay then
+            ns.Toys.CancelSoloPlay()
+        else
+            RoamUI.StopSoloToyPlay()
+        end
+    end
     if roamCeremony then
         roamCeremony = nil
         if petTex and petTex.SetVertexColor then
@@ -958,6 +1002,20 @@ function RoamUI.Step(dt)
         end
     end
 
+    state.toyTickAccum = (state.toyTickAccum or 0) + dt
+    if state.toyTickAccum >= 1.0 then
+        state.toyTickAccum = 0
+        if ns.Toys and ns.Toys.Tick then
+            ns.Toys.Tick(1.0, ns.Store.Now())
+        end
+    end
+
+    if state.soloSession and state.toyCtx and ns.Toys and ns.Toys.StepSoloRoam then
+        if ns.Toys.StepSoloRoam(dt, pet, animator, state.toyCtx) then
+            return
+        end
+    end
+
     local hasReaction = (animator.activeReaction ~= nil)
     if not hasReaction then
         -- In Explore UI ("multi") mode, periodically hop to another visible UI component!
@@ -1046,6 +1104,49 @@ end
 ---@return boolean
 function RoamUI.IsPortalActive()
     return state.portal ~= nil
+end
+
+---@return boolean
+function RoamUI.IsHopping()
+    return state.hop ~= nil
+end
+
+---@param session AzerotchiSoloToySession
+function RoamUI.StartSoloToyPlay(session)
+    if not state.uncontained or not roamFrame or type(session) ~= "table" then
+        return
+    end
+    state.soloSession = session
+end
+
+function RoamUI.StopSoloToyPlay()
+    local hadSolo = state.soloSession ~= nil
+    state.soloSession = nil
+    if state.toyCtx then
+        if state.toyCtx.propTex then state.toyCtx.propTex:Hide() end
+        if state.toyCtx.fx1Tex then state.toyCtx.fx1Tex:Hide() end
+        if state.toyCtx.fx2Tex then state.toyCtx.fx2Tex:Hide() end
+    end
+    if hadSolo and animator then
+        animator:ClearReaction()
+        animator:SetFacing(state.facing)
+        animator:InvalidateTextureCache()
+        local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+        if pet then
+            animator:SyncFromPet(pet)
+            if state.walking then
+                animator:SetBaseState("walk")
+            end
+            if state.uncontained and petTex and roamFrame then
+                animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24, nil, cosmeticTex)
+            end
+        end
+    end
+end
+
+---@return boolean
+function RoamUI.IsSoloToyActive()
+    return state.soloSession ~= nil
 end
 
 ---@return number

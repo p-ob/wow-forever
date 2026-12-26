@@ -413,7 +413,7 @@ return function(T)
                 -- 5. Verify diorama scene layouts, backdrop overrides, and worn props
                 local oTex, _, _, ov1, ov2 = ns.Assets.GetOverlayTexCoords("lifering")
                 T.assertNotNil(oTex, "lifering overlay texture exists")
-                T.assertTrue(ov1 >= 4 / 17 and ov2 <= 5 / 17, "lifering maps into row 4 of 4x17 overlay sheet")
+                T.assertTrue(ov1 >= 4 / 19 and ov2 <= 5 / 19, "lifering maps into row 4 of 4x19 overlay sheet")
                 local anim = ns.Animator.Create({ species = "gryphon", stage = "baby" })
                 anim:TriggerReaction("campfire", 0)
                 local campSnap = anim:Step(0.15)
@@ -1329,7 +1329,7 @@ return function(T)
                 for _, cid in ipairs(craftIds) do
                     local tex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords(cid)
                     T.assertNotNil(tex, cid .. " overlay texture resolves")
-                    T.assertTrue(u2 > u1 and v2 > v1 and v1 >= 8 / 17 and v2 <= 10 / 17, cid .. " maps into rows 8-9 of 4x17 sheet")
+                    T.assertTrue(u2 > u1 and v2 > v1 and v1 >= 8 / 19 and v2 <= 10 / 19, cid .. " maps into rows 8-9 of 4x19 sheet")
                     anim:TriggerReaction(cid, 0)
                     local snap1 = anim:Step(0.05) -- frame 1 (wind-up)
                     T.assertEqual(snap1.overlayId, cid, cid .. " wind-up uses base workshop prop")
@@ -2010,10 +2010,10 @@ return function(T)
                 ns.Milestones.RegisterSubscribers()
 
                 -- Catalog & UV coordinates
-                T.assertEqual(#ns.Milestones.CATALOG, 111, "111 total milestones registered (91 visible + 20 hidden secrets)")
+                T.assertEqual(#ns.Milestones.CATALOG, 112, "112 total milestones registered (92 visible + 20 hidden secrets)")
                 local uCount, tCount = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(uCount, 0, "starts with 0 unlocked milestones")
-                T.assertEqual(tCount, 111, "total milestone count includes all 111 milestones (including locked hidden placeholders)")
+                T.assertEqual(tCount, 112, "total milestone count includes all 112 milestones (including locked hidden placeholders)")
 
                 for i = 1, #ns.Milestones.CATALOG do
                     local def = ns.Milestones.CATALOG[i]
@@ -2024,7 +2024,7 @@ return function(T)
                             or ns.Assets.TEXTURES.cosmetics
                     elseif def.rewardSpeciesId then
                         expectedTex = ns.Assets.TEXTURES.eggs
-                    elseif def.id == "disco_fever" or def.id == "shears_champion" then
+                    elseif def.rewardToyId or def.id == "disco_fever" or def.id == "shears_champion" then
                         expectedTex = ns.Assets.TEXTURES.overlays
                     else
                         expectedTex = ns.Assets.TEXTURES.milestoneIcons
@@ -3093,7 +3093,7 @@ return function(T)
                 ns.MilestonesUI.SetRarityFilter("all")
                 ns.MilestonesUI.SetStatusFilter("all")
                 ns.MilestonesUI.SetScrollOffset(999)
-                T.assertEqual(ns.MilestonesUI.GetScrollOffset(), 105, "MilestonesUI scrolls cleanly through all 111 milestones (111 - 6 = 105)")
+                T.assertEqual(ns.MilestonesUI.GetScrollOffset(), 106, "MilestonesUI scrolls cleanly through all 112 milestones (112 - 6 = 106)")
 
                 ns.MilestonesUI.Toggle()
                 T.assertFalse(ns.MilestonesUI.IsShown(), "MilestonesUI.Toggle closes MilestonesUI")
@@ -3159,7 +3159,7 @@ return function(T)
                 -- Locked hidden milestones appear in MilestonesUI as masked padlock placeholders with rarity intact
                 local u0, t0 = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(u0, 0, "starts with 0 unlocked")
-                T.assertEqual(t0, 111, "total milestone count includes locked hidden milestones")
+                T.assertEqual(t0, 112, "total milestone count includes locked hidden milestones")
 
                 ns.MilestonesUI.Show()
                 ns.MilestonesUI.SetRarityFilter("poor")
@@ -6035,11 +6035,13 @@ return function(T)
                         bespokeCount = bespokeCount + 1
                     end
                 end
-                T.assertEqual(bespokeCount, 79, "all 79 achievement-only milestones use dedicated milestone_icons.tga cells")
+                T.assertEqual(bespokeCount, 74, "all 74 achievement-only milestones use dedicated milestone_icons.tga cells")
                 local discoTex = ns.Milestones.GetIconTexCoords(ns.Milestones.Get("disco_fever"))
                 local shearsTex = ns.Milestones.GetIconTexCoords(ns.Milestones.Get("shears_champion"))
+                local sparTex = ns.Milestones.GetIconTexCoords(ns.Milestones.Get("sparring_partner"))
                 T.assertEqual(discoTex, ns.Assets.TEXTURES.overlays, "disco_fever uses unique disco_ball overlay icon")
                 T.assertEqual(shearsTex, ns.Assets.TEXTURES.overlays, "shears_champion uses unique rps_scissors overlay icon")
+                T.assertEqual(sparTex, ns.Assets.TEXTURES.overlays, "sparring_partner uses unique toy_dummy overlay icon")
             end,
         },
         {
@@ -6583,6 +6585,207 @@ return function(T)
                 _G.UnitGUID = origUnitGUID
                 _G.GetPlayerInfoByGUID = origGetPlayerInfoByGUID
                 _G.GetRealmName = origGetRealmName
+                if not ok then error(err, 0) end
+            end,
+        },
+        {
+            name = "Ambient Companion Toys: milestone unlocks, passive solo shell & perch play, Target Dummy sparring helms, and 2-pet toy visits (#324)",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 950000 })
+                local origCombat = _G.InCombatLockdown
+                local inCombat = false
+                _G.InCombatLockdown = function() return inCombat end
+
+                local ok, err = pcall(function()
+                    ns.Store.Init(950000)
+                    ns.Milestones.RegisterSubscribers()
+                    ns.ShellUI.Init()
+                    ns.RoamUI.Init()
+                    ns.WardrobeUI.Init()
+                    ns.MilestonesUI.Init()
+                    ns.PlaymatesUI.Init()
+                    ns.Comm.ResetStateForTest()
+                    ns.Comm.Init()
+                    ns.Playdate.ResetStateForTest()
+                    ns.Playdate.Init()
+                    ns.Toys.ResetStateForTest()
+                    ns.Toys.Init()
+
+                    -- 1. All 6 toys registered with valid Storybook overlay UVs & milestone bindings
+                    T.assertEqual(#ns.Assets.TOY_CATALOG, 6, "6 companion toys registered")
+                    local uToys0, tToys0 = ns.Store.GetUnlockedToyCount()
+                    T.assertEqual(uToys0, 0, "starts with 0 unlocked toys before hatching")
+                    T.assertEqual(tToys0, 6, "6 total toys in Toy Box")
+
+                    local expectedBindings = {
+                        yarn_ball = "first_hatch",
+                        murloc_plush = "boop_buddy",
+                        arcane_sparkler = "social_butterfly",
+                        steam_tonk = "craft_expert",
+                        paper_zeppelin = "sea_legs",
+                        target_dummy = "sparring_partner",
+                    }
+                    for toyId, msId in pairs(expectedBindings) do
+                        local msDef = ns.Milestones.GetByToy(toyId)
+                        T.assertNotNil(msDef, toyId .. " bound to a milestone")
+                        T.assertEqual(msDef.id, msId, toyId .. " bound to " .. msId)
+                        local tTex, tu1, tu2, tv1, tv2, tFilter = ns.Assets.GetToyTexCoords(toyId)
+                        T.assertEqual(tTex, ns.Assets.TEXTURES.overlays, toyId .. " resolves overlays_storybook.tga")
+                        T.assertEqual(tFilter, "LINEAR", toyId .. " uses LINEAR filtering")
+                        T.assertTrue(tu2 > tu1 and tv2 > tv1, toyId .. " has valid UV bounds")
+                    end
+
+                    -- 2. Egg stage cannot play with toys; hatching unlocks Crack Goes the Shell -> Bouncing Yarn Ball!
+                    local pet = ns.Store.AdoptEgg("gryphon", "Pip", 950000, "Aeloria-Forever")
+                    ns.ShellUI.Show()
+                    T.assertFalse(ns.Toys.CanStartSoloPlay(), "Egg stage blocked from solo toy play")
+
+                    local hatchRes = ns.Sim.AddGrowthXP(pet, ns.Sim.STAGE_BABY_XP, 950010)
+                    ns.OnPetUpdated(pet, hatchRes)
+                    -- Complete hatch ceremony & post-reveal hatch celebration so shell is idle
+                    local shell = env.frames.AzerotchiShellFrame
+                    shell.scripts.OnUpdate(shell, 2.0)
+                    shell.scripts.OnUpdate(shell, 3.5)
+                    T.assertEqual(pet.stage, "baby", "Pip hatched into Baby")
+                    T.assertTrue(ns.Store.IsMilestoneUnlocked("first_hatch"), "Crack Goes the Shell unlocked on hatch")
+                    T.assertTrue(ns.Store.IsToyUnlocked("yarn_ball"), "Bouncing Yarn Ball unlocked automatically on first hatch")
+                    T.assertEqual(#ns.Store.GetUnlockedToys(), 1, "1 toy unlocked after first hatch")
+
+                    -- 3. Unlock remaining 5 toys via their gameplay stats (50 boops, 15 dances, 25 crafts, 10 transports, 30 combats)
+                    local st = ns.Store.EnsurePetStats(pet)
+                    st.boops = 50
+                    st.dances = 15
+                    st.crafts = 25
+                    st.transports = 10
+                    st.combats = 30
+                    ns.Milestones.EvaluateAll(pet, 950020)
+                    local uToysAll = ns.Store.GetUnlockedToyCount()
+                    T.assertEqual(uToysAll, 6, "all 6 toys unlocked via milestones")
+                    T.assertEqual(#ns.Store.GetUnlockedToys({ roamOnly = false }), 6, "all 6 toys eligible in shell")
+                    T.assertEqual(#ns.Store.GetUnlockedToys({ roamOnly = true }), 5, "5 roam-safe toys eligible on UI perches (excludes shell-only target_dummy)")
+
+                    -- 4. Passive Toy Box UI in WardrobeUI & Reward card in MilestonesUI
+                    ns.WardrobeUI.Show()
+                    local wf = _G.AzerotchiWardrobeFrame
+                    T.assertNotNil(wf and wf._toyBoxCard and wf._toyBoxSlots, "WardrobeUI renders passive Toy Box card")
+                    T.assertEqual(#wf._toyBoxSlots, 6, "Toy Box displays 6 sockets")
+                    T.assertTrue(string.find(wf._toyBoxCountFS.text, "6 / 6", 1, true) ~= nil, "Toy Box count shows 6 / 6")
+                    wf._toyBoxSlots[6].btn.scripts.OnClick(wf._toyBoxSlots[6].btn)
+                    T.assertEqual(ns.MilestonesUI.GetSelectedMilestoneId(), "sparring_partner", "clicking Toy Box slot focuses unlocking milestone")
+
+                    -- 5. Spontaneous solo toy play scheduler & all 6 toys inside ShellUI (including Target Dummy combat helm!)
+                    pet.mood = 80
+                    ns.Toys.Tick(1.0, 950030)
+                    T.assertNotNil(ns.Toys.GetNextPlayAt(), "first Toys.Tick schedules nextPlayAt")
+                    ns.Toys.SetNextPlayAtForTest(950035)
+                    ns.Toys.Tick(1.0, 950035)
+                    T.assertTrue(ns.ShellUI.IsSoloToyActive(), "background scheduler starts spontaneous solo toy play")
+                    ns.Toys.CancelSoloPlay()
+                    T.assertFalse(ns.ShellUI.IsSoloToyActive(), "CancelSoloPlay stops solo toy play cleanly")
+
+                    -- Step every toy in ShellUI and verify Target Dummy equips combat helm without mutating saved casual gear
+                    for _, toyDef in ipairs(ns.Assets.TOY_CATALOG) do
+                        T.assertTrue(ns.Toys.StartSoloPlay(toyDef.id, 950100, 77), "started solo shell play for " .. toyDef.id)
+                        shell.scripts.OnUpdate(shell, 0.30)
+                        T.assertTrue(shell._toyPropTex.shown, toyDef.id .. " renders Storybook prop sprite inside shell")
+                        if toyDef.id == "target_dummy" then
+                            T.assertTrue(shell._cosmeticTex.shown, "target_dummy equips temporary sparring combat helm on companion")
+                            T.assertEqual(ns.Store.GetEquippedCosmetic(pet), nil, "sparring helm does not mutate saved casual Wardrobe slot")
+                        end
+                        if toyDef.id == "arcane_sparkler" then
+                            T.assertTrue(shell._runeGlowTex.shown, "arcane_sparkler triggers festive shell flank rune shimmer")
+                        end
+                        ns.Toys.CancelSoloPlay()
+                    end
+
+                    -- Natural completion grants +2 gentle mood boost (0 XP) and increments toyPlays stat
+                    local xpBefore = pet.growthXP
+                    pet.mood = 70
+                    T.assertTrue(ns.Toys.StartSoloPlay("murloc_plush", 950200, 12), "starts murloc_plush session")
+                    shell.scripts.OnUpdate(shell, ns.Toys.SOLO_DURATION_SECONDS + 0.2)
+                    T.assertFalse(ns.ShellUI.IsSoloToyActive(), "solo toy session ends after duration")
+                    T.assertEqual(pet.mood, 72, "completed solo toy play grants +2 gentle mood boost")
+                    T.assertEqual(pet.growthXP, xpBefore, "passive toy play awards 0 exploitable Growth XP")
+                    T.assertEqual(pet.stats.toyPlays, 1, "increments pet.stats.toyPlays")
+
+                    -- Combat immediately cancels active solo toy play and blocks starting
+                    T.assertTrue(ns.Toys.StartSoloPlay("steam_tonk", 950300, 15), "starts steam_tonk before combat")
+                    inCombat = true
+                    ns.Events.Emit(ns.C.EVENT.ON_COMBAT_START, 950302)
+                    T.assertFalse(ns.ShellUI.IsSoloToyActive(), "entering combat immediately cancels solo toy play")
+                    T.assertFalse(ns.Toys.CanStartSoloPlay(), "combat blocks CanStartSoloPlay")
+                    inCombat = false
+                    ns.Events.Emit(ns.C.EVENT.ON_COMBAT_END, 950310)
+
+                    -- 6. Solo RoamUI perch play: allows roam-safe toys, blocks shell-only target_dummy
+                    T.assertTrue(ns.RoamUI.LetOut(true), "let companion out onto UI perch")
+                    local roamFrame = _G.AzerotchiRoamFrame
+                    ns.RoamUI.Step(0.6) -- finish portal-out & wave
+                    ns.RoamUI.GetAnimator():ClearReaction()
+                    T.assertFalse(ns.Toys.StartSoloPlay("target_dummy", 950400, 9), "shell-only target_dummy blocked while roaming on UI perch")
+                    T.assertTrue(ns.Toys.StartSoloPlay("paper_zeppelin", 950405, 9), "paper_zeppelin starts on UI perch")
+                    T.assertTrue(ns.RoamUI.IsSoloToyActive(), "RoamUI solo toy active")
+                    ns.RoamUI.Step(0.4)
+                    T.assertTrue(roamFrame._toyPropTex.shown, "RoamUI renders gliding paper_zeppelin prop")
+                    ns.RoamUI.Contain("manual", 950410)
+                    T.assertFalse(ns.RoamUI.IsSoloToyActive(), "recalling companion home cancels perch toy play cleanly")
+                    shell.scripts.OnUpdate(shell, 0.6) -- finish portal-in
+
+                    -- 7. 2-Companion Playdate 'toy' Visits + deterministic VISIT_SYNC toyId propagation + Guestbook
+                    local sentPackets = {}
+                    local origSendPeer = ns.Comm.SendPeerPacket
+                    ns.Comm.SendPeerPacket = function(ownerKey, msgType, fields, ts)
+                        sentPackets[#sentPackets + 1] = { ownerKey = ownerKey, msgType = msgType, fields = fields, ts = ts }
+                        return true
+                    end
+
+                    local thrallPkt = ns.Comm.EncodePacket("HELLO", { "wolf", "adult", "Fang", "happy", "" })
+                    ns.Comm.HandleAddonMessage(ns.Comm.PREFIX, thrallPkt, "PARTY", "Thrall-Forever", 950500, 200)
+                    local thrallPeer = ns.Comm.GetPeer("Thrall-Forever", 950500)
+                    T.assertNotNil(thrallPeer, "Thrall peer registered")
+
+                    -- Outbound 'toy' visit syncs chosen toyId in VISIT_SYNC fields[3] and cancels any solo toy session
+                    T.assertTrue(ns.Toys.StartSoloPlay("yarn_ball", 950505, 3), "solo toy active when visitor arrives")
+                    T.assertTrue(ns.Playdate.StartVisit(thrallPeer, { scene = "toy", toyId = "target_dummy", seed = 55, now = 950510 }), "starts synced 2-pet target_dummy visit")
+                    T.assertFalse(ns.ShellUI.IsSoloToyActive(), "arriving visitor cleanly puts away solo toy")
+                    T.assertEqual(ns.Playdate.GetActiveCameo().scene, "toy", "active cameo scene is toy")
+                    T.assertEqual(ns.Playdate.GetActiveCameo().toyId, "target_dummy", "active cameo uses target_dummy")
+                    T.assertEqual(#sentPackets, 1, "sent VISIT_SYNC packet")
+                    T.assertEqual(sentPackets[1].fields[1], "toy", "VISIT_SYNC scene = toy")
+                    T.assertEqual(sentPackets[1].fields[3], "target_dummy", "VISIT_SYNC carries shared toyId")
+
+                    -- Step mid-visit sparring: both host & visitor wear combat helms while whacking centered dummy!
+                    shell.scripts.OnUpdate(shell, 1.1)
+                    T.assertTrue(shell._sharedPropTex.shown, "centered Mini Target Dummy shown during 2-pet sparring visit")
+                    T.assertTrue(shell._cosmeticTex.shown, "host wears combat helm during 2-pet sparring visit")
+                    T.assertTrue(shell._visitorCosmeticTex.shown, "visitor wears combat helm during 2-pet sparring visit")
+
+                    -- Finish visit -> increments socialToys, logs toy visit to Journal, and records lastToyId in Guestbook
+                    shell.scripts.OnUpdate(shell, 8.0)
+                    T.assertEqual(pet.stats.socialToys, 1, "completed toy visit increments pet.stats.socialToys")
+                    local gb = ns.Store.GetGuestbookEntry("Thrall-Forever")
+                    T.assertNotNil(gb, "Guestbook recorded Thrall's visit")
+                    T.assertEqual(gb.lastScene, "toy", "Guestbook lastScene = toy")
+                    T.assertEqual(gb.lastToyId, "target_dummy", "Guestbook persists lastToyId")
+
+                    ns.PlaymatesUI.Show()
+                    ns.PlaymatesUI.SetScopeFilter("guestbook")
+                    local pf = _G.AzerotchiPlaymatesFrame
+                    T.assertTrue(string.find(pf._statsFS.text, "Toys:", 1, true) ~= nil, "PlaymatesUI fun stats strip displays Toys count")
+                    T.assertTrue(string.find(pf._rows[1].rightSubFS.text, "Mini Target Dummy", 1, true) ~= nil, "Guestbook row displays shared toy name")
+
+                    -- Inbound VISIT_SYNC with peer's toyId plays that exact shared toy
+                    ns.Playdate.ResetStateForTest()
+                    local syncPkt = ns.Comm.EncodePacket("VISIT_SYNC", { "toy", "88", "steam_tonk" })
+                    ns.Comm.HandleAddonMessage(ns.Comm.PREFIX, syncPkt, "WHISPER", "Thrall-Forever", 950700, 300)
+                    T.assertNotNil(ns.Playdate.GetActiveCameo(), "inbound VISIT_SYNC starts toy visit")
+                    T.assertEqual(ns.Playdate.GetActiveCameo().toyId, "steam_tonk", "inbound VISIT_SYNC preserves peer's steam_tonk")
+                    ns.Playdate.CancelActiveCameo()
+
+                    ns.Comm.SendPeerPacket = origSendPeer
+                end)
+
+                _G.InCombatLockdown = origCombat
                 if not ok then error(err, 0) end
             end,
         },

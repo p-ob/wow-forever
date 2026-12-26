@@ -59,6 +59,7 @@ World\Loadout.lua
 World\Professions.lua
 World\Hooks.lua
 World\Comm.lua
+World\Toys.lua
 World\Playdate.lua
 
 Commands.lua

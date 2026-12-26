@@ -88,8 +88,9 @@ end
 
 ---@param scene? AzerotchiPlaydateScene
 ---@param outcome? AzerotchiRpsOutcome
+---@param toyId? AzerotchiToyId
 ---@return string
-local function formatLastScene(scene, outcome)
+local function formatLastScene(scene, outcome, toyId)
     if scene == "chat" then
         return "Icon Chat"
     elseif scene == "rps" then
@@ -107,6 +108,9 @@ local function formatLastScene(scene, outcome)
         return "Shared Snack"
     elseif scene == "campfire" then
         return "Campfire"
+    elseif scene == "toy" then
+        local tDef = toyId and ns.Assets and ns.Assets.GetToyDef and ns.Assets.GetToyDef(toyId) or nil
+        return (tDef and tDef.name) or "Toy Play"
     end
     return "Visit"
 end
@@ -493,9 +497,11 @@ function PlaymatesUI.Refresh()
         local rpsWins = (s and s.socialRpsWins) or 0
         local dances = (s and s.socialDances) or 0
         local chats = (s and s.socialChats) or 0
+        local toys = (s and s.socialToys) or 0
         statsFS:SetText(
             "|cffd6c8b0Visits:|r |cffffe270" .. tostring(playdates) .. "|r"
             .. "  |cff7f6e58•|r  |cffd6c8b0Playmates:|r |cffffe270" .. tostring(unique) .. "|r"
+            .. "  |cff7f6e58•|r  |cffd6c8b0Toys:|r |cffffe270" .. tostring(toys) .. "|r"
             .. "  |cff7f6e58•|r  |cffd6c8b0RPS Wins:|r |cffffe270" .. tostring(rpsWins) .. "|r"
             .. "  |cff7f6e58•|r  |cffd6c8b0Disco:|r |cffffe270" .. tostring(dances) .. "|r"
             .. "  |cff7f6e58•|r  |cffd6c8b0Chats:|r |cffffe270" .. tostring(chats) .. "|r"
@@ -598,7 +604,7 @@ function PlaymatesUI.Refresh()
             if gb then
                 local vc = gb.visitCount or 1
                 entry.rightTopFS:SetText("|cffffd166Visited " .. tostring(vc) .. "x|r")
-                entry.rightSubFS:SetText("|cffb8a484Last: " .. formatLastScene(gb.lastScene, gb.lastOutcome) .. "|r")
+                entry.rightSubFS:SetText("|cffb8a484Last: " .. formatLastScene(gb.lastScene, gb.lastOutcome, gb.lastToyId) .. "|r")
             elseif stage == STAGE.EGG then
                 entry.rightTopFS:SetText("|cff8ab8e6Incubating Egg|r")
                 entry.rightSubFS:SetText("|cff9d8c78Will visit when hatched|r")

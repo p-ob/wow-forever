@@ -28,6 +28,7 @@ Sound.CUE_COOLDOWNS = {
     thanks = 10,
     wave = 10,
     jump_mimic = 8,
+    toy_play = 18,
     teleport = 8,
     portal_out = 5,
     portal_in = 5,
