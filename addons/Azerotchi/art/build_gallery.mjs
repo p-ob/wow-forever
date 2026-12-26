@@ -885,8 +885,8 @@ console.log("Building curated Storybook CurseForge gallery for Azerotchi...");
     // Campfire Rested with pulsing golden runes
     {
       finish: "bronze", species: "wolf", stage: "adult", backdrop: "spooky",
-      pose: "sit_side", row: 10, petDx: -14, petDy: 6, runePulse: true,
-      sceneOverlay: { cell1: 16, cell2: 16, dx: 20, dy: 14, size: 42 },
+      pose: "sit_side", row: 10, petDx: -20, petDy: 4, runePulse: true,
+      sceneOverlay: { cell1: 16, cell2: 16, dx: 24, dy: 14, size: 36 },
     },
     // Soaring Flight with dual-wingbeat & flight goggles
     {
@@ -897,14 +897,14 @@ console.log("Building curated Storybook CurseForge gallery for Azerotchi...");
     // Engineering Workshop side-profile
     {
       finish: "bronze", species: "clockwork", stage: "adult", backdrop: "inn",
-      pose: "work_side", row: 8, petDx: -15, petDy: 6, motion: "chomp",
-      sceneOverlay: { cell1: 36, cell2: 42, dx: 20, dy: 12, size: 44 },
+      pose: "work_side", row: 8, petDx: -22, petDy: 4, motion: "chomp",
+      sceneOverlay: { cell1: 36, cell2: 42, dx: 24, dy: 14, size: 36 },
     },
     // Coastal Dining on Westfall Coast
     {
       finish: "emerald", species: "murloc", stage: "adult", backdrop: "coastal",
-      pose: "work_side", row: 8, petDx: -15, petDy: 6, motion: "chomp",
-      sceneOverlay: { cell1: 30, cell2: 30, dx: 20, dy: 14, size: 40 },
+      pose: "work_side", row: 8, petDx: -22, petDy: 4, motion: "chomp",
+      sceneOverlay: { cell1: 30, cell2: 30, dx: 25, dy: 18, size: 30 },
     },
   ];
 
