@@ -240,7 +240,7 @@ public static class StorybookMannequinKeyer
     /// </summary>
     public static Bitmap ExtractMannequinCell(
         Bitmap src, int col, int row, int cols, int rows, string socket, bool isSideView,
-        out float anchorX, out float anchorY, int insetPx = 6)
+        out float anchorX, out float anchorY, int insetPx = 6, float sideRotateDeg = 0.0f)
     {
         int fullW = src.Width / cols;
         int fullH = src.Height / rows;
@@ -545,10 +545,18 @@ public static class StorybookMannequinKeyer
                         }
                         if (bden > 100.0) brimTiltDeg = Math.Atan(bnum / bden) * 180.0 / Math.PI;
                     }
-                    bool shouldLevel = (isSideView && brimTiltDeg < -4.5);
+                    bool shouldLevel = isSideView && (brimTiltDeg < -4.5);
+                    float fixDeg = 0.0f;
                     if (shouldLevel)
                     {
-                        float fixDeg = (float)Math.Max(-28.0, Math.Min(28.0, -brimTiltDeg));
+                        fixDeg = (float)Math.Max(-28.0, Math.Min(28.0, -brimTiltDeg));
+                    }
+                    if (isSideView && Math.Abs(sideRotateDeg) > 0.1f)
+                    {
+                        fixDeg += sideRotateDeg;
+                    }
+                    if (Math.Abs(fixDeg) > 0.1f)
+                    {
                         float pivX = mCenterX;
                         var leveled = new Bitmap(cw, ch, PixelFormat.Format32bppArgb);
                         using (var gl = Graphics.FromImage(leveled))
@@ -857,14 +865,14 @@ $WEARABLES = @(
     @{ id = "adventurer_cap";     sheet = "cosmetics_m2_master.png";   cols = 3; rows = 3; srcRow = 2; cells = @(24, 25, 26); fill = 0.88; mannequin = $true;  socket = "crown" },
     @{ id = "angler_hat";         sheet = "cosmetics_m3_master.png";   cols = 3; rows = 3; srcRow = 0; cells = @(28, 29, 30); fill = 0.88; mannequin = $true;  socket = "crown" },
     @{ id = "artisan_loupe";      sheet = "cosmetics_m3_master.png";   cols = 3; rows = 3; srcRow = 1; cells = @(32, 33, 34); fill = 0.86; mannequin = $true;  socket = "eyes"  },
-    @{ id = "kobold_candle";      sheet = "cosmetics_m3_master.png";   cols = 3; rows = 3; srcRow = 2; cells = @(36, 37, 38); fill = 0.88; mannequin = $true;  socket = "crown" },
+    @{ id = "kobold_candle";      sheet = "cosmetics_m3_master.png";   cols = 3; rows = 3; srcRow = 2; cells = @(36, 37, 38); fill = 0.88; mannequin = $true;  socket = "crown"; sideRotateDeg = -6.0 },
     @{ id = "elder_starlight";    sheet = "cosmetics_m4_master.png";   cols = 3; rows = 3; srcRow = 0; cells = @(40, 41, 42); fill = 0.86; mannequin = $true;  socket = "crown" },
     @{ id = "legend_solar_crown"; sheet = "cosmetics_m4_master.png";   cols = 3; rows = 3; srcRow = 1; cells = @(44, 45, 46); fill = 0.88; mannequin = $true;  socket = "crown" },
     @{ id = "paper_partyhat";     sheet = "cosmetics_m4_master.png";   cols = 3; rows = 3; srcRow = 2; cells = @(48, 49, 50); fill = 0.84; mannequin = $true;  socket = "crown" },
     @{ id = "brewfest_hat";       sheet = "cosmetics_m5_master.png";   cols = 3; rows = 3; srcRow = 0; cells = @(52, 53, 54); fill = 0.88; mannequin = $true;  socket = "crown" },
     @{ id = "gear_tank";          sheet = "cosmetics_m5_master.png";   cols = 3; rows = 3; srcRow = 1; cells = @(56, 57, 58); fill = 0.88; mannequin = $true;  socket = "crown" },
     @{ id = "gear_healer";        sheet = "cosmetics_m5_master.png";   cols = 3; rows = 3; srcRow = 2; cells = @(60, 61, 62); fill = 0.88; mannequin = $true;  socket = "crown" },
-    @{ id = "gear_caster";        sheet = "cosmetics_m6_master.png";   cols = 3; rows = 3; srcRow = 0; cells = @(64, 65, 66); fill = 0.90; mannequin = $true;  socket = "crown" },
+    @{ id = "gear_caster";        sheet = "cosmetics_m6_master.png";   cols = 3; rows = 3; srcRow = 0; cells = @(64, 65, 66); fill = 0.90; mannequin = $true;  socket = "crown"; flipBackX = $true },
     @{ id = "gear_hunter";        sheet = "cosmetics_m6_master.png";   cols = 3; rows = 3; srcRow = 1; cells = @(68, 69, 70); fill = 0.88; mannequin = $true;  socket = "crown" },
     @{ id = "gear_dualwield";     sheet = "cosmetics_m6_master.png";   cols = 3; rows = 3; srcRow = 2; cells = @(72, 73, 74); fill = 0.86; mannequin = $true;  socket = "crown" },
     @{ id = "gear_twohand";       sheet = "cosmetics_m7_master.png";   cols = 3; rows = 3; srcRow = 0; cells = @(76, 77, 78); fill = 0.88; mannequin = $true;  socket = "crown" },
@@ -895,9 +903,15 @@ try {
             $ayArr = @(0.0, 0.0, 0.0)
             $scales = @(0.0, 0.0, 0.0)
             try {
+                $sideRot  = if ($w.ContainsKey("sideRotateDeg")) { [float]$w.sideRotateDeg } else { 0.0 }
+                $flipBack = $w.ContainsKey("flipBackX") -and [bool]$w.flipBackX
                 for ($i = 0; $i -lt 3; $i++) {
                     [float]$ax = 0.0; [float]$ay = 0.0
-                    $p = [StorybookMannequinKeyer]::ExtractMannequinCell($src, $i, $w.srcRow, $w.cols, $w.rows, $w.socket, ($i -eq 1), [ref]$ax, [ref]$ay, 6)
+                    $p = [StorybookMannequinKeyer]::ExtractMannequinCell($src, $i, $w.srcRow, $w.cols, $w.rows, $w.socket, ($i -eq 1), [ref]$ax, [ref]$ay, 6, $sideRot)
+                    if ($flipBack -and $i -eq 2) {
+                        $p.RotateFlip([System.Drawing.RotateFlipType]::RotateNoneFlipX)
+                        $ax = [float]$p.Width - $ax
+                    }
                     $parts += $p
                     $axArr[$i] = [double]$ax
                     $ayArr[$i] = [double]$ay
