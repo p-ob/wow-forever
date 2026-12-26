@@ -112,6 +112,60 @@ local function showTooltip(self)
     GameTooltip:Show()
 end
 
+---Computes a bleed-free 1:1 square portrait sub-rect inside a Storybook cell's UV bounds,
+---centered vertically on the companion's rig silhouette (crown..hull) so Baby and Adult sprites
+---fill the circular minimap badge cleanly without bottom clipping or empty upper headroom (#477).
+---@param u1 number
+---@param u2 number
+---@param v1 number
+---@param v2 number
+---@param centerFracY number
+---@param cropFrac number
+---@return number, number, number, number
+local function cropCellPortraitUVs(u1, u2, v1, v2, centerFracY, cropFrac)
+    local f = math.max(0.45, math.min(1.0, cropFrac))
+    local half = f * 0.5
+    local topF = centerFracY - half
+    local botF = centerFracY + half
+    if botF > 1.0 then
+        topF = topF - (botF - 1.0)
+        botF = 1.0
+    end
+    if topF < 0.0 then
+        botF = math.min(1.0, botF - topF)
+        topF = 0.0
+    end
+    local leftF = 0.5 - half
+    local rightF = 0.5 + half
+    local du = u2 - u1
+    local dv = v2 - v1
+    return u1 + du * leftF, u1 + du * rightF, v1 + dv * topF, v1 + dv * botF
+end
+
+---@param sp AzerotchiSpeciesId
+---@param st "baby"|"adult"
+---@return number centerFracY
+---@return number cropFrac
+local function getPetPortraitCrop(sp, st)
+    if ns.Paperdoll and ns.Paperdoll.GetSocketPoint then
+        local _, crownY = ns.Paperdoll.GetSocketPoint(sp, st, "idle", 1, "crown")
+        local _, hullY = ns.Paperdoll.GetSocketPoint(sp, st, "idle", 1, "hull")
+        if crownY and hullY then
+            local ref = ns.Paperdoll.REFERENCE_PX or 64
+            local cNorm = crownY / ref
+            local hNorm = hullY / ref
+            local midY = (cNorm + hNorm) * 0.5
+            local span = math.abs(cNorm - hNorm)
+            local crop = math.max(0.58, math.min(0.84, span * 1.55))
+            return 0.5 - midY, crop
+        end
+    end
+    if st == "baby" then
+        return 0.69, 0.58
+    end
+    return 0.63, 0.72
+end
+
 function MinimapButton.Refresh()
     if not buttonFrame then
         return
@@ -125,19 +179,22 @@ function MinimapButton.Refresh()
         if not pet then
             local oTex, ou1, ou2, ov1, ov2, oFilter = ns.Assets.GetOverlayTexCoords("badge_egg")
             if oTex then
-                iconTex:SetTexture(oTex, "CLAMP", "CLAMP", oFilter or "NEAREST")
+                iconTex:SetTexture(oTex, "CLAMP", "CLAMP", oFilter or "LINEAR")
                 iconTex:SetTexCoord(ou1, ou2, ov1, ov2)
             end
         elseif pet.stage == "egg" then
             local eTex, eu1, eu2, ev1, ev2, eFilter = ns.Assets.GetEggTexCoords(pet.species, 1)
-            iconTex:SetTexture(eTex, "CLAMP", "CLAMP", eFilter or "NEAREST")
+            eu1, eu2, ev1, ev2 = cropCellPortraitUVs(eu1, eu2, ev1, ev2, 0.54, 0.82)
+            iconTex:SetTexture(eTex, "CLAMP", "CLAMP", eFilter or "LINEAR")
             iconTex:SetTexCoord(eu1, eu2, ev1, ev2)
         else
             local sp = (pet.species == "mystery") and "gryphon" or pet.species
             ---@cast sp AzerotchiSpeciesId
             local st = (pet.stage == "adult") and "adult" or "baby"
             local pTex, pu1, pu2, pv1, pv2, pFilter = ns.Assets.GetPetTexCoords(sp, st, "idle", 1, false)
-            iconTex:SetTexture(pTex, "CLAMP", "CLAMP", pFilter or "NEAREST")
+            local centerFracY, cropFrac = getPetPortraitCrop(sp, st)
+            pu1, pu2, pv1, pv2 = cropCellPortraitUVs(pu1, pu2, pv1, pv2, centerFracY, cropFrac)
+            iconTex:SetTexture(pTex, "CLAMP", "CLAMP", pFilter or "LINEAR")
             iconTex:SetTexCoord(pu1, pu2, pv1, pv2)
         end
     end
@@ -178,31 +235,38 @@ function MinimapButton.Init()
     buttonFrame:RegisterForDrag("LeftButton")
 
     local bg = buttonFrame:CreateTexture(nil, "BACKGROUND")
-    bg:SetSize(20, 20)
+    bg:SetSize(21, 21)
     bg:SetPoint("CENTER", buttonFrame, "CENTER", 0, 0)
     bg:SetColorTexture(0.08, 0.12, 0.22, 0.96)
 
     iconTex = buttonFrame:CreateTexture(nil, "ARTWORK")
-    iconTex:SetSize(20, 20)
+    iconTex:SetSize(21, 21)
     iconTex:SetPoint("CENTER", buttonFrame, "CENTER", 0, 0)
 
     if buttonFrame.CreateMaskTexture then
         local mask = buttonFrame:CreateMaskTexture()
         mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-        mask:SetAllPoints(iconTex)
+        mask:SetAllPoints(bg)
         iconTex:AddMaskTexture(mask)
         bg:AddMaskTexture(mask)
     end
 
+    -- MiniMap-TrackingBorder's gold ring center sits at (~16.5, -16.5) inside 53x53;
+    -- anchoring at TOPLEFT (-1, 1) makes the ring concentric with the 31x31 button center (15.5, -15.5) (#477).
     local border = buttonFrame:CreateTexture(nil, "OVERLAY")
     border:SetSize(53, 53)
-    border:SetPoint("TOPLEFT", buttonFrame, "TOPLEFT", 0, 0)
+    border:SetPoint("TOPLEFT", buttonFrame, "TOPLEFT", -1, 1)
     border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
 
     local highlight = buttonFrame:CreateTexture(nil, "HIGHLIGHT")
     highlight:SetAllPoints(buttonFrame)
     highlight:SetTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
     highlight:SetBlendMode("ADD")
+
+    buttonFrame._bg = bg
+    buttonFrame._iconTex = iconTex
+    buttonFrame._border = border
+    buttonFrame._highlight = highlight
 
     grumpyDot = CreateFrame("Frame", nil, buttonFrame)
     grumpyDot:SetSize(10, 10)
