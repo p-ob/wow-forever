@@ -9,11 +9,11 @@
  *
  *   00-curseforge-logo.png          - Project Logo (preserved)
  *   01-hero-shells.png              - All 5 sculpted 3D Shell Finishes with Storybook companions & biomes
- *   02-species-roster.png           - All 16 Storybook species (Baby + Adult) & all 17 eggs
+ *   02-species-roster.png           - All 17 Storybook species (Baby + Adult) & all 18 eggs
  *   03-living-world-adventures.gif  - Animated 2x2 Storybook shell dioramas (Campfire, Flight, Crafting, Dining)
  *   04-wardrobe-and-cosmetics.png   - Live Pet Info -> Companion UI + 6 Storybook wearables & combat helms
  *   05-shell-and-scenery.png        - Live Pet Info -> Shell & Scenery UI (5 finishes + 9 Storybook biomes)
- *   06-milestones-browser.png       - Live Pet Info -> Milestones two-pane browser (108+ bespoke icons)
+ *   06-milestones-browser.png       - Live Pet Info -> Milestones two-pane browser (112 bespoke icons)
  *   07-companion-daycare.png        - Live Companion Daycare & Shared Storybook Playpen meadow
  *
  * Usage:
@@ -564,7 +564,7 @@ function parseStorybookRig(speciesId) {
 }
 
 // ============================================================================
-// Load Live Storybook Atlases & All 16 Species
+// Load Live Storybook Atlases & All 17 Species
 // ============================================================================
 
 const SHELL_FINISHES = [
@@ -591,7 +591,7 @@ const STARTER_SPECIES = [
   "wyvern", "raptor", "duskbat", "galestrider",
 ];
 const UNLOCKABLE_SPECIES = [
-  "whelpling", "murloc", "pug", "gnoll", "corehound", "onyxian", "firelord",
+  "whelpling", "murloc", "pug", "skyborne_bear", "gnoll", "corehound", "onyxian", "firelord",
 ];
 const ALL_SPECIES = [...STARTER_SPECIES, ...UNLOCKABLE_SPECIES];
 
@@ -799,7 +799,7 @@ console.log("Building curated Storybook CurseForge gallery for Azerotchi...");
   writePNG(path.join(GAL_DIR, "01-hero-shells.png"), f);
 }
 
-// 2. 02-species-roster.png — All 16 Storybook Species (Baby + Adult) & All 17 Eggs
+// 2. 02-species-roster.png — All 17 Storybook Species (Baby + Adult) & All 18 Eggs
 {
   const W = 1440;
   const H = 820;
@@ -835,15 +835,16 @@ console.log("Building curated Storybook CurseForge gallery for Azerotchi...");
   // Bronze divider between Starters and Unlockable Rare/Epic/Legendary companions
   fillRect(f, 44, 344, W - 88, 2, 184, 140, 62, 180);
 
-  // Next 2 rows: 7 Unlockable Rare/Epic/Legendary Companions (4 on row 3, 3 centered on row 4)
+  // Next 2 rows: 8 Unlockable Rare/Epic/Legendary Companions (4 on row 3, 4 on row 4)
   const rarityBorder = {
-    whelpling: [70, 140, 230],
-    murloc:    [70, 140, 230],
-    pug:       [70, 140, 230],
-    gnoll:     [70, 140, 230],
-    corehound: [176, 86, 235],
-    onyxian:   [176, 86, 235],
-    firelord:  [248, 148, 32],
+    whelpling:     [70, 140, 230],
+    murloc:        [70, 140, 230],
+    pug:           [70, 140, 230],
+    skyborne_bear: [70, 140, 230],
+    gnoll:         [70, 140, 230],
+    corehound:     [176, 86, 235],
+    onyxian:       [176, 86, 235],
+    firelord:      [248, 148, 32],
   };
   for (let i = 0; i < 4; i++) {
     const id = UNLOCKABLE_SPECIES[i];
@@ -851,21 +852,21 @@ console.log("Building curated Storybook CurseForge gallery for Azerotchi...");
     const startX = (W - totalW) / 2 + cardW / 2;
     drawSpeciesPair(id, startX + i * (cardW + gapX), 432, cardW, cardH, rarityBorder[id]);
   }
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     const id = UNLOCKABLE_SPECIES[4 + i];
-    const totalW = 3 * cardW + 2 * gapX;
+    const totalW = 4 * cardW + 3 * gapX;
     const startX = (W - totalW) / 2 + cardW / 2;
     drawSpeciesPair(id, startX + i * (cardW + gapX), 432 + cardH + gapY, cardW, cardH, rarityBorder[id]);
   }
 
-  // Divider above all 17 Storybook Eggs
+  // Divider above all 18 Storybook Eggs
   fillRect(f, 44, 672, W - 88, 2, 184, 140, 62, 180);
 
-  const eggSz = 74;
-  const eggStep = 78;
-  const eggStartX = Math.round((W - (17 * eggStep - 4)) / 2);
-  for (let r = 0; r < 17; r++) {
-    blit(f, eggs, 0 * 128 + 2, r * 128 + 2, 124, 124, eggStartX + r * eggStep, 706, eggSz, eggSz);
+  const eggSz = 70;
+  const eggStep = 74;
+  const eggStartX = Math.round((W - (18 * eggStep - 4)) / 2);
+  for (let r = 0; r < 18; r++) {
+    blit(f, eggs, 0 * 128 + 2, r * 128 + 2, 124, 124, eggStartX + r * eggStep, 708, eggSz, eggSz);
   }
 
   writePNG(path.join(GAL_DIR, "02-species-roster.png"), f);
