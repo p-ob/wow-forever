@@ -1310,16 +1310,19 @@ return function(T)
                 T.assertEqual(ssz, 31, "Storybook tavern_scarf overlaySize")
                 local gryphScarf = ns.Paperdoll.PlaceCosmetic(scarfDef, "gryphon", "adult", "idle", 1, false, false, {})
                 T.assertEqual(gryphScarf.mode, "socket", "rigged gryphon places tavern_scarf via the neck socket")
-                for _, p4Id in ipairs({ "ram", "clockwork", "wolf", "pug", "wyvern", "moonkin", "duskbat", "galestrider", "raptor", "murloc", "gnoll" }) do
+                for _, p4Id in ipairs({ "ram", "clockwork", "wolf", "pug", "wyvern", "moonkin", "duskbat", "galestrider", "raptor", "murloc", "gnoll", "whelpling", "onyxian", "corehound", "firelord" }) do
                     local pTex, _, _, _, _, pFilter = ns.Assets.GetPetTexCoords(p4Id, "adult", "idle", 1, false)
                     T.assertTrue(string.find(pTex, "Species\\" .. p4Id .. "\\sprite_storybook.tga", 1, true) ~= nil, p4Id .. " resolves shipped Storybook sheet")
                     T.assertEqual(pFilter, "LINEAR", p4Id .. " uses LINEAR filtering")
                     local pScarf = ns.Paperdoll.PlaceCosmetic(scarfDef, p4Id, "adult", "idle", 1, false, false, {})
                     T.assertEqual(pScarf.mode, "socket", p4Id .. " places tavern_scarf via the neck socket")
                 end
+                local savedChPet = ns.Assets.STORYBOOK_PETS.corehound
+                ns.Assets.STORYBOOK_PETS.corehound = nil
                 local chTex, _, _, _, _, chFilter = ns.Assets.GetPetTexCoords("corehound", "adult", "idle", 1, false)
-                T.assertEqual(chTex, ns.Assets.TEXTURES.pets.corehound, "unmigrated corehound falls back to pixel sheet")
-                T.assertEqual(chFilter, "NEAREST", "unmigrated corehound uses NEAREST filtering")
+                T.assertEqual(chTex, ns.Assets.TEXTURES.pets.corehound, "simulated unmigrated species falls back to pixel sheet")
+                T.assertEqual(chFilter, "NEAREST", "simulated unmigrated species uses NEAREST filtering")
+                ns.Assets.STORYBOOK_PETS.corehound = savedChPet
                 local savedRapRig = ns.Assets.STORYBOOK_RIGS.raptor
                 ns.Assets.STORYBOOK_RIGS.raptor = nil
                 local rapScarf = ns.Paperdoll.PlaceCosmetic(scarfDef, "raptor", "adult", "idle", 1, false, false, {})

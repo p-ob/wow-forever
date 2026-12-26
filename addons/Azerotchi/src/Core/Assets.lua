@@ -141,6 +141,38 @@ Assets.STORYBOOK_PETS = {
         cellHeight = 128,
         gutterPx = 2,
     },
+    whelpling = {
+        texture = SPECIES_ROOT .. "whelpling\\sprite_storybook.tga",
+        cols = 8,
+        rows = 20,
+        cellWidth = 128,
+        cellHeight = 128,
+        gutterPx = 2,
+    },
+    onyxian = {
+        texture = SPECIES_ROOT .. "onyxian\\sprite_storybook.tga",
+        cols = 8,
+        rows = 20,
+        cellWidth = 128,
+        cellHeight = 128,
+        gutterPx = 2,
+    },
+    corehound = {
+        texture = SPECIES_ROOT .. "corehound\\sprite_storybook.tga",
+        cols = 8,
+        rows = 20,
+        cellWidth = 128,
+        cellHeight = 128,
+        gutterPx = 2,
+    },
+    firelord = {
+        texture = SPECIES_ROOT .. "firelord\\sprite_storybook.tga",
+        cols = 8,
+        rows = 20,
+        cellWidth = 128,
+        cellHeight = 128,
+        gutterPx = 2,
+    },
 }
 -- Baked per-stage/per-pose/per-frame rig sockets (crown, eyes, neck, hull) keyed by species.
 -- Populated by the generated Species\<id>\StorybookRig.lua files loaded right after this module.
@@ -194,6 +226,7 @@ do
         { id = "gear_hunter",        row = 17, size = 45, sideSize = 36 },
         { id = "gear_dualwield",     row = 18, size = 45, sideSize = 36 },
         { id = "gear_twohand",       row = 19, size = 37, sideSize = 33 },
+        { id = "firelord_helm",      row = 20, size = 42, sideSize = 35 },
     }
     for i = 1, #COS_ROWS do
         local c = COS_ROWS[i]
@@ -204,7 +237,7 @@ do
             sideCell = base + 1,
             backCell = base + 2,
             cols = 4,
-            rows = 20,
+            rows = 21,
             cellWidth = 64,
             cellHeight = 64,
             gutterPx = 2,

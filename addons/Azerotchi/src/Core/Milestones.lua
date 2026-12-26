@@ -95,6 +95,32 @@ local function countAccountAdultSpecies(starterOnly)
     return count
 end
 
+---Returns 1 if the account has ever raised `targetSpecies` to Adult (including later-released Adults via `all_grown_up` history).
+---@param targetSpecies AzerotchiSpeciesId
+---@return integer
+local function hasAccountAdultSpecies(targetSpecies)
+    if ns.Store and ns.Store.ListAccountPets then
+        local pets = ns.Store.ListAccountPets()
+        for i = 1, #pets do
+            local p = pets[i]
+            if p and p.species == targetSpecies and p.stage == STAGE.ADULT then
+                return 1
+            end
+        end
+    end
+    if ns.Store and ns.Store.GetMilestoneRecord then
+        local rec = ns.Store.GetMilestoneRecord(MID.ALL_GROWN_UP)
+        if rec and type(rec.earnedBy) == "table" then
+            for _, info in pairs(rec.earnedBy) do
+                if type(info) == "table" and info.species == targetSpecies then
+                    return 1
+                end
+            end
+        end
+    end
+    return 0
+end
+
 ---@param pet? AzerotchiPet
 ---@return integer
 local function evalPlayerMaxLevel(pet)
@@ -890,6 +916,28 @@ Milestones.CATALOG = {
         target = 5,
         statKey = "glides",
         iconOverlay = "wind",
+    },
+    {
+        id = MID.FIRELORD_ASCENDANT,
+        name = "Lord of the Flame",
+        category = "Growth",
+        rarity = "legendary",
+        desc = "Raise a Lil' Firelord to Adult.",
+        target = 1,
+        cosmetic = {
+            id = "firelord_helm",
+            name = "Crown of the Firelord",
+            slot = "any",
+            cell = 14,
+            sideCell = 60,
+            backCell = 61,
+            overlayX = 0,
+            overlayY = 22,
+            overlaySize = 32,
+        },
+        evaluator = function()
+            return hasAccountAdultSpecies("firelord")
+        end,
     },
     -- Legendary (Aspirational Account Prestige)
     {

@@ -818,7 +818,8 @@ function Render-CutoutCell(
         }
 
         if ($kit.ContainsKey("Torso")) {
-            [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["Torso"], $bx, $fy, $torsoW, $torsoH, 0.48, 0.96, 0.0, $sqX, $sqY, $false)
+            $torsoPivX = [float](Get-PropOrDefault $geom "torsoPivotX" 0.48)
+            [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["Torso"], $bx, $fy, $torsoW, $torsoH, $torsoPivX, 0.96, 0.0, $sqX, $sqY, $false)
         }
         $hx = $bx + $lookX * $s
         $hy = $fy - $neckY * $sqY
@@ -903,7 +904,8 @@ function Render-CutoutCell(
         }
 
         $sideBodyX = [float](Get-PropOrDefault $geom "sideBodyOffsetX" -3.0)
-        $bodyY = $footY - 47.0 * $s + $bodyOffY * $s
+        $sideBodyY = [float](Get-PropOrDefault $geom "sideBodyOffsetY" -47.0)
+        $bodyY = $footY + $sideBodyY * $s + $bodyOffY * $s
         if ($kit.ContainsKey("SideBody")) {
             [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideBody"], $cx + $sideBodyX * $s, $bodyY, $sideBW, $sideBH, 0.50, 0.56, $pitchDeg, 1.0, 1.0, $false)
         }
@@ -1015,7 +1017,11 @@ function Render-CutoutCell(
             $l2    = [float]([Math]::Max(0.0, -[Math]::Cos($phase + [Math]::PI)) * 3.8)
             $wf    = [float](14.0 + [Math]::Sin($phase * 2.0) * 7.0)
             $legs4 = $null
-            if ($locomotion -eq "quadruped" -and [string](Get-PropOrDefault $geom "walkGait" "trot") -eq "walk4") {
+            if ($locomotion -eq "hover") {
+                # Smooth 4-beat elemental hover glide (distinct altitude & forward pitch on all 4 frames)
+                $bob = [float](@( -1.5, -5.0, -3.0,  1.0)[$f])
+                $pch = [float](@(  2.0,  5.0,  2.5, -1.5)[$f])
+            } elseif ($locomotion -eq "quadruped" -and [string](Get-PropOrDefault $geom "walkGait" "trot") -eq "walk4") {
                 # 4-beat lateral-sequence walk (#461): far hind -> far fore -> near hind -> near fore, each leg a
                 # quarter-cycle apart so exactly one paw is lifted per frame instead of diagonal pairs (trot).
                 $legPose = {

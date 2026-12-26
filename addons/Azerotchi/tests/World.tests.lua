@@ -2009,10 +2009,10 @@ return function(T)
                 ns.Milestones.RegisterSubscribers()
 
                 -- Catalog & UV coordinates
-                T.assertEqual(#ns.Milestones.CATALOG, 108, "108 total milestones registered (88 visible + 20 hidden secrets)")
+                T.assertEqual(#ns.Milestones.CATALOG, 109, "109 total milestones registered (89 visible + 20 hidden secrets)")
                 local uCount, tCount = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(uCount, 0, "starts with 0 unlocked milestones")
-                T.assertEqual(tCount, 108, "total milestone count includes all 108 milestones (including locked hidden placeholders)")
+                T.assertEqual(tCount, 109, "total milestone count includes all 109 milestones (including locked hidden placeholders)")
 
                 for i = 1, #ns.Milestones.CATALOG do
                     local def = ns.Milestones.CATALOG[i]
@@ -2061,10 +2061,25 @@ return function(T)
                 T.assertEqual(merryRec and merryRec.earnedBy[offSeasonAlt.id], nil, "off-season alt does not earn Merrymaker")
                 ns.Assets.GetCurrentDate = origGetCurrentDate
 
-                -- Growth milestone (All Grown Up)
+                -- Growth milestone (All Grown Up — starter Gryphon unlocks laurel_wreath, not firelord_ascendant)
                 pet.stage = "adult"
                 ns.Events.Emit("OnPetEvolved", pet, 1200)
                 T.assertTrue(ns.Store.IsMilestoneUnlocked("all_grown_up"), "All Grown Up unlocked on adult evolution")
+                T.assertFalse(ns.Store.IsMilestoneUnlocked("firelord_ascendant"), "Lord of the Flame stays locked when a non-Firelord evolves")
+                T.assertFalse(ns.Store.IsCosmeticUnlocked("firelord_helm"), "Crown of the Firelord stays locked before raising a Firelord")
+
+                -- Raising a Lil' Firelord to Adult unlocks Lord of the Flame + Crown of the Firelord (slot = "any")
+                ns.Store.UnlockMilestone("boss_ragnaros", pet, 1205)
+                local flPet = ns.Store.AdoptEgg("firelord", "Sulfuron", 1210, "Thrall-Forever")
+                flPet.stage = "baby"
+                ns.Milestones.EvaluateAll(flPet, 1215)
+                T.assertFalse(ns.Store.IsMilestoneUnlocked("firelord_ascendant"), "Baby Firelord does not unlock Lord of the Flame yet")
+                flPet.stage = "adult"
+                ns.Events.Emit("OnPetEvolved", flPet, 1220)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("firelord_ascendant"), "Lord of the Flame unlocks when Lil' Firelord reaches Adult")
+                T.assertTrue(ns.Store.IsCosmeticUnlocked("firelord_helm"), "Crown of the Firelord unlocked")
+                T.assertTrue(ns.Store.SetEquippedCosmetic("firelord_helm", flPet), "Crown of the Firelord equips in casual slot")
+                T.assertTrue(ns.Store.SetEquippedCombatCosmetic("firelord_helm", flPet), "Crown of the Firelord equips in combat slot")
 
                 -- Level 60 milestone (Ding! 60)
                 ns.Events.Emit("OnLevelUp", pet, 59, 1300)
@@ -3075,7 +3090,7 @@ return function(T)
                 ns.MilestonesUI.SetRarityFilter("all")
                 ns.MilestonesUI.SetStatusFilter("all")
                 ns.MilestonesUI.SetScrollOffset(999)
-                T.assertEqual(ns.MilestonesUI.GetScrollOffset(), 102, "MilestonesUI scrolls cleanly through all 108 milestones (108 - 6 = 102)")
+                T.assertEqual(ns.MilestonesUI.GetScrollOffset(), 103, "MilestonesUI scrolls cleanly through all 109 milestones (109 - 6 = 103)")
 
                 ns.MilestonesUI.Toggle()
                 T.assertFalse(ns.MilestonesUI.IsShown(), "MilestonesUI.Toggle closes MilestonesUI")
@@ -3141,7 +3156,7 @@ return function(T)
                 -- Locked hidden milestones appear in MilestonesUI as masked padlock placeholders with rarity intact
                 local u0, t0 = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(u0, 0, "starts with 0 unlocked")
-                T.assertEqual(t0, 108, "total milestone count includes locked hidden milestones")
+                T.assertEqual(t0, 109, "total milestone count includes locked hidden milestones")
 
                 ns.MilestonesUI.Show()
                 ns.MilestonesUI.SetRarityFilter("poor")

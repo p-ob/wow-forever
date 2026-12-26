@@ -740,7 +740,7 @@ $cosDir = Join-Path $artDir "cosmetics"
 $outPath = Join-Path (Join-Path (Split-Path -Parent $artDir) "src\Textures") "cosmetics_storybook.tga"
 
 $cols = 4
-$rows = 20
+$rows = 21
 $atlas = [System.Drawing.Bitmap]::new($cols * $CellSize, $rows * $CellSize, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
 $ga = [System.Drawing.Graphics]::FromImage($atlas)
 $ga.Clear([System.Drawing.Color]::Transparent)
@@ -867,7 +867,8 @@ $WEARABLES = @(
     @{ id = "gear_caster";        sheet = "cosmetics_m6_master.png";   cols = 3; rows = 3; srcRow = 0; cells = @(64, 65, 66); fill = 0.90; mannequin = $true;  socket = "crown" },
     @{ id = "gear_hunter";        sheet = "cosmetics_m6_master.png";   cols = 3; rows = 3; srcRow = 1; cells = @(68, 69, 70); fill = 0.88; mannequin = $true;  socket = "crown" },
     @{ id = "gear_dualwield";     sheet = "cosmetics_m6_master.png";   cols = 3; rows = 3; srcRow = 2; cells = @(72, 73, 74); fill = 0.86; mannequin = $true;  socket = "crown" },
-    @{ id = "gear_twohand";       sheet = "cosmetics_m7_master.png";   cols = 3; rows = 3; srcRow = 0; cells = @(76, 77, 78); fill = 0.88; mannequin = $true;  socket = "crown" }
+    @{ id = "gear_twohand";       sheet = "cosmetics_m7_master.png";   cols = 3; rows = 3; srcRow = 0; cells = @(76, 77, 78); fill = 0.88; mannequin = $true;  socket = "crown" },
+    @{ id = "firelord_helm";      sheet = "cosmetics_m8_master.png";   cols = 3; rows = 3; srcRow = 0; cells = @(80, 81, 82); fill = 0.90; mannequin = $true;  socket = "crown" }
 )
 
 foreach ($w in $WEARABLES) {
