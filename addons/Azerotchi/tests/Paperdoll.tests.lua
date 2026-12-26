@@ -65,7 +65,7 @@ return function(T)
                         T.assertTrue(walk.crown[1] > 0 and walk.eyes[1] > 0, spId .. " " .. st .. " side-profile head sockets sit forward of body center")
                     end
                 end
-                T.assertEqual(rigCount, 16, "all 16 migrated Storybook species rigs validated")
+                T.assertEqual(rigCount, 17, "all 17 migrated Storybook species rigs validated")
             end,
         },
         {

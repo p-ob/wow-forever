@@ -156,6 +156,7 @@ C.MILESTONE_CATEGORY = {
 C.MILESTONE_ID = {
     ALL_GROWN_UP = "all_grown_up",
     SALTY_SIDEKICK = "salty_sidekick",
+    WORLD_EXPLORER = "world_explorer",
     DING_60 = "ding_60",
     FULL_MENAGERIE = "full_menagerie",
     MENAGERIE_KEEPER = "menagerie_keeper",
