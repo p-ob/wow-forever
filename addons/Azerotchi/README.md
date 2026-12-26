@@ -6,7 +6,7 @@ A cozy 2D pocket companion for **World of Warcraft: Forever** that grows from Eg
 
 ## Gallery
 
-**16 Storybook Companion Species & Eggs**
+**17 Storybook Companion Species & Eggs**
 
 ![Azerotchi Species Roster](art/gallery/02-species-roster.png)
 
@@ -26,7 +26,7 @@ A cozy 2D pocket companion for **World of Warcraft: Forever** that grows from Eg
 
 ## What You Can Do
 
-- **Adopt & Raise 16 Species:** Choose from 9 starter Azerothian companion species—one for every WoW: Forever playable race (**Gryphon**, **Snow Ram**, **Moonkin Hatchling**, **Clockwork Squirrel**, **Frostwolf Pup**, **Wyvern**, **Raptor Hatchling**, **Duskbat**, and **Galestrider Chick**), with a **+20% Growth XP bonus** when raising your race's affinity companion—pick a **Mystery Egg**, or unlock 7 rare, epic, and legendary companions (**Whelpling**, **Murloc**, **Perky Pug**, **Mini Gnoll Pup**, **Core Hound Pup**, **Onyxian Whelpling**, and **Lil' Firelord**) through growth, fishing, social playdates, and iconic Azeroth boss milestones.
+- **Adopt & Raise 17 Species:** Choose from 9 starter Azerothian companion species—one for every WoW: Forever playable race (**Gryphon**, **Snow Ram**, **Moonkin Hatchling**, **Clockwork Squirrel**, **Frostwolf Pup**, **Wyvern**, **Raptor Hatchling**, **Duskbat**, and **Galestrider Chick**), with a **+20% Growth XP bonus** when raising your race's affinity companion—pick a **Mystery Egg**, or unlock 8 rare, epic, and legendary companions (**Whelpling**, **Murloc**, **Perky Pug**, **Skyborne Bear**, **Mini Gnoll Pup**, **Core Hound Pup**, **Onyxian Whelpling**, and **Lil' Firelord**) through growth, exploration, fishing, social playdates, and iconic Azeroth boss milestones.
 - **Easy, Forgiving Care:** Toss a **Snack**, give a **Pet / Boop**, or tuck in for a **Nap** anytime. Pets never die—if neglected they just get grumpy until you spend a moment with them.
 - **Reacts to Your Adventures:** Your companion mirrors eating and drinking, equips a role- and gear-matched combat outfit on pull, warms up by campfires (granting **Toasty Egg** for eggs or **Campfire Rested** for Baby/Adult companions), soars during flight paths and glides, boats across the ocean, puts on a snorkel underwater, tiptoes in stealth, dances whenever you `/dance`, swirls through arcane portals when you cast Teleports or Portals, and celebrates quest turn-ins, dungeon clears, emotes, Hearthstones, and town errands.
 - **Living Scenery & Weather:** Unlock iconic Azeroth backdrops as you travel, complete with day/night skies, live rain/snow/sandstorms, biome ambient details, and biome-themed empty-shell tumblers while your companion roams.

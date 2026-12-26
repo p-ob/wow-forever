@@ -31,6 +31,7 @@ Species\whelpling\StorybookRig.lua
 Species\onyxian\StorybookRig.lua
 Species\corehound\StorybookRig.lua
 Species\firelord\StorybookRig.lua
+Species\skyborne_bear\StorybookRig.lua
 Core\Paperdoll.lua
 World\Environment.lua
 Core\Animator.lua
