@@ -9,6 +9,7 @@
 
 Libs\POBCore\Safe.lua
 Libs\POBCore\Identity.lua
+Libs\POBCore\Version.lua
 
 Core\Constants.lua
 Core\Events.lua

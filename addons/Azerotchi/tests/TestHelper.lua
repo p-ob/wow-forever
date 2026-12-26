@@ -160,6 +160,7 @@ local function loadAzerotchi(opts)
     local ns = {}
     Mock.LoadModule("libs/POBCore/Safe.lua", "Azerotchi", ns)
     Mock.LoadModule("libs/POBCore/Identity.lua", "Azerotchi", ns)
+    Mock.LoadModule("libs/POBCore/Version.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Core/Constants.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Core/Events.lua", "Azerotchi", ns)
     Mock.LoadModule("addons/Azerotchi/src/Core/Species.lua", "Azerotchi", ns)

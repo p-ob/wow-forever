@@ -1,11 +1,12 @@
 ---@type string, AzerotchiNS
-local _, ns = ...
+local addonName, ns = ...
 
 local C = ns.C
 local EV = C.EVENT
 local STAGE = C.STAGE
 local MOOD = C.MOOD
 local Safe = POBCore.Safe
+local Version = POBCore.Version
 
 ---@type AzerotchiCommModule
 ---@diagnostic disable-next-line: missing-fields
@@ -23,6 +24,29 @@ Comm.INBOUND_PEER_COOLDOWN_SECONDS = 1.5
 Comm.MAX_MESSAGE_BYTES = 240
 
 local HELLO_ACK_COOLDOWN_SECONDS = 30
+
+local versionTracker = Version.CreateTracker({
+    addonName = addonName,
+    protocolVersion = Comm.PROTOCOL_VERSION,
+    shouldNotify = function()
+        local s = ns.Store and ns.Store.GetSettings and ns.Store.GetSettings() or nil
+        return not s or s.notifyOutdatedVersion ~= false
+    end,
+    onOutdated = function(info)
+        if not ns.Print then
+            return
+        end
+        if info.reason == "version" and info.peerVersion then
+            if info.localVersion then
+                ns.Print("A newer version of Azerotchi (v" .. info.peerVersion .. ") is available! You are running v" .. info.localVersion .. ".")
+            else
+                ns.Print("A newer version of Azerotchi (v" .. info.peerVersion .. ") is available!")
+            end
+        else
+            ns.Print("A newer version of Azerotchi is available! Please update to stay compatible with nearby companions.")
+        end
+    end,
+})
 
 local VALID_STAGES = {
     [STAGE.EGG] = true,
@@ -99,6 +123,21 @@ function Comm.GetSocialMode()
         return mode
     end
     return "all"
+end
+
+---@return string?
+function Comm.GetAddonVersion()
+    return versionTracker:GetLocalVersion()
+end
+
+---@return boolean
+function Comm.IsVersionOutdated()
+    return versionTracker:IsOutdated()
+end
+
+---@return string?
+function Comm.GetLatestSeenVersion()
+    return versionTracker:GetLatestPeerVersion()
 end
 
 ---@return boolean
@@ -599,6 +638,34 @@ function Comm.DecodePacket(payload)
     return ver, msgType, fields
 end
 
+---Inspects the leading protocol version field of a raw wire packet when `DecodePacket`
+---rejects it, returning an integer strictly higher than `Comm.PROTOCOL_VERSION` if present.
+---@param payload any
+---@return integer?
+local function peekHigherProtocolVersion(payload)
+    if isSecret(payload) or type(payload) ~= "string" or payload == "" or #payload > Comm.MAX_MESSAGE_BYTES then
+        return nil
+    end
+    local sep = string.find(payload, "\t", 1, true)
+    if not sep or sep <= 1 then
+        return nil
+    end
+    local verStr = string.sub(payload, 1, sep - 1)
+    if not verStr:match("^%d+$") then
+        return nil
+    end
+    local ver = tonumber(verStr)
+    if not ver or ver <= Comm.PROTOCOL_VERSION then
+        return nil
+    end
+    local nextSep = string.find(payload, "\t", sep + 1, true)
+    local msgType = nextSep and string.sub(payload, sep + 1, nextSep - 1) or string.sub(payload, sep + 1)
+    if type(msgType) ~= "string" or msgType == "" then
+        return nil
+    end
+    return ver
+end
+
 ---@param rawCosmetic any
 ---@return string?
 local function validateCosmeticId(rawCosmetic)
@@ -683,6 +750,7 @@ local function copyPeer(peer)
         shellFinish = peer.shellFinish,
         mood = peer.mood,
         atCampfire = peer.atCampfire == true,
+        addonVersion = peer.addonVersion,
         lastSeenAt = peer.lastSeenAt,
     }
 end
@@ -938,7 +1006,8 @@ function Comm.BuildPresenceFields(pet)
         mood = ns.Sim.GetMoodState(active) or MOOD.CONTENT
     end
     local atCampfire = (ns.Hooks and ns.Hooks.IsAtCampfire and ns.Hooks.IsAtCampfire()) and "1" or "0"
-    return { species, stage, petName, cosmetic, shellFinish, mood, atCampfire }
+    local addonVer = Comm.GetAddonVersion() or ""
+    return { species, stage, petName, cosmetic, shellFinish, mood, atCampfire, addonVer }
 end
 
 ---@param channel "PARTY"|"RAID"|"GUILD"
@@ -1119,6 +1188,7 @@ local function handleHello(ownerKey, fields, channel, ts, suppressEmit, bnetGame
     local rawShell = fields[5]
     local rawMood = fields[6]
     local rawCampfire = fields[7]
+    local rawVersion = fields[8]
 
     if type(rawSpecies) ~= "string" or rawSpecies == "" then
         return
@@ -1164,10 +1234,12 @@ local function handleHello(ownerKey, fields, channel, ts, suppressEmit, bnetGame
         shellFinish = validateShellFinish(rawShell),
         mood = mood,
         atCampfire = (rawCampfire == "1"),
+        addonVersion = Version.Normalize(rawVersion),
         lastSeenAt = ts,
     }
     refreshPeerDerivedFields(peer)
     state.peers[storeKey] = peer
+    versionTracker:ObserveVersion(rawVersion, storeKey)
     if not suppressEmit and ns.Events then
         ns.Events.Emit(EV.ON_PEER_PRESENCE, storeKey, copyPeer(peer), isNew, ts)
     end
@@ -1254,6 +1326,10 @@ function Comm.HandleAddonMessage(prefix, text, channel, sender, now, monoNow)
 
     local _, msgType, fields = Comm.DecodePacket(text)
     if not msgType or not fields then
+        local peerProto = peekHigherProtocolVersion(text)
+        if peerProto and (channel ~= "WHISPER" or resolveWhisperPresenceScope(ownerKey) ~= nil) then
+            versionTracker:ObserveProtocol(peerProto, ownerKey)
+        end
         return false
     end
 
@@ -1349,6 +1425,10 @@ function Comm.HandleBNetAddonMessage(prefix, text, channel, senderID, now, monoN
 
     local _, msgType, fields = Comm.DecodePacket(text)
     if not msgType or not fields then
+        local peerProto = peekHigherProtocolVersion(text)
+        if peerProto then
+            versionTracker:ObserveProtocol(peerProto, ownerKey)
+        end
         return false
     end
 
@@ -1569,4 +1649,5 @@ function Comm.ResetStateForTest()
     state.handlers = {}
     state.groupChannel = nil
     state.groupRoster = {}
+    versionTracker:Reset()
 end

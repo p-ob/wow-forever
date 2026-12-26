@@ -23,6 +23,7 @@ local state = {
     chkSound = nil,
     chkQuietCombat = nil,
     chkPeerTooltip = nil,
+    chkVersionNotice = nil,
     scaleButtons = {},
     combatShellButtons = {},
     calmButtons = {},
@@ -401,8 +402,12 @@ local function buildCanvasPanel()
         state.socialButtons[i] = ctl
     end
 
-    state.chkPeerTooltip = createCheckbox(p, PAD, nextY(26), "Show companion on player tooltips", function(checked)
+    state.chkPeerTooltip = createCheckbox(p, PAD, nextY(22), "Show companion on player tooltips", function(checked)
         ns.Store.GetSettings().showPeerTooltip = checked
+    end)
+
+    state.chkVersionNotice = createCheckbox(p, PAD, nextY(26), "Notify when a newer version is available", function(checked)
+        ns.Store.GetSettings().notifyOutdatedVersion = checked
     end)
 
     -- Quick Action Buttons
@@ -486,6 +491,7 @@ function SettingsUI.Refresh()
     if state.chkSound then state.chkSound.SetChecked(s.soundEnabled ~= false) end
     if state.chkQuietCombat then state.chkQuietCombat.SetChecked(s.quietInCombat ~= false) end
     if state.chkPeerTooltip then state.chkPeerTooltip.SetChecked(s.showPeerTooltip ~= false) end
+    if state.chkVersionNotice then state.chkVersionNotice.SetChecked(s.notifyOutdatedVersion ~= false) end
 
     for i = 1, #state.combatShellButtons do
         local ctl = state.combatShellButtons[i]
