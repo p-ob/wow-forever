@@ -56,6 +56,11 @@ Hooks.MOVEMENT_POLL_INTERVAL = 0.25
 -- Minimum display duration (seconds) for buff-backed mirrored reactions (eat/drink) so early cancels never flicker (#285).
 Hooks.MIRROR_MIN_DURATION_SECONDS = 3.0
 Hooks.REST_ANIM_COOLDOWN_SECONDS = 60
+-- Minimum continuous campfire sit/rest duration (seconds) before granting Campfire Rested without Camp Benefits (#480).
+Hooks.CAMPFIRE_REST_MIN_SECONDS = 60
+-- Two-stage AFK progression: gentle waiting look-around, then cozy AFK nap, plus return greeting after longer breaks (#465).
+Hooks.AFK_WAIT_DURATION_SECONDS = 45
+Hooks.AFK_GREETING_MIN_SECONDS = 300
 -- Repeated grounded player jumps occasionally trigger companion jump mimicking (#427).
 Hooks.JUMP_MIMIC_THRESHOLD = 3
 Hooks.JUMP_MIMIC_WINDOW_SECONDS = 4.0
@@ -364,9 +369,14 @@ local state = {
     teleportSpellID = nil,
     teleportArrivingUntil = nil,
     atCampfire = false,
+    campfireSince = nil,
+    campfireRestGranted = false,
     hadTimedCampfire = false,
     timedCampfireExp = nil,
     timedCampfireInstanceId = nil,
+    isAFK = false,
+    afkSince = nil,
+    afkStage = nil,
     onTaxi = false,
     onBoat = false,
     onZeppelin = false,
@@ -482,6 +492,14 @@ local function isPlayerDeadOrGhost()
         return UnitIsDeadOrGhost("player") == true
     end
     return false
+end
+
+---@return boolean?
+local function readPlayerAFK()
+    if type(UnitIsAFK) ~= "function" then
+        return nil
+    end
+    return Safe.TryBool(UnitIsAFK, "player")
 end
 
 ---@return string?
@@ -720,12 +738,20 @@ function Hooks.GetPersistentReaction()
     if state.isStealthed and not isEgg then
         return "stealth"
     end
+    if state.isAFK and not isEgg then
+        return (state.afkStage == "nap") and "afk_nap" or "afk_wait"
+    end
     return nil
 end
 
 ---@return boolean
 function Hooks.IsAtCampfire()
     return state.atCampfire == true
+end
+
+---@return boolean
+function Hooks.IsAFK()
+    return state.isAFK == true
 end
 
 ---@return boolean
@@ -782,6 +808,66 @@ function Hooks.StopSleeping()
     if state.isSleeping then
         state.isSleeping = false
         syncPersistentVisual()
+    end
+end
+
+---Updates player <AFK> state from PLAYER_FLAGS_CHANGED / polling (12.0 secret-safe, #465).
+---@param now? number
+---@param monoNow? number
+function Hooks.CheckPlayerAFK(now, monoNow)
+    local afk = readPlayerAFK()
+    if afk == nil then
+        return
+    end
+    local monoTs = getFallClock(monoNow or now)
+    if afk then
+        if not state.isAFK then
+            state.isAFK = true
+            state.afkSince = monoTs
+            state.afkStage = "wait"
+            syncPersistentVisual()
+        elseif state.afkStage ~= "nap"
+            and state.afkSince ~= nil
+            and (monoTs - state.afkSince) >= Hooks.AFK_WAIT_DURATION_SECONDS
+        then
+            state.afkStage = "nap"
+            syncPersistentVisual()
+        end
+    elseif state.isAFK then
+        local elapsedAFK = state.afkSince and (monoTs - state.afkSince) or 0
+        state.isAFK = false
+        state.afkSince = nil
+        state.afkStage = nil
+        syncPersistentVisual()
+        local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+        if elapsedAFK >= Hooks.AFK_GREETING_MIN_SECONDS
+            and pet and pet.stage ~= "egg"
+            and (not state.isDead) and (not Hooks.IsInCombat())
+        then
+            triggerVisual("wave", 3.0)
+        end
+    end
+end
+
+---@param pet AzerotchiPet
+---@param ts number
+---@param didSettleTick? boolean
+local function grantCampfireRestedIfEligible(pet, ts, didSettleTick)
+    if not pet or pet.stage == "egg" then
+        return
+    end
+    if not didSettleTick then
+        local tickRes = ns.Store.TickActivePet(ts)
+        if ns.OnPetUpdated and tickRes then
+            ns.OnPetUpdated(pet, tickRes)
+        end
+    end
+    local alreadyRested = ns.Sim.GrantCampfireRested(pet, ts)
+    if not alreadyRested then
+        ns.Print(pet.name .. " warms up by the fire! Campfire Rested: 2x XP & slower decay for 20 min.")
+        if ns.OnPetUpdated then
+            ns.OnPetUpdated(pet, nil)
+        end
     end
 end
 
@@ -1135,13 +1221,27 @@ function Hooks.CheckPlayerAuras(now, monoNow)
         state.timedCampfireInstanceId = nil
     end
 
+    if sawProximityCampfire then
+        if (not wasAtCampfire) or (state.campfireSince == nil) then
+            state.campfireSince = monoTs
+            state.campfireRestGranted = false
+        end
+    else
+        state.campfireSince = nil
+        state.campfireRestGranted = false
+    end
+
     local proximityEntered = sawProximityCampfire and (not wasAtCampfire)
     local shouldWarmEgg = timedCampfireTriggered
         or proximityEntered
         or (sawProximityCampfire and pet.stage == "egg" and not ns.Sim.IsIncubating(pet, ts))
-    local shouldRestCompanion = timedCampfireTriggered
-        or proximityEntered
-        or (sawProximityCampfire and pet.stage ~= "egg" and not ns.Sim.IsCampfireRested(pet, ts))
+    -- Require the player to earn the campfire resting bonus (Camp Benefits / Bonfire buff or sustained 60s rest)
+    -- before awarding Baby/Adult Campfire Rested 2x XP (#480).
+    local campfireDwellReached = sawProximityCampfire
+        and (state.campfireSince ~= nil)
+        and ((monoTs - state.campfireSince) >= Hooks.CAMPFIRE_REST_MIN_SECONDS)
+        and (not state.campfireRestGranted)
+    local shouldRestCompanion = timedCampfireTriggered or campfireDwellReached
 
     local didSettleTick = false
     if shouldWarmEgg and pet.stage == "egg" then
@@ -1162,21 +1262,12 @@ function Hooks.CheckPlayerAuras(now, monoNow)
             end
         end
     end
-    if pet.stage ~= "egg" and (shouldRestCompanion or shouldWarmEgg) then
+    if pet.stage ~= "egg" and shouldRestCompanion then
         -- Settle passive tick before granting Campfire Rested so pre-campfire time isn't retroactively boosted (#378).
-        -- Checked independently after egg warming so a newly hatched Baby also receives Campfire Rested on one-shot Bonfires.
-        if not didSettleTick then
-            local tickRes = ns.Store.TickActivePet(ts)
-            if ns.OnPetUpdated and tickRes then
-                ns.OnPetUpdated(pet, tickRes)
-            end
-        end
-        local alreadyRested = ns.Sim.GrantCampfireRested(pet, ts)
-        if not alreadyRested then
-            ns.Print(pet.name .. " warms up by the fire! Campfire Rested: 2x XP & slower decay for 20 min.")
-            if ns.OnPetUpdated then
-                ns.OnPetUpdated(pet, nil)
-            end
+        -- Checked independently after egg warming so a newly hatched Baby also receives Campfire Rested on Camp Benefits / Bonfires.
+        grantCampfireRestedIfEligible(pet, ts, didSettleTick)
+        if sawProximityCampfire or timedCampfireTriggered then
+            state.campfireRestGranted = true
         end
     end
 
@@ -1417,6 +1508,29 @@ function Hooks.PollMovement(now, fallNow)
         syncPersistentVisual()
     end
 
+    -- Award Campfire Rested after 60s of continuous campfire rest even if no follow-up aura event fires (#480).
+    if state.atCampfire
+        and (not state.inCombat)
+        and (not state.isDead)
+        and state.campfireSince ~= nil
+        and (not state.campfireRestGranted)
+        and pet.stage ~= "egg"
+        and (fallTs - state.campfireSince) >= Hooks.CAMPFIRE_REST_MIN_SECONDS
+    then
+        state.campfireRestGranted = true
+        grantCampfireRestedIfEligible(pet, ts, false)
+    end
+
+    -- Advance two-stage AFK waiting -> cozy AFK nap after AFK_WAIT_DURATION_SECONDS (#465).
+    if state.isAFK
+        and state.afkStage ~= "nap"
+        and state.afkSince ~= nil
+        and (fallTs - state.afkSince) >= Hooks.AFK_WAIT_DURATION_SECONDS
+    then
+        state.afkStage = "nap"
+        syncPersistentVisual()
+    end
+
     local onTaxi = (type(UnitOnTaxi) == "function" and UnitOnTaxi("player") == true)
     local startedTaxi = onTaxi and not state.onTaxi
     local landedFromTaxi = state.onTaxi and not onTaxi
@@ -1534,11 +1648,17 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         if arg1 == "player" then
             Hooks.CheckPlayerAuras(now)
         end
+    elseif event == "PLAYER_FLAGS_CHANGED" then
+        if arg1 == "player" or arg1 == nil then
+            Hooks.CheckPlayerAFK(now)
+        end
     elseif event == "PLAYER_DEAD" then
         state.isDead = true
         state.isDancing = false
         state.isSleeping = false
         state.atCampfire = false
+        state.campfireSince = nil
+        state.campfireRestGranted = false
         state.isHearthing = false
         state.hearthCastGUID = nil
         state.hearthSpellID = nil
@@ -1968,6 +2088,8 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
             clearVisualIf("teleport")
         end
         state.teleportArrivingUntil = nil
+        state.campfireSince = nil
+        state.campfireRestGranted = false
         syncPersistentVisual()
         if ns.Events then
             ns.Events.Emit(EV.ON_COMBAT_START, now)
@@ -2041,6 +2163,7 @@ end
 
 local HOOK_UNIT_EVENTS = {
     "UNIT_AURA",
+    "PLAYER_FLAGS_CHANGED",
     "UNIT_SPELLCAST_START",
     "UNIT_SPELLCAST_CHANNEL_START",
     "UNIT_SPELLCAST_CHANNEL_STOP",
@@ -2263,6 +2386,7 @@ function Hooks.Init()
 
     Hooks.RefreshCombatLoadout()
     Hooks.UpdateInstanceAndZone()
+    Hooks.CheckPlayerAFK()
 end
 
 function Hooks.ResetStateForTest()
@@ -2296,9 +2420,14 @@ function Hooks.ResetStateForTest()
     state.teleportSpellID = nil
     state.teleportArrivingUntil = nil
     state.atCampfire = false
+    state.campfireSince = nil
+    state.campfireRestGranted = false
     state.hadTimedCampfire = false
     state.timedCampfireExp = nil
     state.timedCampfireInstanceId = nil
+    state.isAFK = false
+    state.afkSince = nil
+    state.afkStage = nil
     state.onTaxi = false
     state.onBoat = false
     state.onZeppelin = false

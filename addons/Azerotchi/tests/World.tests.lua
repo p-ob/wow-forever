@@ -3942,7 +3942,8 @@ return function(T)
                 pet.mood = 80
                 pet.lastTickAt = 95000
 
-                -- 1. 60s Welcoming Campfire sitting countdown (spellId 1229739) keeps companion seated in campfire scene & grants Campfire Rested
+                -- 1. 60s Welcoming Campfire sitting countdown (spellId 1229739) keeps companion seated in campfire scene
+                -- WITHOUT prematurely granting Campfire Rested before 60s / Camp Benefits (#480)
                 local buffs = {
                     { name = "Welcoming Campfire", spellId = 1229739, duration = 60, expirationTime = 160, auraInstanceID = 701 },
                 }
@@ -3953,18 +3954,34 @@ return function(T)
                 ns.Hooks.CheckPlayerAuras(95010, 100)
                 T.assertTrue(ns.Hooks.IsAtCampfire(), "60s Welcoming Campfire keeps companion seated at campfire")
                 T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "persistent reaction is campfire during 60s sit")
-                T.assertTrue(ns.Sim.IsCampfireRested(pet, 95010), "Baby companion receives Campfire Rested buff")
-                T.assertEqual(ns.Sim.GetCampfireRestedRemaining(pet, 95010), ns.Sim.CAMPFIRE_RESTED_DURATION_SECONDS, "Campfire Rested lasts 20 minutes")
+                T.assertFalse(ns.Sim.IsCampfireRested(pet, 95010), "Baby companion does NOT receive Campfire Rested immediately on entering campfire (#480)")
 
-                -- Leaving the 60s sit clears the campfire scene while keeping the 20m Campfire Rested buff
+                -- Leaving the 60s sit early (after 30s) clears the campfire scene without awarding Campfire Rested
                 buffs = {}
                 ns.Hooks.CheckPlayerAuras(95040, 130)
                 T.assertFalse(ns.Hooks.IsAtCampfire(), "leaving Welcoming Campfire clears campfire scene")
-                T.assertTrue(ns.Sim.IsCampfireRested(pet, 95040), "Campfire Rested persists after leaving campfire")
+                T.assertFalse(ns.Sim.IsCampfireRested(pet, 95040), "leaving before 60s does not award Campfire Rested (#480)")
+
+                -- Sitting continuously for 60s at Cozy Fire (7353) awards Campfire Rested via PollMovement (#480)
+                buffs = {
+                    { name = "Cozy Fire", spellId = 7353, duration = 0, expirationTime = 0, auraInstanceID = 7011 },
+                }
+                ns.Hooks.CheckPlayerAuras(95042, 140)
+                ns.Hooks.PollMovement(95072, 170)
+                T.assertFalse(ns.Sim.IsCampfireRested(pet, 95072), "30s at Cozy Fire is not yet enough for Campfire Rested")
+                ns.Hooks.PollMovement(95102, 200)
+                T.assertTrue(ns.Sim.IsCampfireRested(pet, 95102), "60s continuous Cozy Fire rest grants Campfire Rested (#480)")
+                T.assertEqual(ns.Sim.GetCampfireRestedRemaining(pet, 95102), ns.Sim.CAMPFIRE_RESTED_DURATION_SECONDS, "Campfire Rested lasts 20 minutes")
+
+                -- Leaving Cozy Fire after earning Campfire Rested clears the campfire scene while keeping the 20m buff
+                buffs = {}
+                ns.Hooks.CheckPlayerAuras(95110, 208)
+                T.assertFalse(ns.Hooks.IsAtCampfire(), "leaving Cozy Fire clears campfire scene")
+                T.assertTrue(ns.Sim.IsCampfireRested(pet, 95110), "Campfire Rested persists after leaving campfire")
 
                 -- 2. Campfire Rested doubles adventure XP and halves need decay
                 local beforeXP = pet.growthXP
-                ns.Sim.AddGrowthXP(pet, 25, 95040)
+                ns.Sim.AddGrowthXP(pet, 25, 95110)
                 T.assertEqual(pet.growthXP - beforeXP, 50, "Campfire Rested doubles AddGrowthXP")
 
                 local restedPet = ns.Sim.CreatePet({ id = "r1", name = "Warm", species = "gryphon", now = 100000 })
@@ -5982,6 +5999,228 @@ return function(T)
                 ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "Cast-Sec-1", "SECRET_SPELL")
                 T.assertTrue(anim:GetCurrentReactionId() ~= "teleport", "secret spellID is safely ignored")
                 _G.issecretvalue = origIsSecret
+            end,
+        },
+        {
+            name = "Player AFK integration supports two-stage wait/nap progression, return greeting, priority, egg/roam safety, and 12.0 secrets (#465)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 720000 })
+                ns.Store.Init(720000)
+                ns.Hooks.ResetStateForTest()
+                ns.ShellUI.Init()
+                ns.ShellUI.Show()
+                ns.RoamUI.Init()
+
+                local pet = ns.Store.AdoptEgg("gryphon", "Snoozer", 720000)
+                pet.stage = "baby"
+                pet.growthXP = ns.Sim.STAGE_BABY_XP
+                ns.ShellUI.Refresh()
+
+                local isAFK = false
+                local origUnitIsAFK = _G.UnitIsAFK
+                local origIsSecret = _G.issecretvalue
+                _G.UnitIsAFK = function(unit)
+                    if unit == "player" then return isAFK end
+                    return false
+                end
+
+                local anim = ns.ShellUI.GetAnimator()
+
+                -- 1. Going AFK starts Stage 1 (afk_wait: idle_look)
+                isAFK = true
+                ns.Hooks.CheckPlayerAFK(720000, 100)
+                T.assertTrue(ns.Hooks.IsAFK(), "UnitIsAFK(player)=true sets IsAFK")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "afk_wait", "initial AFK stage is afk_wait")
+                T.assertEqual(anim:GetCurrentReactionId(), "afk_wait", "ShellUI plays afk_wait immediately")
+
+                -- 2. After 45s AFK, PollMovement transitions to Stage 2 (afk_nap: sleep + zzz)
+                ns.Hooks.PollMovement(720030, 130)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "afk_wait", "still afk_wait before 45s")
+                ns.Hooks.PollMovement(720046, 146)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "afk_nap", "transitions to afk_nap after 45s")
+                T.assertEqual(anim:GetCurrentReactionId(), "afk_nap", "ShellUI transitions to afk_nap")
+                local napSnap = anim:GetRenderSnapshot()
+                T.assertEqual(napSnap.overlayId, "zzz", "afk_nap displays zzz overlay")
+
+                -- 3. Auto-roam calm timer is paused while AFK in the shell
+                local futureNow = 720046 + (ns.Store.GetSettings().calmCooldownSec or 180) + 60
+                T.assertFalse(ns.RoamUI.CheckCalmTimer(futureNow), "AFK nap blocks auto-roam from leaving the shell")
+
+                -- 4. Higher-priority scenes (campfire, combat, death) override AFK cleanly
+                local buffs = { { name = "Cozy Fire", spellId = 7353 } }
+                _G.C_UnitAuras = {
+                    GetBuffDataByIndex = function(_, idx) return buffs[idx] end,
+                    GetDebuffDataByIndex = function() return nil end,
+                }
+                ns.Hooks.CheckPlayerAuras(720050, 150)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "campfire", "campfire overrides afk_nap")
+                buffs = {}
+                ns.Hooks.CheckPlayerAuras(720055, 155)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), "afk_nap", "leaving campfire restores afk_nap")
+
+                -- 5. Short AFK return (< 5 min) clears AFK without triggering wave greeting
+                isAFK = false
+                ns.Hooks.CheckPlayerAFK(720060, 160)
+                T.assertFalse(ns.Hooks.IsAFK(), "clearing AFK resets IsAFK")
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "persistent reaction clears on AFK exit")
+                T.assertTrue(anim:GetCurrentReactionId() ~= "wave", "short AFK does not trigger long-break wave")
+
+                -- 6. Long AFK return (>= 5 min) triggers cozy wave greeting (0 XP awarded)
+                local xpBefore = pet.growthXP
+                isAFK = true
+                ns.Hooks.CheckPlayerAFK(720100, 200)
+                ns.Hooks.PollMovement(720150, 250)
+                isAFK = false
+                ns.Hooks.CheckPlayerAFK(720420, 520)
+                T.assertEqual(anim:GetCurrentReactionId(), "wave", "5+ min AFK return triggers wave greeting")
+                T.assertEqual(pet.growthXP, xpBefore, "AFK integration grants zero XP")
+
+                -- 7. Eggs skip AFK animations
+                local egg = ns.Store.AdoptEgg("wyvern", "Eggy", 720500)
+                T.assertEqual(egg.stage, "egg", "egg active")
+                isAFK = true
+                ns.Hooks.CheckPlayerAFK(720510, 600)
+                T.assertEqual(ns.Hooks.GetPersistentReaction(), nil, "eggs do not play AFK wait/nap animations")
+
+                -- 8. Secret-value safety on UnitIsAFK("player")
+                _G.issecretvalue = function(v) return v == "SECRET_AFK" end
+                _G.UnitIsAFK = function() return "SECRET_AFK" end
+                ns.Hooks.CheckPlayerAFK(720520, 610)
+                T.assertTrue(ns.Hooks.IsAFK(), "secret UnitIsAFK return is safely ignored without throwing or flipping state")
+
+                -- 9. Roaming companion curls up right on its perch when player goes AFK
+                ns.Store.SetActivePet(pet.id, 720530)
+                _G.issecretvalue = origIsSecret
+                _G.UnitIsAFK = function(unit) return unit == "player" and isAFK or false end
+                isAFK = false
+                ns.Hooks.CheckPlayerAFK(720535, 620)
+                ns.RoamUI.LetOut(true)
+                T.assertTrue(ns.RoamUI.IsUncontained(), "pet is roaming on perch")
+                -- Let manual LetOut wave (2.5s, prio 25) finish before verifying lower-priority AFK nap (prio 16)
+                ns.RoamUI.Step(3.0)
+                isAFK = true
+                ns.Hooks.CheckPlayerAFK(720540, 630)
+                ns.Hooks.PollMovement(720590, 680)
+                ns.RoamUI.Step(0.1)
+                T.assertEqual(ns.RoamUI.GetAnimator():GetCurrentReactionId(), "afk_nap", "roaming companion naps right on its perch during AFK")
+                ns.RoamUI.Contain("manual")
+
+                _G.UnitIsAFK = origUnitIsAFK
+                _G.issecretvalue = origIsSecret
+            end,
+        },
+        {
+            name = "Hatch and Evolution multi-beat ceremonies defer swap, flash/burst, reveal, play audio, and cancel safely (#463)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 730000 })
+                ns.Store.Init(730000)
+                ns.Hooks.ResetStateForTest()
+                ns.ShellUI.Init()
+                ns.ShellUI.Show()
+                ns.RoamUI.Init()
+
+                local played = {}
+                _G.PlaySoundFile = function(path)
+                    played[#played + 1] = path
+                    return true
+                end
+                ns.Sound.ResetThrottleForTest()
+
+                local sf = _G.AzerotchiShellFrame
+                local stepShell = function(dt)
+                    if sf and sf.scripts and sf.scripts.OnUpdate then
+                        sf.scripts.OnUpdate(sf, dt)
+                    end
+                end
+
+                -- 1. Mystery Egg -> Baby Hatch Ceremony
+                local egg = ns.Store.AdoptEgg("mystery", "Pip", 730000)
+                egg.growthXP = ns.Sim.STAGE_BABY_XP - 10
+                ns.ShellUI.Refresh()
+
+                local hatchRes = ns.Sim.AddGrowthXP(egg, 20, 730010)
+                T.assertTrue(hatchRes.hatched, "egg hatched in simulation")
+                ns.OnPetUpdated(egg, hatchRes)
+
+                T.assertTrue(ns.ShellUI.IsCeremonyActive(), "Hatch ceremony starts on visible shell")
+                local cState = ns.ShellUI.GetCeremonyState()
+                T.assertEqual(cState.kind, "hatch", "ceremony kind is hatch")
+                T.assertEqual(cState.eggSpecies, "mystery", "Mystery Egg preserves mystery egg sprite during Beat 1")
+                T.assertFalse(cState.revealed, "Beat 1 defers reveal")
+
+                -- Auto-roam is blocked during ceremony
+                local futureNow = 730010 + (ns.Store.GetSettings().calmCooldownSec or 180) + 60
+                T.assertFalse(ns.RoamUI.CheckCalmTimer(futureNow), "ceremony blocks auto-roam")
+
+                -- Step into Beat 1 (wobble & cracks): egg texture still shown, flank runes glowing, Refresh() does not spoil reveal
+                stepShell(0.50)
+                T.assertTrue(sf._runeGlowTex.shown, "flank runes pulse warmly during Beat 1")
+                T.assertEqual(sf._petTex.texture, ns.Assets.STORYBOOK_EGGS.mystery.texture, "Beat 1 keeps rendering egg sprite")
+                ns.ShellUI.Refresh()
+                T.assertFalse(ns.ShellUI.GetCeremonyState().revealed, "ShellUI.Refresh() during Beat 1 does not spoil reveal")
+
+                -- Step into Beat 2 (flash & pop at t = 1.70s): flash & starburst visible, baby revealed, fanfare played
+                stepShell(1.20)
+                T.assertTrue(ns.ShellUI.GetCeremonyState().revealed, "Beat 2 reveals Baby stage at flash peak")
+                T.assertTrue(sf._ceremonyFlashTex.shown, "Beat 2 shows LCD flash")
+                T.assertTrue(sf._ceremonyBurstTex.shown, "Beat 2 shows expanding starburst")
+                T.assertEqual(ns.ShellUI.GetAnimator():GetCurrentReactionId(), "hatch", "Beat 2 triggers hatch celebration")
+
+                -- Step into Beat 3 (reveal & celebration at t = 2.25s): flash/burst hidden, species voice_happy played
+                stepShell(0.55)
+                T.assertFalse(sf._ceremonyFlashTex.shown, "Beat 3 hides flash")
+                T.assertFalse(sf._ceremonyBurstTex.shown, "Beat 3 hides starburst")
+                local sawFanfare = false
+                local sawVoiceHappy = false
+                for i = 1, #played do
+                    if played[i] == ns.Sound.FILES.fanfare then sawFanfare = true end
+                    if string.find(played[i], "voice_happy.mp3", 1, true) then sawVoiceHappy = true end
+                end
+                T.assertTrue(sawFanfare, "Hatch ceremony plays fanfare.mp3 on reveal")
+                T.assertTrue(sawVoiceHappy, "Hatch ceremony plays species voice_happy.mp3 on Beat 3")
+
+                -- Complete ceremony (t > 4.50s)
+                stepShell(2.50)
+                T.assertFalse(ns.ShellUI.IsCeremonyActive(), "Hatch ceremony finishes cleanly after 4.5s")
+
+                -- 2. Baby -> Adult Evolution Ceremony cancelled cleanly by combat mid-Beat 1
+                egg.growthXP = ns.Sim.STAGE_ADULT_XP - 10
+                local evoRes = ns.Sim.AddGrowthXP(egg, 20, 730100)
+                T.assertTrue(evoRes.evolved, "pet evolved in simulation")
+                ns.OnPetUpdated(egg, evoRes)
+                T.assertTrue(ns.ShellUI.IsCeremonyActive(), "Evolution ceremony starts on visible shell")
+                stepShell(0.40)
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                T.assertFalse(ns.ShellUI.IsCeremonyActive(), "entering combat cancels ceremony cleanly")
+                T.assertFalse(sf._ceremonyFlashTex.shown, "combat cancel hides flash overlay")
+                T.assertEqual(ns.ShellUI.GetAnimator().stage, "adult", "combat cancel snaps animator to true Adult stage")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+
+                -- 3. Hidden / minimized shell skips ceremony cleanly and snaps to new stage
+                local pet2 = ns.Store.AdoptEgg("wolf", "Fang", 730200)
+                pet2.growthXP = ns.Sim.STAGE_BABY_XP - 5
+                ns.ShellUI.SetMinimized(true)
+                local hRes2 = ns.Sim.AddGrowthXP(pet2, 10, 730210)
+                ns.OnPetUpdated(pet2, hRes2)
+                T.assertFalse(ns.ShellUI.IsCeremonyActive(), "minimized shell does not start stale ceremony")
+                T.assertEqual(ns.ShellUI.GetAnimator().stage, "baby", "minimized shell snaps directly to Baby stage")
+                ns.ShellUI.SetMinimized(false)
+
+                -- 4. Roaming Baby -> Adult plays lightweight perch evolution ceremony on RoamUI
+                pet2.growthXP = ns.Sim.STAGE_ADULT_XP - 5
+                ns.RoamUI.LetOut(true)
+                T.assertTrue(ns.RoamUI.IsUncontained(), "pet2 is roaming")
+                local eRes2 = ns.Sim.AddGrowthXP(pet2, 10, 730220)
+                ns.OnPetUpdated(pet2, eRes2)
+                T.assertFalse(ns.ShellUI.IsCeremonyActive(), "shell ceremony does not run while roaming")
+                T.assertTrue(ns.RoamUI.IsCeremonyActive(), "roaming evolution ceremony starts on perch")
+                ns.RoamUI.Step(0.60)
+                T.assertTrue(ns.RoamUI.IsCeremonyActive(), "perch ceremony shimmers during buildup")
+                ns.RoamUI.Step(1.00)
+                T.assertFalse(ns.RoamUI.IsCeremonyActive(), "perch ceremony finishes after 1.5s")
+                T.assertEqual(ns.RoamUI.GetAnimator().stage, "adult", "roaming animator swaps to Adult on completion")
+                T.assertEqual(ns.RoamUI.GetAnimator():GetCurrentReactionId(), "evolve", "roaming pet plays evolve jump on perch")
+                ns.RoamUI.Contain("manual")
             end,
         },
     })

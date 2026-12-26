@@ -43,6 +43,9 @@ local visitorAnimator = nil
 ---@type { cameo: AzerotchiPlaydateCameo, elapsed: number, side: integer, sceneStarted: boolean }?
 local visitorCameo = nil
 local VISITOR_PORTAL_DUR = 0.55
+---@type { petId: string, species: AzerotchiSpeciesId, elapsed: number, duration: number }?
+local roamCeremony = nil
+local ROAM_CEREMONY_BUILDUP = 1.50
 local animator = nil
 local renderedPetId = nil
 
@@ -293,6 +296,8 @@ local AUTO_ROAM_BLOCKED_REACTIONS = {
     swimming = true,
     sick = true,
     sleep_mirror = true,
+    afk_wait = true,
+    afk_nap = true,
 }
 
 ---Returns true when an active shell-only diorama, travel backdrop, sickness, sleep,
@@ -307,6 +312,9 @@ local function isAutoRoamBlocked()
     if ns.ShellUI and ns.ShellUI.IsShown and ns.ShellUI.IsShown() then
         if ns.ShellUI.IsPowerOnActive and ns.ShellUI.IsPowerOnActive() then
             return true, "power_on"
+        end
+        if ns.ShellUI.IsCeremonyActive and ns.ShellUI.IsCeremonyActive() then
+            return true, "ceremony"
         end
         local anim = ns.ShellUI.GetAnimator and ns.ShellUI.GetAnimator() or nil
         local active = anim and anim.activeReaction or nil
@@ -572,6 +580,12 @@ function RoamUI.Contain(reason, now)
             RoamUI.StopVisitorCameo()
         end
     end
+    if roamCeremony then
+        roamCeremony = nil
+        if petTex and petTex.SetVertexColor then
+            petTex:SetVertexColor(1, 1, 1, 1)
+        end
+    end
     local wasOut = state.uncontained
     state.uncontained = false
     state.hop = nil
@@ -745,6 +759,33 @@ function RoamUI.TriggerReaction(reactionId, durationOverride, priorityOverride)
     end
 end
 
+---@param pet? AzerotchiPet
+---@return boolean started
+function RoamUI.PlayEvolutionCeremony(pet)
+    if not state.uncontained or not roamFrame or not animator or not pet then
+        return false
+    end
+    if (ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat())
+        or (ns.Hooks and ns.Hooks.IsDead and ns.Hooks.IsDead())
+    then
+        return false
+    end
+    local sp = (pet.species == "mystery") and "gryphon" or pet.species
+    ---@cast sp AzerotchiSpeciesId
+    roamCeremony = {
+        petId = pet.id,
+        species = sp,
+        elapsed = 0,
+        duration = ROAM_CEREMONY_BUILDUP,
+    }
+    return true
+end
+
+---@return boolean
+function RoamUI.IsCeremonyActive()
+    return roamCeremony ~= nil
+end
+
 ---@param expectedReaction AzerotchiReactionId
 ---@param persistentOnly? boolean
 function RoamUI.ClearReactionIf(expectedReaction, persistentOnly)
@@ -824,7 +865,44 @@ function RoamUI.Step(dt)
         return
     end
     if renderedPetId ~= pet.id then
+        roamCeremony = nil
         RoamUI.Refresh()
+    end
+
+    -- Lightweight evolution shimmer & silhouette pulse on the perch (#463)
+    if roamCeremony then
+        if roamCeremony.petId ~= pet.id then
+            roamCeremony = nil
+            if petTex and petTex.SetVertexColor then petTex:SetVertexColor(1, 1, 1, 1) end
+        else
+            roamCeremony.elapsed = roamCeremony.elapsed + (dt or 0)
+            local p = ns.Sim.Clamp(roamCeremony.elapsed / roamCeremony.duration, 0, 1)
+            if p < 1 then
+                local showAdult = (math.floor(roamCeremony.elapsed * (4 + p * 12)) % 2 == 1)
+                local st = showAdult and "adult" or "baby"
+                local pTex, pu1, pu2, pv1, pv2, pFilter = ns.Assets.GetPetTexCoords(roamCeremony.species, st, "idle", 1, state.facing == -1)
+                if petTex and pTex then
+                    petTex:SetTexture(pTex, "CLAMP", "CLAMP", pFilter or "LINEAR")
+                    petTex:SetTexCoord(pu1, pu2, pv1, pv2)
+                    if petTex.SetVertexColor then
+                        local glow = 0.5 + 0.5 * math.sin(roamCeremony.elapsed * 18)
+                        petTex:SetVertexColor(1, 0.94 + 0.06 * glow, 0.72 + 0.28 * glow, 1)
+                    end
+                end
+                if cosmeticTex then cosmeticTex:Hide() end
+                if overlayTex then overlayTex:Hide() end
+                return
+            else
+                roamCeremony = nil
+                if petTex and petTex.SetVertexColor then petTex:SetVertexColor(1, 1, 1, 1) end
+                animator:SyncFromPet(pet)
+                animator:TriggerReaction("evolve", 3.5, 65)
+                if ns.Sound then
+                    ns.Sound.PlayReaction("evolve", { milestone = true })
+                    ns.Sound.PlayVoice("happy", { manual = true, pet = pet })
+                end
+            end
+        end
     end
 
     -- Handle active parabolic jump between UI perches!

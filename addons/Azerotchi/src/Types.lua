@@ -69,7 +69,7 @@
 ---@field kind AzerotchiLogKind
 ---@field text string
 ---@field reason? string
----@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"sleep_mirror"|"grumpy"|"annoyed"|"walk"|"eat"|"drink"|"death_faint"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"jump_mimic"|"fishing"|"swimming"|"boat"|"flight"|"landing"|"campfire"|"stealth"|"hearthstone"|"teleport"|"mail"|"shopping"|"combat_tank"|"combat_healer"|"combat_caster"|"combat_hunter"|"combat_dualwield"|"combat_twohand"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"gather_mining"|"gather_herb"|"gather_skinning"|"holiday_winter_veil"|"hatch"|"evolve"
+---@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"sleep_mirror"|"afk_wait"|"afk_nap"|"grumpy"|"annoyed"|"walk"|"eat"|"drink"|"death_faint"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"jump_mimic"|"fishing"|"swimming"|"boat"|"flight"|"landing"|"campfire"|"stealth"|"hearthstone"|"teleport"|"mail"|"shopping"|"combat_tank"|"combat_healer"|"combat_caster"|"combat_hunter"|"combat_dualwield"|"combat_twohand"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"gather_mining"|"gather_herb"|"gather_skinning"|"holiday_winter_veil"|"hatch"|"evolve"
 
 ---@class AzerotchiSpecies
 ---@field id AzerotchiSpeciesId
@@ -734,6 +734,9 @@ AzerotchiDB = nil
 ---@field IsPortalActive fun(): boolean
 ---@field PlayPowerOnSequence fun()
 ---@field IsPowerOnActive fun(): boolean
+---@field PlayStageCeremony fun(kind: "hatch"|"evolve", pet?: AzerotchiPet, opts?: { eggSpecies?: AzerotchiEggChoice }): boolean
+---@field IsCeremonyActive fun(): boolean
+---@field GetCeremonyState fun(): table?
 ---@field Refresh fun()
 
 ---@class AzerotchiMinimapButtonModule
@@ -769,6 +772,8 @@ AzerotchiDB = nil
 ---@field OnInstanceClear fun(now?: number)
 ---@field CheckCalmTimer fun(now?: number): boolean
 ---@field TriggerReaction fun(reactionId: AzerotchiReactionId, durationOverride?: number, priorityOverride?: integer)
+---@field PlayEvolutionCeremony fun(pet?: AzerotchiPet): boolean
+---@field IsCeremonyActive fun(): boolean
 ---@field ClearReactionIf fun(expectedReaction: AzerotchiReactionId, persistentOnly?: boolean)
 ---@field Step fun(dt: number)
 ---@field StartVisitorCameo fun(cameo: AzerotchiPlaydateCameo)
@@ -842,6 +847,9 @@ AzerotchiDB = nil
 ---@field MOVEMENT_POLL_INTERVAL number
 ---@field MIRROR_MIN_DURATION_SECONDS number
 ---@field REST_ANIM_COOLDOWN_SECONDS number
+---@field CAMPFIRE_REST_MIN_SECONDS number
+---@field AFK_WAIT_DURATION_SECONDS number
+---@field AFK_GREETING_MIN_SECONDS number
 ---@field JUMP_MIMIC_THRESHOLD integer
 ---@field JUMP_MIMIC_WINDOW_SECONDS number
 ---@field JUMP_MIMIC_COOLDOWN_SECONDS number
@@ -861,12 +869,14 @@ AzerotchiDB = nil
 ---@field IsInstanceContainmentActive fun(): boolean
 ---@field IsInCombat fun(): boolean
 ---@field IsAtCampfire fun(): boolean
+---@field IsAFK fun(): boolean
 ---@field IsDead fun(): boolean
 ---@field IsDancing fun(): boolean
 ---@field IsSleeping fun(): boolean
 ---@field IsDeathFaintExpired fun(nowOverride?: number): boolean
 ---@field StopDancing fun()
 ---@field StopSleeping fun()
+---@field CheckPlayerAFK fun(now?: number, monoNow?: number)
 ---@field GetPersistentReaction fun(): AzerotchiReactionId?
 ---@field SyncPersistentReaction fun()
 ---@field CheckPlayerAuras fun(now?: number, monoNow?: number)
