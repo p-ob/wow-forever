@@ -791,9 +791,10 @@ function Mock.LoadModule(path, addonName, ns)
     return chunk(addonName, ns)
 end
 
----Loads the shared POBCore library (`libs/POBCore/Safe.lua`).
+---Loads the shared POBCore library (`libs/POBCore/Safe.lua`, `libs/POBCore/Identity.lua`).
 function Mock.LoadPOBCore(addonName)
     Mock.LoadModule("libs/POBCore/Safe.lua", addonName or "POBCore", {})
+    Mock.LoadModule("libs/POBCore/Identity.lua", addonName or "POBCore", {})
     return _G["POBCore"]
 end
 

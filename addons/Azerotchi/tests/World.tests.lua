@@ -6464,5 +6464,127 @@ return function(T)
                 ns.RoamUI.Contain("manual")
             end,
         },
+        {
+            name = "Comm & Guestbook filter out WoW: Forever two-word surname self-echoes and prune stale self entries",
+            fn = function()
+                local ns = loadAzerotchi({ now = 920000 })
+                local origUnitName = _G.UnitName
+                local origUnitFullName = _G.UnitFullName
+                local origUnitGUID = _G.UnitGUID
+                local origGetPlayerInfoByGUID = _G.GetPlayerInfoByGUID
+                local origGetRealmName = _G.GetRealmName
+
+                local ok, err = pcall(function()
+                    -- Simulate WoW: Forever: UnitName returns first name only, GetPlayerInfoByGUID returns full surname
+                    _G.UnitName = function(u)
+                        if u == "player" then return "Longbottom", nil end
+                        return nil
+                    end
+                    _G.UnitFullName = function(u)
+                        if u == "player" then return "Longbottom", "Doomhammer Keep" end
+                        return nil
+                    end
+                    _G.UnitGUID = function(u)
+                        if u == "player" then return "Player-1-SELF0001" end
+                        return nil
+                    end
+                    _G.GetPlayerInfoByGUID = function(guid)
+                        if guid == "Player-1-SELF0001" then
+                            return "Hunter", "HUNTER", "Human", "Human", 2, "Longbottom Pipeweed", "Doomhammer Keep"
+                        end
+                        return nil
+                    end
+                    _G.GetRealmName = function() return "Doomhammer Keep" end
+
+                    ns.Store.Init(920000)
+                    ns.Comm.ResetStateForTest()
+                    ns.Comm.Init()
+
+                    -- Self-identity check recognizes full surname with compact or spaced realm
+                    T.assertTrue(ns.Comm.IsSelfOwnerKey("Longbottom Pipeweed-DoomhammerKeep"), "full surname + compact realm matches self")
+                    T.assertTrue(ns.Comm.IsSelfOwnerKey("Longbottom Pipeweed-Doomhammer Keep"), "full surname + spaced realm matches self")
+                    T.assertTrue(ns.Comm.IsSelfOwnerKey("Longbottom Pipeweed"), "bare full surname matches self")
+                    T.assertFalse(ns.Comm.IsSelfOwnerKey("Longbottom Baggins-DoomhammerKeep"), "different surname with same first name is NOT self")
+
+                    -- Echoed PARTY HELLO from self is ignored
+                    local selfPkt = ns.Comm.EncodePacket("HELLO", { "gryphon", "baby", "Sir Poopsalot", "happy", "" })
+                    local acceptedSelf = ns.Comm.HandleAddonMessage(ns.Comm.PREFIX, selfPkt, "PARTY", "Longbottom Pipeweed-DoomhammerKeep", 920010, 100)
+                    T.assertFalse(acceptedSelf, "self PARTY HELLO echo with WoW: Forever surname is rejected")
+                    T.assertEqual(ns.Comm.GetPeerCount(920010), 0, "self echo does not register as a peer")
+
+                    -- Real party member sharing the same first name IS accepted
+                    local otherPkt = ns.Comm.EncodePacket("HELLO", { "pug", "adult", "Biscuit", "happy", "" })
+                    local acceptedOther = ns.Comm.HandleAddonMessage(ns.Comm.PREFIX, otherPkt, "PARTY", "Longbottom Baggins-DoomhammerKeep", 920012, 102)
+                    T.assertTrue(acceptedOther, "different player sharing first name is accepted as peer")
+                    T.assertEqual(ns.Comm.GetPeerCount(920012), 1, "real peer is registered")
+
+                    -- Store refuses to record self into Guestbook or socialPlaymates
+                    local selfPeer = {
+                        ownerKey = "Longbottom Pipeweed-DoomhammerKeep",
+                        ownerName = "Longbottom Pipeweed",
+                        petName = "Sir Poopsalot",
+                        species = "gryphon",
+                        stage = "baby",
+                    }
+                    T.assertEqual(ns.Store.RecordGuestbookVisit(selfPeer, "dance", nil, 920015), nil, "RecordGuestbookVisit refuses self")
+                    T.assertFalse(ns.Store.RecordSocialPlaymate(selfPeer.ownerKey, 920015), "RecordSocialPlaymate refuses self")
+
+                    -- Pre-existing stale self-entry in SavedVariables is filtered by GetGuestbookEntries and pruned by PruneSelfGuestbookEntries
+                    local db = ns.Store.GetDB()
+                    db.socialGuestbook = {
+                        {
+                            ownerKey = "Longbottom Pipeweed-DoomhammerKeep",
+                            ownerName = "Longbottom Pipeweed",
+                            petName = "Sir Poopsalot",
+                            species = "gryphon",
+                            stage = "baby",
+                            visitCount = 1,
+                            lastScene = "dance",
+                            lastVisitAt = 919000,
+                        },
+                        {
+                            ownerKey = "Longbottom Baggins-DoomhammerKeep",
+                            ownerName = "Longbottom Baggins",
+                            petName = "Biscuit",
+                            species = "pug",
+                            stage = "adult",
+                            visitCount = 2,
+                            lastScene = "rps",
+                            lastVisitAt = 919500,
+                        },
+                        {
+                            ownerKey = "Longbottom Pipeweed-OtherRealm",
+                            ownerName = "Longbottom Pipeweed",
+                            petName = "Pebble",
+                            species = "ram",
+                            stage = "adult",
+                            visitCount = 1,
+                            lastScene = "chat",
+                            lastVisitAt = 919200,
+                        },
+                    }
+                    db.socialPlaymates["longbottom pipeweed-doomhammerkeep"] = 919000
+                    db.socialPlaymates["longbottom baggins-doomhammerkeep"] = 919500
+                    db.socialPlaymates["longbottom pipeweed-otherrealm"] = 919200
+
+                    local visible = ns.Store.GetGuestbookEntries()
+                    T.assertEqual(#visible, 2, "GetGuestbookEntries hides stale self-entry but preserves cross-realm namesake")
+                    T.assertEqual(visible[1].petName, "Biscuit", "same-realm peer remains visible in Guestbook")
+                    T.assertEqual(visible[2].petName, "Pebble", "cross-realm namesake visitor remains visible in Guestbook")
+
+                    local pruned = ns.Store.PruneSelfGuestbookEntries(ns.Comm.IsSelfOwnerKey)
+                    T.assertEqual(pruned, 2, "PruneSelfGuestbookEntries removes stale self from both guestbook and playmates")
+                    T.assertEqual(#db.socialGuestbook, 2, "DB guestbook retains real peers including cross-realm namesake")
+                    T.assertEqual(ns.Store.GetUniquePlaymateCount(), 2, "Unique playmate count reflects only real peers")
+                end)
+
+                _G.UnitName = origUnitName
+                _G.UnitFullName = origUnitFullName
+                _G.UnitGUID = origUnitGUID
+                _G.GetPlayerInfoByGUID = origGetPlayerInfoByGUID
+                _G.GetRealmName = origGetRealmName
+                if not ok then error(err, 0) end
+            end,
+        },
     })
 end

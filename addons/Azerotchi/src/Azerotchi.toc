@@ -8,6 +8,7 @@
 ## SavedVariables: AzerotchiDB
 
 Libs\POBCore\Safe.lua
+Libs\POBCore\Identity.lua
 
 Core\Constants.lua
 Core\Events.lua

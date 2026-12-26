@@ -1170,6 +1170,74 @@ return function(T)
                 end
             end,
         },
+        {
+            name = "Racial affinity passive Growth XP bonus (1.2x) and multiplicative campfire stacking (2.4x) (#492)",
+            fn = function()
+                local ns = loadAzerotchi({ raceFile = "NightElf", faction = "Alliance" })
+                local Sim = ns.Sim
+
+                T.assertEqual(Sim.RACIAL_AFFINITY_XP_MULTIPLIER, 1.2, "RACIAL_AFFINITY_XP_MULTIPLIER is 1.2")
+                T.assertEqual(Sim.GetPlayerAffinity(), "moonkin", "NightElf resolves moonkin affinity")
+
+                local affEgg = Sim.CreatePet({ id = "p_aff", species = "moonkin", now = 1000 })
+                local otherEgg = Sim.CreatePet({ id = "p_other", species = "gryphon", now = 1000 })
+                local mysteryEgg = Sim.CreatePet({ id = "p_mys", species = "mystery", now = 1000 })
+
+                T.assertTrue(Sim.HasRacialAffinity(affEgg), "moonkin matches NightElf racial affinity")
+                T.assertFalse(Sim.HasRacialAffinity(otherEgg), "gryphon does not match NightElf affinity")
+                T.assertFalse(Sim.HasRacialAffinity(mysteryEgg), "unhatched Mystery Egg does not qualify yet")
+
+                -- Dynamic evaluation against active character's race/faction
+                T.assertTrue(Sim.HasRacialAffinity(otherEgg, "Human", "Alliance"), "gryphon matches Human affinity")
+                T.assertFalse(Sim.HasRacialAffinity(affEgg, "Human", "Alliance"), "moonkin does not match Human affinity")
+
+                -- Multipliers: 1.0x non-affinity, 1.2x affinity, 2.0x campfire, 2.4x stacked
+                T.assertTrue(math.abs(Sim.GetGrowthXPMultiplier(otherEgg, 1000) - 1.0) < 1e-6, "non-affinity base is 1.0x")
+                T.assertTrue(math.abs(Sim.GetGrowthXPMultiplier(affEgg, 1000) - 1.2) < 1e-6, "affinity base is 1.2x")
+
+                Sim.WarmEgg(otherEgg, 1000, 1200)
+                Sim.WarmEgg(affEgg, 1000, 1200)
+                T.assertTrue(math.abs(Sim.GetGrowthXPMultiplier(otherEgg, 1050) - 2.0) < 1e-6, "non-affinity Toasty Egg is 2.0x")
+                T.assertTrue(math.abs(Sim.GetGrowthXPMultiplier(affEgg, 1050) - 2.4) < 1e-6, "affinity + Toasty Egg stacks multiplicatively to 2.4x")
+
+                -- AddGrowthXP applies 1.2x and 2.4x cleanly
+                otherEgg.warmedUntil = nil
+                affEgg.warmedUntil = nil
+                Sim.AddGrowthXP(otherEgg, 100, 1000)
+                Sim.AddGrowthXP(affEgg, 100, 1000)
+                T.assertTrue(math.abs(otherEgg.growthXP - 100) < 1e-6, "non-affinity AddGrowthXP gains 100")
+                T.assertTrue(math.abs(affEgg.growthXP - 120) < 1e-6, "affinity AddGrowthXP gains 120 (+20%)")
+
+                -- Hatched Mystery Egg resolving to matching affinity species benefits automatically
+                mysteryEgg.species = "moonkin"
+                mysteryEgg.stage = "baby"
+                T.assertTrue(Sim.HasRacialAffinity(mysteryEgg), "hatched Mystery Egg matching affinity qualifies")
+
+                -- Stacked Campfire Rested on Baby/Adult (2.0 * 1.2 = 2.4x)
+                local affBaby = Sim.CreatePet({ id = "p_aff_b", species = "moonkin", now = 2000 })
+                affBaby.stage = "baby"
+                affBaby.growthXP = 3000
+                Sim.GrantCampfireRested(affBaby, 2000, 1200)
+                Sim.AddGrowthXP(affBaby, 100, 2050)
+                T.assertTrue(math.abs(affBaby.growthXP - 3240) < 1e-6, "affinity + Campfire Rested AddGrowthXP gains 240 (2.4x)")
+
+                -- Care interactions (Feed / Pet) and passive TickPet apply racial affinity consistently
+                affBaby.campfireRestedUntil = nil
+                local beforeCare = affBaby.growthXP
+                Sim.Feed(affBaby, 10, 2100)
+                T.assertTrue(math.abs((affBaby.growthXP - beforeCare) - 6.0) < 1e-6, "affinity Feed gains 6 XP (5 * 1.2)")
+                local beforePet = affBaby.growthXP
+                Sim.Pet(affBaby, 2100)
+                T.assertTrue(math.abs((affBaby.growthXP - beforePet) - 6.0) < 1e-6, "affinity Pet gains 6 XP (5 * 1.2)")
+
+                local tickAff = Sim.CreatePet({ id = "p_ta", species = "moonkin", now = 5000 })
+                local tickOther = Sim.CreatePet({ id = "p_to", species = "gryphon", now = 5000 })
+                Sim.TickPet(tickAff, 5000 + 3600)
+                Sim.TickPet(tickOther, 5000 + 3600)
+                T.assertTrue(math.abs(tickOther.growthXP - 15.0) < 1e-6, "non-affinity 1h passive tick gains 15 XP")
+                T.assertTrue(math.abs(tickAff.growthXP - 18.0) < 1e-6, "affinity 1h passive tick gains 18 XP (15 * 1.2)")
+            end,
+        },
     })
 
 end

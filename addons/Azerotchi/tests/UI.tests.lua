@@ -694,6 +694,175 @@ return function(T)
                 if not ok then error(err, 0) end
             end,
         },
+        {
+            name = "ThemeUI.CreateScrollbar click-and-drag, track jump, release guards, mouse wheel & JournalUI scrollbar (#491)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 900000 })
+                local origCursor = _G.GetCursorPosition
+                local origMouseDown = _G.IsMouseButtonDown
+                local curX, curY = 500, 380
+                local leftDown = true
+                _G.GetCursorPosition = function() return curX, curY end
+                _G.IsMouseButtonDown = function(btn) return btn == "LeftButton" and leftDown end
+
+                local ok, err = pcall(function()
+                    local offset = 0
+                    local maxOffset = 20
+                    local parent = CreateFrame("Frame", "TestScrollHost", UIParent)
+                    local hitInsets = nil
+                    local origCreateFrame = _G.CreateFrame
+                    _G.CreateFrame = function(ft, name, p)
+                        local f = origCreateFrame(ft, name, p)
+                        f.SetHitRectInsets = function(_, l, r, t, b) hitInsets = { l, r, t, b } end
+                        f.EnableMouseWheel = function(self, v) self.wheelEnabled = v end
+                        f.GetTop = function() return 400 end
+                        f.GetBottom = function() return 200 end
+                        f.GetEffectiveScale = function() return 1 end
+                        f.IsMouseOver = function() return false end
+                        return f
+                    end
+
+                    local sb, thumb, updateThumb = ns.ThemeUI.CreateScrollbar(parent, {
+                        width = 12,
+                        height = 200,
+                        getMaxOffset = function() return maxOffset end,
+                        getOffset = function() return offset end,
+                        setOffset = function(v) offset = v end,
+                    })
+                    _G.CreateFrame = origCreateFrame
+
+                    T.assertNotNil(hitInsets, "scrollbar applies generous hit-rect insets")
+                    T.assertTrue(hitInsets[1] < 0 and hitInsets[2] < 0, "horizontal hit padding widens grab zone")
+                    T.assertTrue(sb.wheelEnabled == true, "scrollbar enables mouse wheel forwarding")
+
+                    -- Track height 200, total 25, visible 5 -> ratio 0.2 -> thumbH = 40, travel = 160
+                    updateThumb(25, 5, 0)
+                    thumb.GetTop = function() return 400 + (thumb.point and thumb.point[5] or 0) end
+                    thumb.GetBottom = function() return thumb.GetTop() - (thumb.height or 40) end
+                    thumb.GetHeight = function() return thumb.height or 40 end
+
+                    -- 1. Grabbing the thumb preserves grab offset (no jump) and drags smoothly even when X drifts far off track
+                    curX, curY = 500, 380 -- middle of thumb (top=400, bot=360 -> grabOffset=20)
+                    leftDown = true
+                    sb.scripts.OnMouseDown(sb, "LeftButton")
+                    T.assertTrue(sb._isDragging(), "OnMouseDown starts drag")
+                    T.assertEqual(offset, 0, "clicking thumb does not jump offset")
+
+                    -- Drift cursor horizontally off track (curX=900) while moving Y down by 80px -> 50% of 160 travel -> offset 10
+                    curX, curY = 900, 300
+                    sb.scripts.OnUpdate(sb, 0.016)
+                    T.assertEqual(offset, 10, "dragging thumb halfway scrolls to offset 10 even with horizontal cursor drift")
+
+                    -- Drag past bottom clamps cleanly to maxOffset (20)
+                    curY = 100
+                    sb.scripts.OnUpdate(sb, 0.016)
+                    T.assertEqual(offset, 20, "dragging below track clamps to maxOffset")
+
+                    -- Drag past top clamps cleanly to 0
+                    curY = 520
+                    sb.scripts.OnUpdate(sb, 0.016)
+                    T.assertEqual(offset, 0, "dragging above track clamps to 0")
+
+                    -- 2. Releasing LeftButton outside the frame stops drag via IsMouseButtonDown guard in OnUpdate
+                    leftDown = false
+                    sb.scripts.OnUpdate(sb, 0.016)
+                    T.assertFalse(sb._isDragging(), "OnUpdate IsMouseButtonDown guard ends drag when LeftButton released")
+                    T.assertEqual(sb.scripts.OnUpdate, nil, "ending drag detaches OnUpdate script")
+
+                    -- 3. Clicking on track below thumb jumps immediately and continues dragging while held
+                    updateThumb(25, 5, 0)
+                    leftDown = true
+                    curY = 220 -- near bottom of track (top=400, bottom=200, thumbH=40 -> frac=(400-(220+20))/160=1.0 -> offset=20)
+                    sb.scripts.OnMouseDown(sb, "LeftButton")
+                    T.assertEqual(offset, 20, "clicking bottom of track jumps straight to maxOffset")
+                    T.assertTrue(sb._isDragging(), "track click transitions into active drag")
+                    sb.scripts.OnHide(sb)
+                    T.assertFalse(sb._isDragging(), "OnHide cleanly cancels drag")
+
+                    -- 4. Direct OnMouseWheel on scrollbar scrolls & clamps
+                    offset = 2
+                    sb.scripts.OnMouseWheel(sb, -1)
+                    T.assertEqual(offset, 3, "wheel down increments offset")
+                    sb.scripts.OnMouseWheel(sb, 1)
+                    T.assertEqual(offset, 2, "wheel up decrements offset")
+
+                    -- 5. JournalUI uses ThemeUI.CreateScrollbar (no Newer/Older pagination buttons)
+                    ns.Store.Init(900000)
+                    local pet = ns.Store.AdoptEgg("gryphon", "Skybeak", 900000)
+                    for i = 1, 15 do
+                        ns.Store.AddLog(pet, "world", "Entry " .. tostring(i), "Detail", 900000 + i * 10, 0)
+                    end
+                    ns.JournalUI.Init()
+                    ns.JournalUI.Show(pet.id)
+                    local jf = _G.AzerotchiJournalFrame
+                    T.assertNotNil(jf and jf._scrollBar, "JournalUI mounts draggable ThemeUI scrollbar")
+                    jf._scrollBar.scripts.OnMouseWheel(jf._scrollBar, -1)
+                    T.assertEqual(ns.JournalUI.GetScrollOffset(), 1, "JournalUI scrollbar wheel scrolls journal entries")
+                    ns.JournalUI.Hide()
+                end)
+
+                _G.GetCursorPosition = origCursor
+                _G.IsMouseButtonDown = origMouseDown
+                if not ok then error(err, 0) end
+            end,
+        },
+        {
+            name = "Racial affinity UI indicators in AdoptionUI and Pet Info (WardrobeUI) (#492)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 910000, raceFile = "NightElf", faction = "Alliance" })
+                ns.Store.Init(910000)
+                ns.HubUI.Init()
+                ns.WardrobeUI.Init()
+                ns.AdoptionUI.Init()
+
+                -- AdoptionUI surfaces +20% XP on affinity row badge and tooltip
+                ns.AdoptionUI.Show()
+                local af = _G.AzerotchiAdoptionFrame
+                local tipLines = {}
+                local origTip = _G.GameTooltip
+                _G.GameTooltip = {
+                    SetOwner = function() tipLines = {} end,
+                    SetText = function(_, t) tipLines[#tipLines + 1] = tostring(t or "") end,
+                    AddLine = function(_, t) tipLines[#tipLines + 1] = tostring(t or "") end,
+                    Show = function() end,
+                    Hide = function() end,
+                }
+                local ok, err = pcall(function()
+                    local firstRow = af and af._rows and af._rows[1] or nil
+                    if firstRow and firstRow.badge then
+                        T.assertTrue(string.find(firstRow.badge.text or "", "+20% XP", 1, true) ~= nil, "AdoptionUI affinity row badge shows +20% XP")
+                    end
+                    if firstRow and firstRow.button and firstRow.button.scripts.OnEnter then
+                        firstRow.button.scripts.OnEnter(firstRow.button)
+                        local joined = table.concat(tipLines, "\n")
+                        T.assertTrue(string.find(joined, "+20% passive Growth XP", 1, true) ~= nil, "AdoptionUI affinity tooltip notes +20% Growth XP")
+                    end
+                    ns.AdoptionUI.Hide()
+
+                    -- Pet Info (WardrobeUI) shows subtle (+20% XP) only for matching affinity pet
+                    local nonAff = ns.Store.AdoptEgg("gryphon", "Gryph", 910000)
+                    ns.WardrobeUI.Show()
+                    local wf = _G.AzerotchiWardrobeFrame
+                    T.assertNotNil(wf and wf._growthTitleFS, "WardrobeUI exposes growth title")
+                    T.assertTrue(string.find(wf._growthTitleFS.text or "", "+20% XP", 1, true) == nil, "non-affinity pet omits +20% XP indicator")
+
+                    local affPet = ns.Store.AdoptEgg("moonkin", "Hoot", 910010)
+                    ns.WardrobeUI.Refresh()
+                    T.assertTrue(string.find(wf._growthTitleFS.text or "", "+20% XP", 1, true) ~= nil, "matching affinity pet shows (+20% XP) in Pet Info")
+
+                    -- Hovering growthCard shows stacked multiplier when Toasty Egg is active
+                    ns.Sim.WarmEgg(affPet, 910010, 1200)
+                    wf._growthCard.scripts.OnEnter(wf._growthCard)
+                    local growthTip = table.concat(tipLines, "\n")
+                    T.assertTrue(string.find(growthTip, "Racial Affinity: +20%", 1, true) ~= nil, "Growth card tooltip lists Racial Affinity bonus")
+                    T.assertTrue(string.find(growthTip, "2.4x Growth XP", 1, true) ~= nil, "Growth card tooltip shows stacked 2.4x multiplier")
+                    ns.WardrobeUI.Hide()
+                    T.assertNotNil(nonAff, "nonAff pet reference kept")
+                end)
+                _G.GameTooltip = origTip
+                if not ok then error(err, 0) end
+            end,
+        },
     })
 
 end

@@ -273,6 +273,7 @@ local function showRowTooltip(row)
         GameTooltip:AddLine("Random Starter Companion", 0.78, 0.68, 0.96, true)
     elseif it.isAffinity then
         GameTooltip:AddLine("Affinity Race: " .. it.raceLabel .. " (Your Racial Affinity!)", 1, 0.84, 0.35, true)
+        GameTooltip:AddLine("+20% passive Growth XP bonus while raised by this character.", 0.58, 0.90, 0.62, true)
     elseif rar then
         GameTooltip:AddLine(rar.name .. " Companion — Unlocked!", rar.r, rar.g, rar.b, true)
     else
@@ -596,7 +597,7 @@ function AdoptionUI.Refresh()
                     end
                 else
                     if item.isAffinity then
-                        row.badge:SetText("|cffffd166* " .. item.raceLabel .. " (Affinity)|r")
+                        row.badge:SetText("|cffffd166* " .. item.raceLabel .. " (Affinity +20% XP)|r")
                     elseif rar then
                         row.badge:SetText("|c" .. rar.hex .. rar.name .. "|r")
                     else

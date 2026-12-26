@@ -438,9 +438,15 @@ function ThemeUI.CreateScrollbar(parent, opts)
     local trackH = opts.height
     local thumbW = math.max(6, trackW - 4)
 
-    local scrollBar = CreateFrame("Button", nil, parent)
+    local scrollBar = CreateFrame("Frame", nil, parent)
     scrollBar:SetSize(trackW, trackH)
     scrollBar:EnableMouse(true)
+    if scrollBar.SetHitRectInsets then
+        scrollBar:SetHitRectInsets(-4, -4, -2, -2)
+    end
+    if scrollBar.EnableMouseWheel then
+        scrollBar:EnableMouseWheel(true)
+    end
 
     local trackBorder = scrollBar:CreateTexture(nil, "BACKGROUND")
     trackBorder:SetAllPoints(scrollBar)
@@ -454,10 +460,25 @@ function ThemeUI.CreateScrollbar(parent, opts)
     local scrollThumb = scrollBar:CreateTexture(nil, "ARTWORK")
     scrollThumb:SetSize(thumbW, 80)
     scrollThumb:SetPoint("TOP", scrollBar, "TOP", 0, 0)
-    ThemeUI.ApplyVerticalGradient(scrollThumb, { 0.80, 0.62, 0.28, 0.98 }, { 0.48, 0.34, 0.14, 0.98 })
 
     local isDragging = false
+    local isHovered = false
     local dragGrabOffset = nil
+    local lastThumbH = 80
+
+    local function applyThumbVisual()
+        if isDragging then
+            ThemeUI.ApplyVerticalGradient(scrollThumb, { 0.98, 0.82, 0.44, 1.0 }, { 0.68, 0.50, 0.22, 1.0 })
+            trackBorder:SetColorTexture(P.bronzeBorder[1], P.bronzeBorder[2], P.bronzeBorder[3], 0.90)
+        elseif isHovered then
+            ThemeUI.ApplyVerticalGradient(scrollThumb, { 0.92, 0.74, 0.36, 1.0 }, { 0.60, 0.44, 0.18, 1.0 })
+            trackBorder:SetColorTexture(P.bronzeBorder[1], P.bronzeBorder[2], P.bronzeBorder[3], 0.75)
+        else
+            ThemeUI.ApplyVerticalGradient(scrollThumb, { 0.80, 0.62, 0.28, 0.98 }, { 0.48, 0.34, 0.14, 0.98 })
+            trackBorder:SetColorTexture(P.bronzeSubtle[1], P.bronzeSubtle[2], P.bronzeSubtle[3], 0.55)
+        end
+    end
+    applyThumbVisual()
 
     local function getCursorY()
         if type(GetCursorPosition) ~= "function" then
@@ -469,6 +490,29 @@ function ThemeUI.CreateScrollbar(parent, opts)
         end
         local _, cy = GetCursorPosition()
         return cy / scale
+    end
+
+    local function getThumbHeight()
+        if scrollThumb.GetHeight then
+            local h = scrollThumb:GetHeight()
+            if type(h) == "number" and h > 0 then
+                return h
+            end
+        end
+        return lastThumbH
+    end
+
+    local function stopDrag()
+        if not isDragging then
+            return
+        end
+        isDragging = false
+        dragGrabOffset = nil
+        scrollBar:SetScript("OnUpdate", nil)
+        if scrollBar.IsMouseOver then
+            isHovered = scrollBar:IsMouseOver() == true
+        end
+        applyThumbVisual()
     end
 
     local function updateFromCursor()
@@ -488,7 +532,7 @@ function ThemeUI.CreateScrollbar(parent, opts)
         if not top or not bottom or top <= bottom then
             return
         end
-        local thumbH = (scrollThumb.GetHeight and scrollThumb:GetHeight()) or 80
+        local thumbH = getThumbHeight()
         local grab = dragGrabOffset or (thumbH * 0.5)
         local travel = (top - bottom) - thumbH
         local frac
@@ -509,52 +553,71 @@ function ThemeUI.CreateScrollbar(parent, opts)
     end
 
     scrollBar:SetScript("OnEnter", function()
-        ThemeUI.ApplyVerticalGradient(scrollThumb, { 0.92, 0.74, 0.36, 1.0 }, { 0.60, 0.44, 0.18, 1.0 })
+        isHovered = true
+        applyThumbVisual()
     end)
     scrollBar:SetScript("OnLeave", function()
-        if not isDragging then
-            ThemeUI.ApplyVerticalGradient(scrollThumb, { 0.80, 0.62, 0.28, 0.98 }, { 0.48, 0.34, 0.14, 0.98 })
-        end
+        isHovered = false
+        applyThumbVisual()
     end)
     scrollBar:SetScript("OnMouseDown", function(_, button)
         if button ~= "LeftButton" then
             return
         end
+        if opts.getMaxOffset() <= 0 then
+            return
+        end
         isDragging = true
-        ThemeUI.ApplyVerticalGradient(scrollThumb, { 0.98, 0.82, 0.44, 1.0 }, { 0.68, 0.50, 0.22, 1.0 })
+        applyThumbVisual()
         local cy = getCursorY()
         local tTop = scrollThumb.GetTop and scrollThumb:GetTop() or nil
         local tBot = scrollThumb.GetBottom and scrollThumb:GetBottom() or nil
         if cy and tTop and tBot and cy <= tTop and cy >= tBot then
             dragGrabOffset = tTop - cy
         else
-            local thumbH = (scrollThumb.GetHeight and scrollThumb:GetHeight()) or 80
-            dragGrabOffset = thumbH * 0.5
+            dragGrabOffset = getThumbHeight() * 0.5
             updateFromCursor()
         end
         scrollBar:SetScript("OnUpdate", function()
-            if isDragging then
-                updateFromCursor()
+            if not isDragging then
+                return
             end
+            if type(IsMouseButtonDown) == "function" and not IsMouseButtonDown("LeftButton") then
+                stopDrag()
+                return
+            end
+            updateFromCursor()
         end)
     end)
-
-    local function stopDrag()
-        if not isDragging then
+    scrollBar:SetScript("OnMouseUp", function(_, button)
+        if button == nil or button == "LeftButton" then
+            stopDrag()
+        end
+    end)
+    scrollBar:SetScript("OnHide", stopDrag)
+    scrollBar:SetScript("OnMouseWheel", function(_, delta)
+        local maxOffset = opts.getMaxOffset()
+        if maxOffset <= 0 then
             return
         end
-        isDragging = false
-        dragGrabOffset = nil
-        scrollBar:SetScript("OnUpdate", nil)
-        ThemeUI.ApplyVerticalGradient(scrollThumb, { 0.80, 0.62, 0.28, 0.98 }, { 0.48, 0.34, 0.14, 0.98 })
-    end
-    scrollBar:SetScript("OnMouseUp", stopDrag)
-    scrollBar:SetScript("OnHide", stopDrag)
+        local step = opts.wheelStep or 1
+        local cur = opts.getOffset()
+        local nextOff = (delta > 0) and (cur - step) or (cur + step)
+        if nextOff < 0 then
+            nextOff = 0
+        elseif nextOff > maxOffset then
+            nextOff = maxOffset
+        end
+        if nextOff ~= cur then
+            opts.setOffset(nextOff)
+        end
+    end)
 
     local function updateThumb(total, visibleRows, offset)
         local maxOffset = math.max(0, total - visibleRows)
         local ratio = (total > 0) and math.min(1, visibleRows / total) or 1
         local thumbH = math.max(24, math.floor(trackH * ratio + 0.5))
+        lastThumbH = thumbH
         local travel = math.max(0, trackH - thumbH)
         local frac = (maxOffset > 0) and (offset / maxOffset) or 0
         local topY = -math.floor(travel * frac + 0.5)
@@ -563,5 +626,8 @@ function ThemeUI.CreateScrollbar(parent, opts)
         scrollThumb:SetPoint("TOP", scrollBar, "TOP", 0, topY)
     end
 
+    scrollBar._thumb = scrollThumb
+    scrollBar._trackBorder = trackBorder
+    scrollBar._isDragging = function() return isDragging end
     return scrollBar, scrollThumb, updateThumb
 end

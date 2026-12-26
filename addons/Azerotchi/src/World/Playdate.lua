@@ -200,9 +200,10 @@ function Playdate.GetEligiblePeers(now)
     local peers = ns.Comm.ListPeers(now)
     ---@type AzerotchiPeerInfo[]
     local out = {}
+    local isSelfFn = (ns.Comm and ns.Comm.IsSelfOwnerKey) or nil
     for i = 1, #peers do
         local peer = peers[i]
-        if peer and Playdate.IsStageEligible(peer.stage) then
+        if peer and Playdate.IsStageEligible(peer.stage) and not (isSelfFn and isSelfFn(peer.ownerKey)) then
             out[#out + 1] = peer
         end
     end

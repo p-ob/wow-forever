@@ -1415,6 +1415,9 @@ function Store.RecordSocialPlaymate(ownerKey, now)
     if type(ownerKey) ~= "string" or ownerKey == "" then
         return false
     end
+    if ns.Comm and ns.Comm.IsSelfOwnerKey and ns.Comm.IsSelfOwnerKey(ownerKey) then
+        return false
+    end
     local db = Store.GetDB()
     if type(db.socialPlaymates) ~= "table" then
         db.socialPlaymates = {}
@@ -1479,6 +1482,9 @@ end
 ---@return AzerotchiGuestbookEntry?
 function Store.RecordGuestbookVisit(peer, scene, outcome, now)
     if type(peer) ~= "table" or isSecret(peer.ownerKey) or type(peer.ownerKey) ~= "string" or peer.ownerKey == "" then
+        return nil
+    end
+    if ns.Comm and ns.Comm.IsSelfOwnerKey and ns.Comm.IsSelfOwnerKey(peer.ownerKey) then
         return nil
     end
     local db = Store.GetDB()
@@ -1552,13 +1558,53 @@ function Store.GetGuestbookEntries()
     if type(db.socialGuestbook) ~= "table" then
         return out
     end
+    local isSelfFn = (ns.Comm and ns.Comm.IsSelfOwnerKey) or nil
     for i = 1, #db.socialGuestbook do
         local entry = db.socialGuestbook[i]
         if type(entry) == "table" then
-            out[#out + 1] = copyGuestbookEntry(entry)
+            local skipSelf = isSelfFn ~= nil
+                and type(entry.ownerKey) == "string"
+                and isSelfFn(entry.ownerKey)
+            if not skipSelf then
+                out[#out + 1] = copyGuestbookEntry(entry)
+            end
         end
     end
     return out
+end
+
+---Removes any stale self-entries from `socialGuestbook` and `socialPlaymates`
+---(e.g. from before WoW: Forever surname identity matching was hardened).
+---@param isSelfFn fun(ownerKey?: string): boolean
+---@return integer removedCount
+function Store.PruneSelfGuestbookEntries(isSelfFn)
+    if type(isSelfFn) ~= "function" then
+        return 0
+    end
+    local db = Store.GetDB()
+    local removed = 0
+    if type(db.socialGuestbook) == "table" then
+        for i = #db.socialGuestbook, 1, -1 do
+            local entry = db.socialGuestbook[i]
+            if type(entry) == "table" and type(entry.ownerKey) == "string" and isSelfFn(entry.ownerKey) then
+                table.remove(db.socialGuestbook, i)
+                removed = removed + 1
+            end
+        end
+    end
+    if type(db.socialPlaymates) == "table" then
+        local toDelete = {}
+        for k in pairs(db.socialPlaymates) do
+            if type(k) == "string" and isSelfFn(k) then
+                toDelete[#toDelete + 1] = k
+            end
+        end
+        for i = 1, #toDelete do
+            db.socialPlaymates[toDelete[i]] = nil
+            removed = removed + 1
+        end
+    end
+    return removed
 end
 
 ---Looks up a single Guestbook entry case-insensitively by `ownerKey`, returning a shallow copy.

@@ -7,8 +7,11 @@ local JournalUI = {}
 ns.JournalUI = JournalUI
 
 local VISIBLE_ROWS = 7
+local ROW_W = 548
 local ROW_HEIGHT = 36
 local ROW_GAP = 4
+local LIST_TOP_Y = -74
+local SCROLL_TRACK_H = (VISIBLE_ROWS * ROW_HEIGHT) + ((VISIBLE_ROWS - 1) * ROW_GAP)
 
 local KIND_COLORS = {
     milestone = { 0.96, 0.78, 0.28 },
@@ -32,8 +35,8 @@ local emptyLabel = nil
 local filterButtons = {}
 local entryRows = {}
 local scrollLabel = nil
-local newerBtn = nil
-local olderBtn = nil
+local scrollBar = nil
+local updateScrollThumb = nil
 local clearBtn = nil
 
 ---@type string?
@@ -84,10 +87,10 @@ end
 ---@param index integer
 ---@return table
 local function createEntryRow(parent, index)
-    local y = -74 - ((index - 1) * (ROW_HEIGHT + ROW_GAP))
+    local y = LIST_TOP_Y - ((index - 1) * (ROW_HEIGHT + ROW_GAP))
     local row = CreateFrame("Frame", nil, parent)
-    row:SetSize(566, ROW_HEIGHT)
-    row:SetPoint("TOP", parent, "TOP", 0, y)
+    row:SetSize(ROW_W, ROW_HEIGHT)
+    row:SetPoint("TOPLEFT", parent, "TOPLEFT", 14, y)
 
     local bg = ns.ThemeUI.ApplyCardChrome(row, false)
 
@@ -183,7 +186,21 @@ function JournalUI.Init(parent)
         entryRows[i] = createEntryRow(frame, i)
     end
 
-    -- Footer controls: Clear Log + scroll indicator + Newer/Older buttons
+    scrollBar, _, updateScrollThumb = ns.ThemeUI.CreateScrollbar(frame, {
+        width = 12,
+        height = SCROLL_TRACK_H,
+        getMaxOffset = function()
+            local pet = resolvePet()
+            local entries = pet and ns.Store.GetLog(pet, activeFilter) or {}
+            return math.max(0, #entries - VISIBLE_ROWS)
+        end,
+        getOffset = function() return scrollOffset end,
+        setOffset = function(v) JournalUI.SetScrollOffset(v) end,
+    })
+    scrollBar:SetPoint("TOPLEFT", frame, "TOPLEFT", 14 + ROW_W + 6, LIST_TOP_Y)
+    frame._scrollBar = scrollBar
+
+    -- Footer controls: Clear Log + scroll range indicator
     clearBtn = ns.ThemeUI.CreateButton(frame, 80, 22, "Clear Log", "danger", function()
         local pet = resolvePet()
         if pet then
@@ -196,17 +213,8 @@ function JournalUI.Init(parent)
     clearBtn:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 14, 10)
 
     scrollLabel = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    scrollLabel:SetPoint("BOTTOM", frame, "BOTTOM", -10, 15)
-
-    olderBtn = ns.ThemeUI.CreateButton(frame, 66, 22, "Older >", "default", function()
-        JournalUI.SetScrollOffset(scrollOffset + VISIBLE_ROWS)
-    end)
-    olderBtn:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -14, 10)
-
-    newerBtn = ns.ThemeUI.CreateButton(frame, 70, 22, "< Newer", "default", function()
-        JournalUI.SetScrollOffset(scrollOffset - VISIBLE_ROWS)
-    end)
-    newerBtn:SetPoint("RIGHT", olderBtn, "LEFT", -6, 0)
+    scrollLabel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -14, 15)
+    scrollLabel:SetJustifyH("RIGHT")
 
     frame:Hide()
 end
@@ -281,8 +289,7 @@ function JournalUI.Refresh()
             entryRows[i].frame:Hide()
         end
         if scrollLabel then scrollLabel:SetText("") end
-        if newerBtn then newerBtn:Hide() end
-        if olderBtn then olderBtn:Hide() end
+        if updateScrollThumb then updateScrollThumb(0, VISIBLE_ROWS, 0) end
         if clearBtn then clearBtn:Hide() end
         return
     end
@@ -377,18 +384,13 @@ function JournalUI.Refresh()
         if scrollLabel then
             scrollLabel:SetText("|cffcbb89d" .. tostring(firstIdx) .. "-" .. tostring(lastIdx) .. " of " .. tostring(#entries) .. "|r")
         end
-        if newerBtn then
-            if scrollOffset > 0 then newerBtn:Show() else newerBtn:Hide() end
-        end
-        if olderBtn then
-            if scrollOffset < maxOffset then olderBtn:Show() else olderBtn:Hide() end
-        end
     else
         if scrollLabel then
             scrollLabel:SetText("")
         end
-        if newerBtn then newerBtn:Hide() end
-        if olderBtn then olderBtn:Hide() end
+    end
+    if updateScrollThumb then
+        updateScrollThumb(#entries, VISIBLE_ROWS, scrollOffset)
     end
     if ns.HubUI and ns.HubUI.RefreshHeader then
         ns.HubUI.RefreshHeader()

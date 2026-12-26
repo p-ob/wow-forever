@@ -126,5 +126,106 @@ return function(T)
                 T.assertNil(Safe.TryBool(nil), "TryBool handles nil fn")
             end,
         },
+        {
+            name = "Identity resolves WoW: Forever multi-word surnames, compact realms, and cross-realm self checks",
+            fn = function()
+                Mock.Reset()
+                _G.POBCore = nil
+                Mock.LoadModule("libs/POBCore/Safe.lua", "TestAddon", {})
+                Mock.LoadModule("libs/POBCore/Identity.lua", "TestAddon", {})
+
+                local Identity = _G.POBCore.Identity
+                T.assertNotNil(Identity, "POBCore.Identity populated")
+
+                -- Version guard preserves newer table
+                local idRef = Identity
+                _G.POBCore._identityVersion = 999
+                idRef._sentinel = "newer"
+                Mock.LoadModule("libs/POBCore/Identity.lua", "TestAddon2", {})
+                T.assertEqual(_G.POBCore.Identity, idRef, "Identity reference preserved under version guard")
+                T.assertEqual(_G.POBCore.Identity._sentinel, "newer", "newer Identity not overwritten")
+
+                local origUnitName = _G.UnitName
+                local origUnitFullName = _G.UnitFullName
+                local origUnitGUID = _G.UnitGUID
+                local origGetPlayerInfoByGUID = _G.GetPlayerInfoByGUID
+                local origGetRealmName = _G.GetRealmName
+
+                local ok, err = pcall(function()
+                    _G.UnitName = function(u)
+                        if u == "player" then return "Longbottom", nil end
+                        return nil
+                    end
+                    _G.UnitFullName = function(u)
+                        if u == "player" then return "Longbottom", "Doomhammer Keep" end
+                        return nil
+                    end
+                    _G.UnitGUID = function(u)
+                        if u == "player" then return "Player-1-SELF01" end
+                        return nil
+                    end
+                    _G.GetPlayerInfoByGUID = function(guid)
+                        if guid == "Player-1-SELF01" then
+                            return "Hunter", "HUNTER", "Human", "Human", 2, "Longbottom Pipeweed", "Doomhammer Keep"
+                        end
+                        return nil
+                    end
+                    _G.GetRealmName = function() return "Doomhammer Keep" end
+
+                    local fullName, realm, guid = Identity.GetUnitFullName("player")
+                    T.assertEqual(fullName, "Longbottom Pipeweed", "GetUnitFullName prefers GetPlayerInfoByGUID surname")
+                    T.assertEqual(realm, "Doomhammer Keep", "GetUnitFullName returns realm")
+                    T.assertEqual(guid, "Player-1-SELF01", "GetUnitFullName returns guid")
+
+                    local rawR, compactR = Identity.GetOwnRealm()
+                    T.assertEqual(rawR, "Doomhammer Keep", "GetOwnRealm returns raw realm")
+                    T.assertEqual(compactR, "DoomhammerKeep", "GetOwnRealm returns compact realm")
+
+                    T.assertTrue(Identity.IsSelfOwnerKey("Longbottom Pipeweed-DoomhammerKeep"), "compact realm matches self")
+                    T.assertTrue(Identity.IsSelfOwnerKey("Longbottom Pipeweed-Doomhammer Keep"), "spaced realm matches self")
+                    T.assertTrue(Identity.IsSelfOwnerKey("Longbottom Pipeweed"), "bare full name matches self")
+                    T.assertFalse(Identity.IsSelfOwnerKey("Longbottom Pipeweed-OtherRealm"), "same full name on another realm is NOT self")
+                    T.assertFalse(Identity.IsSelfOwnerKey("Longbottom Baggins-DoomhammerKeep"), "different surname is NOT self")
+                    T.assertFalse(Identity.IsSelfOwnerKey(""), "empty string returns false")
+                    T.assertFalse(Identity.IsSelfOwnerKey(nil), "nil returns false")
+
+                    -- Remote party member preserves remote realm across sources without local-realm aliasing
+                    _G.UnitName = function(u)
+                        if u == "party1" then return "Longbottom", nil end
+                        return nil
+                    end
+                    _G.UnitFullName = function(u)
+                        if u == "party1" then return "Longbottom", "Other Realm" end
+                        return nil
+                    end
+                    _G.UnitGUID = function(u)
+                        if u == "party1" then return "Player-2-REMOTE01" end
+                        return nil
+                    end
+                    _G.GetPlayerInfoByGUID = function(guid)
+                        if guid == "Player-2-REMOTE01" then
+                            return "Mage", "MAGE", "Human", "Human", 2, "Longbottom Baggins", "Other Realm"
+                        end
+                        return nil
+                    end
+                    local remoteKeys = Identity.GetUnitChatKeys("party1")
+                    local remoteSet = {}
+                    for i = 1, #remoteKeys do remoteSet[remoteKeys[i]] = true end
+                    T.assertTrue(remoteSet["longbottom baggins-otherrealm"] == true, "remote unit gets compact remote realm key")
+                    T.assertTrue(remoteSet["longbottom baggins-other realm"] == true, "remote unit gets spaced remote realm key")
+                    T.assertTrue(remoteSet["longbottom-otherrealm"] == true, "UnitName fallback inherits resolved remote realm")
+                    T.assertNil(remoteSet["longbottom baggins-doomhammerkeep"], "remote unit never aliases to local realm")
+                    T.assertNil(remoteSet["longbottom-doomhammerkeep"], "remote unit first-name fallback never aliases to local realm")
+                    T.assertNil(remoteSet["longbottom baggins"], "remote unit omits bare name key")
+                end)
+
+                _G.UnitName = origUnitName
+                _G.UnitFullName = origUnitFullName
+                _G.UnitGUID = origUnitGUID
+                _G.GetPlayerInfoByGUID = origGetPlayerInfoByGUID
+                _G.GetRealmName = origGetRealmName
+                if not ok then error(err, 0) end
+            end,
+        },
     })
 end

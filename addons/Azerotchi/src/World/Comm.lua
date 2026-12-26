@@ -160,52 +160,31 @@ local function normalizeOwnerKey(raw)
     return trimmed
 end
 
----Normalizes a unit's full chat identity from non-secret `UnitName(unit)` values
----(handling WoW: Forever's `First-Last` surname form as well as `Name-Realm`).
 ---@param unit string
 ---@return string[]
 local function getUnitChatKeys(unit)
-    local keys = {}
-    if type(UnitName) ~= "function" then
-        return keys
-    end
-    local n, r = UnitName(unit)
-    if isSecret(n) or type(n) ~= "string" or n == "" then
-        return keys
-    end
-    if isSecret(r) or type(r) ~= "string" then
-        r = nil
-    end
-    if r and r ~= "" then
-        keys[#keys + 1] = string.lower(n .. "-" .. r)
-    end
-    local realm = (type(GetRealmName) == "function") and GetRealmName() or nil
-    if not isSecret(realm) and type(realm) == "string" and realm ~= "" then
-        local realmKey = string.lower(n .. "-" .. realm)
-        if keys[1] ~= realmKey then
-            keys[#keys + 1] = realmKey
-        end
-    end
-    if #keys == 0 then
-        keys[1] = string.lower(n)
-    end
-    return keys
+    return POBCore.Identity.GetUnitChatKeys(unit)
 end
 
----@param ownerKey string
+---@param ownerKey? string
 ---@return boolean
 local function isSelfSender(ownerKey)
-    if not ownerKey or ownerKey == "" then
+    if isSecret(ownerKey) or type(ownerKey) ~= "string" then
         return true
     end
-    local lowerOwner = string.lower(ownerKey)
-    local selfKeys = getUnitChatKeys("player")
-    for i = 1, #selfKeys do
-        if lowerOwner == selfKeys[i] then
-            return true
-        end
+    local trimmed = ownerKey:match("^%s*(.-)%s*$") or ""
+    if trimmed == "" then
+        return true
     end
-    return false
+    return POBCore.Identity.IsSelfOwnerKey(trimmed)
+end
+
+---Returns true if `ownerKey` identifies the local player character,
+---including WoW: Forever full first+last names and spaced/compact realm suffixes.
+---@param ownerKey? string
+---@return boolean
+function Comm.IsSelfOwnerKey(ownerKey)
+    return POBCore.Identity.IsSelfOwnerKey(ownerKey)
 end
 
 ---Builds a set of lowercase normalized chat keys for all current party/raid members (excluding self).
@@ -223,9 +202,13 @@ local function buildCurrentGroupRoster()
     local prefix = (groupChan == "RAID") and "raid" or "party"
     local maxIdx = (groupChan == "RAID") and count or math.max(0, count - 1)
     for i = 1, maxIdx do
-        local keys = getUnitChatKeys(prefix .. tostring(i))
-        for j = 1, #keys do
-            roster[keys[j]] = true
+        local unit = prefix .. tostring(i)
+        local isSelfUnit = (type(UnitIsUnit) == "function") and (UnitIsUnit(unit, "player") == true)
+        if not isSelfUnit then
+            local keys = getUnitChatKeys(unit)
+            for j = 1, #keys do
+                roster[keys[j]] = true
+            end
         end
     end
     return roster
@@ -1550,6 +1533,10 @@ function Comm.Init()
 
         state.groupChannel = getCurrentGroupChannel()
         state.groupRoster = buildCurrentGroupRoster()
+
+        if ns.Store and ns.Store.PruneSelfGuestbookEntries then
+            ns.Store.PruneSelfGuestbookEntries(Comm.IsSelfOwnerKey)
+        end
 
         if ns.Events then
             ns.Events.On(EV.ON_PET_HATCHED, function() Comm.BroadcastAll() end)
