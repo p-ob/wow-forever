@@ -138,7 +138,7 @@ local function evalPlayerMaxLevel(pet)
 end
 
 -- Scalable, declarative Milestone & Wearable Cosmetic registry (#310, #429).
--- Adding a future milestone only requires appending an entry here and adding a 32x32 cell in Textures/cosmetics.tga.
+-- Adding a future milestone only requires appending an entry here and adding a cell in Textures/cosmetics_storybook.tga.
 ---@type AzerotchiMilestoneDef[]
 Milestones.CATALOG = {
     {

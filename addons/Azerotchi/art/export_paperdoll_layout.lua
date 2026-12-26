@@ -20,7 +20,6 @@ local rigLuaPath = arg and arg[5] or nil
 local Mock = require("wow_mock")
 local Helper = dofile("addons/Azerotchi/tests/TestHelper.lua")
 local ns = Helper.loadAzerotchi({ now = 1700000000 })
-ns.Store.SetArtStyle(artStyle)
 
 -- Load an explicit rigLuaPath (e.g. when bake_storybook_sheet.ps1 -OutputDir -Verify audits a freshly
 -- baked rig outside src/Species/<id>/) or ensure src/Species/<speciesId>/StorybookRig.lua is loaded.
@@ -241,7 +240,7 @@ end
 local doc = {
     generator = "addons/Azerotchi/art/export_paperdoll_layout.lua",
     species = speciesId,
-    artStyle = ns.Store.GetArtStyle(),
+    artStyle = "storybook",
     spriteSizePx = spriteSizePx,
     referencePx = P.REFERENCE_PX,
     canonicalRim = P.CANONICAL_RIM,

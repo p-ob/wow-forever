@@ -370,7 +370,7 @@ function Animator.Create(opts)
         local overlayX = def.overlayX or 0
         local overlayY = def.overlayY or 0
         local overlaySize = def.overlaySize
-        local ovTex, ou1, ou2, ov1, ov2, ovFilter = nil, 0, 1, 0, 1, "NEAREST"
+        local ovTex, ou1, ou2, ov1, ov2, ovFilter = nil, 0, 1, 0, 1, "LINEAR"
 
         local isSideRow = (activeAnim == "walk_side" or activeAnim == "sit_side" or activeAnim == "work_side" or activeAnim == "fly_side")
         local isCombatReaction = (type(reactionId) == "string" and string.sub(reactionId, 1, 7) == "combat_")
@@ -387,7 +387,7 @@ function Animator.Create(opts)
                     local cTex, cu1, cu2, cv1, cv2, cFilter = ns.Assets.GetCosmeticTexCoords(cosDef.id, cView, flipX)
                     if cTex then
                         activeOverlayId = cosDef.id
-                        ovTex, ou1, ou2, ov1, ov2, ovFilter = cTex, cu1, cu2, cv1, cv2, (cFilter or "NEAREST")
+                        ovTex, ou1, ou2, ov1, ov2, ovFilter = cTex, cu1, cu2, cv1, cv2, (cFilter or "LINEAR")
                         overlayMode = "worn"
                         appliedCombatCosmetic = cosDef
                     end
@@ -417,7 +417,7 @@ function Animator.Create(opts)
         -- reactions (swimming snorkel mask, flight aviator goggles).
         ---@type AzerotchiCosmeticId?
         local cosmeticId = nil
-        local cosTex, cu1, cu2, cv1, cv2, cosFilter = nil, 0, 1, 0, 1, "NEAREST"
+        local cosTex, cu1, cu2, cv1, cv2, cosFilter = nil, 0, 1, 0, 1, "LINEAR"
         local cosmeticX, cosmeticY = 0, 0
         local cosmeticSize = nil
         local inCombat = (ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat()) or isCombatReaction
@@ -434,7 +434,7 @@ function Animator.Create(opts)
                 local cTex, uA, uB, vA, vB, cFilter = ns.Assets.GetCosmeticTexCoords(cosDef.id, cosView, flipX)
                 if cTex then
                     cosmeticId = cosDef.id
-                    cosTex, cu1, cu2, cv1, cv2, cosFilter = cTex, uA, uB, vA, vB, (cFilter or "NEAREST")
+                    cosTex, cu1, cu2, cv1, cv2, cosFilter = cTex, uA, uB, vA, vB, (cFilter or "LINEAR")
                     local placed = ns.Paperdoll.PlaceCosmetic(cosDef, self.species, self.stage, activeAnim, frameIndex, flipX, isSideRow, cosmeticPlacement)
                     cosmeticX, cosmeticY, cosmeticSize = placed.x, placed.y, placed.size
                 end
@@ -450,7 +450,7 @@ function Animator.Create(opts)
         out.reactionId = reactionId
         out.frameIndex = frameIndex
         out.texture = tex
-        out.petFilter = petFilter or "NEAREST"
+        out.petFilter = petFilter or "LINEAR"
         out.u1 = u1
         out.u2 = u2
         out.v1 = v1
@@ -463,7 +463,7 @@ function Animator.Create(opts)
         out.backdrop = def.backdrop
         out.overlayId = activeOverlayId
         out.overlayTexture = ovTex
-        out.overlayFilter = ovFilter or "NEAREST"
+        out.overlayFilter = ovFilter or "LINEAR"
         out.ou1 = ou1
         out.ou2 = ou2
         out.ov1 = ov1
@@ -477,7 +477,7 @@ function Animator.Create(opts)
         out.overlayTint = def.overlayTint
         out.cosmeticId = cosmeticId
         out.cosmeticTexture = cosTex
-        out.cosmeticFilter = cosFilter or "NEAREST"
+        out.cosmeticFilter = cosFilter or "LINEAR"
         out.cu1 = cu1
         out.cu2 = cu2
         out.cv1 = cv1
@@ -535,7 +535,7 @@ function Animator.Create(opts)
 
         if petTex then
             local st = getTexState(petTex)
-            local petFilter = snap.petFilter or "NEAREST"
+            local petFilter = snap.petFilter or "LINEAR"
             if st.tex ~= snap.texture or st.filter ~= petFilter then
                 st.tex = snap.texture
                 st.filter = petFilter
@@ -572,7 +572,7 @@ function Animator.Create(opts)
         if cosmeticTex then
             if snap.cosmeticTexture then
                 local st = getTexState(cosmeticTex)
-                local cosFilter = snap.cosmeticFilter or "NEAREST"
+                local cosFilter = snap.cosmeticFilter or "LINEAR"
                 if st.tex ~= snap.cosmeticTexture or st.filter ~= cosFilter then
                     st.tex = snap.cosmeticTexture
                     st.filter = cosFilter
@@ -617,7 +617,7 @@ function Animator.Create(opts)
         if overlayTex then
             if snap.overlayTexture then
                 local st = getTexState(overlayTex)
-                local ovFilter = snap.overlayFilter or "NEAREST"
+                local ovFilter = snap.overlayFilter or "LINEAR"
                 if st.tex ~= snap.overlayTexture or st.filter ~= ovFilter then
                     st.tex = snap.overlayTexture
                     st.filter = ovFilter

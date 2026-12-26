@@ -13,110 +13,8 @@ local ROWS = {
 }
 local SIDE_ROWS = { walk_side = true, sit_side = true, work_side = true, fly_side = true }
 
--- Verbatim pre-#469 Animator wearable math (Classic Pixel mode) used as the parity oracle.
-local function legacyCosmetic(ns, cosDef, species, stage, animRow, frameIndex, flipX, isSide)
-    local x, y, size = ns.Assets.GetCosmeticPlacement(cosDef, isSide)
-    local anchorSpecies = (cosDef.id == "tavern_scarf") and nil or species
-    local anchor = ns.Assets.GetWornHeadAnchor(stage, animRow, anchorSpecies)
-    local dy, dx = ns.Assets.GetSpriteFrameHeadBobY(animRow, frameIndex, species, stage)
-    x = math.floor(x + anchor.dx + (dx or 0) + 0.5)
-    y = math.floor(y + anchor.dy + (dy or 0) + 0.5)
-    if size then
-        size = math.floor(size * anchor.scale + 0.5)
-    end
-    if flipX then
-        x = -x
-    end
-    return x, y, size
-end
-
-local function legacyWorn(ns, reactionId, species, stage, frameIndex, flipX)
-    local def = ns.Assets.REACTIONS[reactionId]
-    local x, y, size = def.overlayX or 0, def.overlayY or 0, def.overlaySize
-    if stage ~= "egg" and reactionId ~= "boat" then
-        local anchor = ns.Assets.GetWornHeadAnchor(stage, def.anim, species)
-        local dy, dx = ns.Assets.GetSpriteFrameHeadBobY(def.anim, frameIndex, species, stage)
-        x = math.floor(x + anchor.dx + (dx or 0) + 0.5)
-        y = math.floor(y + anchor.dy + (dy or 0) + 0.5)
-        if size then
-            size = math.floor(size * anchor.scale + 0.5)
-        end
-    end
-    if flipX then
-        x = -x
-    end
-    return x, y, size
-end
-
-local function casualCosmetics(ns)
-    local out = {}
-    for _, m in ipairs(ns.Milestones.CATALOG or {}) do
-        local c = m.cosmetic
-        if c and c.id and not c.combatReaction and not c.shellFinishId then
-            out[#out + 1] = ns.Milestones.GetCosmeticDef(c.id)
-        end
-    end
-    return out
-end
-
 return function(T)
     T.suite("Azerotchi Unified Paperdoll & Rig Sockets (#469)", {
-        {
-            name = "Classic Pixel mode wearable placement is byte-for-byte identical to the pre-refactor math",
-            fn = function()
-                local ns = loadAzerotchi({ now = 30000 })
-                T.assertEqual(ns.Store.GetArtStyle(), "pixel", "pixel mode by default")
-                local cosmetics = casualCosmetics(ns)
-                T.assertTrue(#cosmetics >= 10, "scanned all casual wearable cosmetics")
-                local out = {}
-                local checked = 0
-                for _, sp in ipairs(SPECIES) do
-                    for _, st in ipairs({ "baby", "adult" }) do
-                        for _, row in ipairs(ROWS) do
-                            local isSide = SIDE_ROWS[row] == true
-                            for f = 1, 4 do
-                                for _, flip in ipairs({ false, true }) do
-                                    for _, cosDef in ipairs(cosmetics) do
-                                        local ex, ey, es = legacyCosmetic(ns, cosDef, sp, st, row, f, flip, isSide)
-                                        local p = ns.Paperdoll.PlaceCosmetic(cosDef, sp, st, row, f, flip, isSide, out)
-                                        if p.x ~= ex or p.y ~= ey or p.size ~= es then
-                                            error(string.format("%s %s %s f%d flip=%s %s: expected (%s,%s,%s) got (%s,%s,%s)",
-                                                sp, st, row, f, tostring(flip), cosDef.id, tostring(ex), tostring(ey), tostring(es),
-                                                tostring(p.x), tostring(p.y), tostring(p.size)))
-                                        end
-                                        T.assertEqual(p.mode, "legacy", "pixel mode uses legacy anchoring")
-                                        checked = checked + 1
-                                    end
-                                end
-                            end
-                        end
-                    end
-                end
-                T.assertTrue(checked > 10000, "exhaustive pixel parity sweep")
-
-                -- Worn reaction overlays (combat helms, snorkel, goggles, rowboat hull)
-                for _, rid in ipairs({ "combat_tank", "combat_healer", "combat_caster", "combat_hunter", "combat_dualwield", "combat_twohand", "swimming", "flight", "boat", "holiday_winter_veil" }) do
-                    local def = ns.Assets.REACTIONS[rid]
-                    for _, sp in ipairs(SPECIES) do
-                        for _, st in ipairs({ "baby", "adult", "egg" }) do
-                            for f = 1, 4 do
-                                for _, flip in ipairs({ false, true }) do
-                                    local ex, ey, es = legacyWorn(ns, rid, sp, st, f, flip)
-                                    local p = ns.Paperdoll.PlaceWornOverlay(def, def.overlay, sp, st, def.anim, f, flip, out)
-                                    T.assertEqual(p.x, ex, rid .. " " .. sp .. " " .. st .. " x")
-                                    T.assertEqual(p.y, ey, rid .. " " .. sp .. " " .. st .. " y")
-                                    T.assertEqual(p.size, es, rid .. " " .. sp .. " " .. st .. " size")
-                                end
-                            end
-                        end
-                    end
-                end
-                T.assertEqual(ns.Paperdoll.GetSocket(ns.Assets.REACTIONS.boat), "hull", "rowboat tagged hull")
-                T.assertEqual(ns.Paperdoll.GetSocket(ns.Assets.REACTIONS.swimming), "eyes", "snorkel tagged eyes")
-                T.assertEqual(ns.Paperdoll.GetSocket(ns.Assets.REACTIONS.flight), "eyes", "goggles tagged eyes")
-                T.assertEqual(ns.Paperdoll.GetSocket(ns.Assets.REACTIONS.combat_tank), "crown", "helms default to crown")
-            end,
-        },
         {
             name = "every Storybook species rig ships 4 normalized sockets in anatomical order with centered front/back axes",
             fn = function()
@@ -125,7 +23,11 @@ return function(T)
                     T.assertNotNil(ns.Assets.STORYBOOK_PETS[migratedId], migratedId .. " pet sheet registered in STORYBOOK_PETS")
                     T.assertNotNil(ns.Assets.STORYBOOK_RIGS[migratedId], migratedId .. " rig registered by generated StorybookRig.lua")
                 end
-                T.assertNil(ns.Paperdoll.GetRig("gryphon"), "rig inactive in Classic Pixel mode")
+                T.assertNotNil(ns.Paperdoll.GetRig("gryphon"), "Storybook rig is active by default")
+                T.assertEqual(ns.Paperdoll.GetSocket(ns.Assets.REACTIONS.boat), "hull", "rowboat tagged hull")
+                T.assertEqual(ns.Paperdoll.GetSocket(ns.Assets.REACTIONS.swimming), "eyes", "snorkel tagged eyes")
+                T.assertEqual(ns.Paperdoll.GetSocket(ns.Assets.REACTIONS.flight), "eyes", "goggles tagged eyes")
+                T.assertEqual(ns.Paperdoll.GetSocket(ns.Assets.REACTIONS.combat_tank), "crown", "helms default to crown")
                 local uprightRows = { "idle", "happy", "walk", "work_side", "walk_side", "sit_side", "fly_side", "idle_back" }
                 local rigCount = 0
                 for spId, rig in pairs(ns.Assets.STORYBOOK_RIGS) do
@@ -170,7 +72,6 @@ return function(T)
             name = "canonical Storybook wearables land their contact rim exactly on the rig socket",
             fn = function()
                 local ns = loadAzerotchi({ now = 30200 })
-                ns.Store.SetArtStyle("storybook")
                 local P = ns.Paperdoll
                 local crown = ns.Milestones.GetCosmeticDef("dungeon_crown")
                 local scarf = ns.Milestones.GetCosmeticDef("tavern_scarf")
@@ -293,7 +194,6 @@ return function(T)
             name = "every surface projects the same layout linearly (Shell 64, Visitor 56, Wardrobe 96, Daycare 38)",
             fn = function()
                 local ns, env = loadAzerotchi({ now = 30300 })
-                ns.Store.SetArtStyle("storybook")
                 local P = ns.Paperdoll
                 T.assertEqual(P.Project(10, 64), 10, "identity at reference size")
                 T.assertEqual(P.Project(10, 96), 15, "1.5x at 96px")
@@ -386,49 +286,6 @@ return function(T)
                     local def = ns.Milestones.GetCosmeticDef(id)
                     T.assertEqual(ns.Paperdoll.GetSocket(def), socket, id .. " packer socket matches cosmetic def")
                 end
-            end,
-        },
-        {
-            name = "Classic Pixel mode preserves legacy Wardrobe preview and Playdate visitor surface output",
-            fn = function()
-                local ns, env = loadAzerotchi({ now = 30500 })
-                T.assertEqual(ns.Store.GetArtStyle(), "pixel", "starts in Classic Pixel mode")
-
-                local g = ns.Store.AdoptEgg("gryphon", "Aurelia", 30500)
-                g.stage = "adult"
-                ns.Store.UnlockMilestone("merrymaker", g, 30501)
-                ns.Store.SetEquippedCosmetic("winter_hat", g)
-
-                -- WardrobeUI 96px preview preserves legacy 1.45 size / 1.15 Y + 2 projection
-                ns.HubUI.Show("wardrobe")
-                local wf = env.frames.AzerotchiWardrobeFrame
-                ns.WardrobeUI.RotatePreview(0)
-                local wCos = wf._previewCosTex
-                T.assertEqual(wCos.width, 46, "Classic Pixel Wardrobe winter_hat size remains 46px (32 * 1.45)")
-                T.assertEqual(wCos.point[4], 0, "Classic Pixel Wardrobe front winter_hat x remains 0")
-                T.assertEqual(wCos.point[5], 25, "Classic Pixel Wardrobe front winter_hat y remains 25px (2 + 20 * 1.15)")
-
-                -- Right-facing side view keeps legacy sideShiftX (+6) on top of rounded 1.45 anchor
-                ns.WardrobeUI.RotatePreview(1)
-                T.assertEqual(wCos.point[4], 9, "Classic Pixel Wardrobe right-facing winter_hat x remains 9px (round(2*1.45)+6)")
-
-                -- Playdate visitor in Classic Pixel mode keeps unscaled 32px size at y=20 (visSize = nil)
-                local anim = ns.Animator.Create({ species = "gryphon", stage = "adult", baseState = "idle" })
-                local visCos = {
-                    SetTexture = function() end, SetTexCoord = function() end, SetVertexColor = function() end,
-                    SetSize = function(self, w) self.size = w end,
-                    ClearAllPoints = function() end,
-                    SetPoint = function(self, _, _, _, x, y) self.x = x; self.y = y end,
-                    Show = function() end, Hide = function() end, IsShown = function() return true end,
-                }
-                local dummyPet = {
-                    SetTexture = function() end, SetTexCoord = function() end, SetVertexColor = function() end,
-                    ClearAllPoints = function() end, SetPoint = function() end,
-                }
-                local visSize = ns.Assets.IsStorybookEnabled() and 56 or nil
-                anim:ApplyToTextures(dummyPet, nil, {}, 0, 0, 0, 0, 22, visCos, visSize)
-                T.assertEqual(visCos.size, 32, "Classic Pixel visitor winter_hat size remains 32px")
-                T.assertEqual(visCos.y, 20, "Classic Pixel visitor winter_hat y remains 20px")
             end,
         },
     })

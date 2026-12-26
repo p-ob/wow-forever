@@ -13,36 +13,34 @@ Assets.TEXTURES = {
     shell = TEX_ROOT .. "shell.tga",
     shellRunes = TEX_ROOT .. "shell_runes.tga",
     shellButtons = TEX_ROOT .. "shell_buttons.tga",
-    backdrops = TEX_ROOT .. "backdrops.tga",
-    overlays = TEX_ROOT .. "overlays.tga",
-    cosmetics = TEX_ROOT .. "cosmetics.tga",
+    backdrops = TEX_ROOT .. "backdrops_storybook.tga",
+    overlays = TEX_ROOT .. "overlays_storybook.tga",
+    cosmetics = TEX_ROOT .. "cosmetics_storybook.tga",
     milestoneIcons = TEX_ROOT .. "milestone_icons.tga",
-    eggs = TEX_ROOT .. "eggs.tga",
+    eggs = TEX_ROOT .. "eggs_storybook.tga",
     pets = {
-        gryphon = SPECIES_ROOT .. "gryphon\\sprite.tga",
-        wyvern = SPECIES_ROOT .. "wyvern\\sprite.tga",
-        moonkin = SPECIES_ROOT .. "moonkin\\sprite.tga",
-        whelpling = SPECIES_ROOT .. "whelpling\\sprite.tga",
-        murloc = SPECIES_ROOT .. "murloc\\sprite.tga",
-        ram = SPECIES_ROOT .. "ram\\sprite.tga",
-        clockwork = SPECIES_ROOT .. "clockwork\\sprite.tga",
-        wolf = SPECIES_ROOT .. "wolf\\sprite.tga",
-        raptor = SPECIES_ROOT .. "raptor\\sprite.tga",
-        duskbat = SPECIES_ROOT .. "duskbat\\sprite.tga",
-        galestrider = SPECIES_ROOT .. "galestrider\\sprite.tga",
-        gnoll = SPECIES_ROOT .. "gnoll\\sprite.tga",
-        corehound = SPECIES_ROOT .. "corehound\\sprite.tga",
-        onyxian = SPECIES_ROOT .. "onyxian\\sprite.tga",
-        firelord = SPECIES_ROOT .. "firelord\\sprite.tga",
-        pug = SPECIES_ROOT .. "pug\\sprite.tga",
+        gryphon = SPECIES_ROOT .. "gryphon\\sprite_storybook.tga",
+        wyvern = SPECIES_ROOT .. "wyvern\\sprite_storybook.tga",
+        moonkin = SPECIES_ROOT .. "moonkin\\sprite_storybook.tga",
+        whelpling = SPECIES_ROOT .. "whelpling\\sprite_storybook.tga",
+        murloc = SPECIES_ROOT .. "murloc\\sprite_storybook.tga",
+        ram = SPECIES_ROOT .. "ram\\sprite_storybook.tga",
+        clockwork = SPECIES_ROOT .. "clockwork\\sprite_storybook.tga",
+        wolf = SPECIES_ROOT .. "wolf\\sprite_storybook.tga",
+        raptor = SPECIES_ROOT .. "raptor\\sprite_storybook.tga",
+        duskbat = SPECIES_ROOT .. "duskbat\\sprite_storybook.tga",
+        galestrider = SPECIES_ROOT .. "galestrider\\sprite_storybook.tga",
+        gnoll = SPECIES_ROOT .. "gnoll\\sprite_storybook.tga",
+        corehound = SPECIES_ROOT .. "corehound\\sprite_storybook.tga",
+        onyxian = SPECIES_ROOT .. "onyxian\\sprite_storybook.tga",
+        firelord = SPECIES_ROOT .. "firelord\\sprite_storybook.tga",
+        pug = SPECIES_ROOT .. "pug\\sprite_storybook.tga",
     },
 }
 
--- Per-asset Storybook registries (#461). Assets registered here resolve with
--- LINEAR filtering and bleed-free UV gutter insets when settings.artStyle == "storybook";
--- any unmigrated asset falls back automatically to its classic pixel texture + NEAREST.
--- Wearable placement for migrated species comes from baked rig sockets in STORYBOOK_RIGS
--- (generated Species\<id>\StorybookRig.lua, consumed by ns.Paperdoll, #469).
+-- Storybook sprite sheet and atlas registries (#461). All assets resolve with
+-- LINEAR filtering and bleed-free UV gutter insets; wearable placement comes from
+-- baked rig sockets in STORYBOOK_RIGS (generated Species\<id>\StorybookRig.lua, #469).
 ---@type table<AzerotchiSpeciesId, AzerotchiStorybookPetEntry>
 Assets.STORYBOOK_PETS = {
     gryphon = {
@@ -264,25 +262,6 @@ Assets.STORYBOOK_DAYCARE_PLAYPEN = {
     v2 = 1,
 }
 
----@return AzerotchiArtStyle
-function Assets.GetArtStyle()
-    if ns.Store and ns.Store.GetArtStyle then
-        return ns.Store.GetArtStyle()
-    end
-    if ns.Store and ns.Store.GetSettings then
-        local s = ns.Store.GetSettings()
-        if s and s.artStyle == "storybook" then
-            return "storybook"
-        end
-    end
-    return "pixel"
-end
-
----@return boolean
-function Assets.IsStorybookEnabled()
-    return Assets.GetArtStyle() == "storybook"
-end
-
 ---Computes UV coordinates for a cell in a LINEAR-filtered atlas with optional gutter padding
 ---so bilinear sampling never bleeds across neighboring cell edges (#461).
 ---@param col integer
@@ -320,8 +299,8 @@ local function computeCellUVs(col, row, cols, rows, texW, texH, gutterPx, flipX)
     return u1, u2, v1, v2
 end
 
--- Row index (0-based) in eggs.tga (4 cols x 32 rows of 32x32).
-Assets.EGG_ROW_COUNT = 32
+-- Row index (0-based) in eggs_storybook.tga (4 cols x 17 rows of 128x128).
+Assets.EGG_ROW_COUNT = 17
 
 ---@type table<AzerotchiEggChoice, integer>
 Assets.EGG_ROWS = {
@@ -357,9 +336,9 @@ for eggChoice, eggRow in pairs(Assets.EGG_ROWS) do
     }
 end
 
--- Row index (0-based) in Species/<species>/sprite.tga (8 cols x 32 rows of 32x32).
+-- Row index (0-based) in Species/<species>/sprite_storybook.tga (8 cols x 20 rows of 128x128).
 -- Cols 0..3 = baby, Cols 4..7 = adult.
-Assets.ANIM_ROW_COUNT = 32
+Assets.ANIM_ROW_COUNT = 20
 
 ---@type table<AzerotchiAnimRow, integer>
 Assets.ANIM_ROWS = {
@@ -964,26 +943,21 @@ Assets.REACTIONS = {
 ---@return AzerotchiFilterMode filter
 function Assets.GetEggTexCoords(species, frameIndex)
     local col = ((frameIndex - 1) % 4)
-    if Assets.IsStorybookEnabled() then
-        local sb = Assets.STORYBOOK_EGGS[species]
-        if sb and sb.texture then
-            local cols = sb.cols or 4
-            local rows = sb.rows or 1
-            local row = sb.row or 0
-            local cellW = sb.cellWidth or 128
-            local cellH = sb.cellHeight or 128
-            local gutter = (sb.gutterPx ~= nil) and sb.gutterPx or 2
-            local u1, u2, v1, v2 = computeCellUVs(col, row, cols, rows, cols * cellW, rows * cellH, gutter, false)
-            return sb.texture, u1, u2, v1, v2, "LINEAR"
-        end
+    local sb = Assets.STORYBOOK_EGGS[species] or Assets.STORYBOOK_EGGS.mystery
+    if sb and sb.texture then
+        local cols = sb.cols or 4
+        local rows = sb.rows or 17
+        local row = sb.row or 0
+        local cellW = sb.cellWidth or 128
+        local cellH = sb.cellHeight or 128
+        local gutter = (sb.gutterPx ~= nil) and sb.gutterPx or 2
+        local u1, u2, v1, v2 = computeCellUVs(col, row, cols, rows, cols * cellW, rows * cellH, gutter, false)
+        return sb.texture, u1, u2, v1, v2, "LINEAR"
     end
     local row = Assets.EGG_ROWS[species] or Assets.EGG_ROWS.mystery
-    local u1 = col / 4
-    local u2 = (col + 1) / 4
-    local rowCount = Assets.EGG_ROW_COUNT or 32
-    local v1 = row / rowCount
-    local v2 = (row + 1) / rowCount
-    return Assets.TEXTURES.eggs, u1, u2, v1, v2, "NEAREST"
+    local rowCount = Assets.EGG_ROW_COUNT or 17
+    local u1, u2, v1, v2 = computeCellUVs(col, row, 4, rowCount, 4 * 128, rowCount * 128, 2, false)
+    return Assets.TEXTURES.eggs, u1, u2, v1, v2, "LINEAR"
 end
 
 ---Returns texture path, UV texcoords, and filter mode for a baby or adult pet frame (1..4).
@@ -1002,28 +976,15 @@ function Assets.GetPetTexCoords(species, stage, animRow, frameIndex, flipX)
     local row = Assets.ANIM_ROWS[animRow] or 0
     local colBase = (stage == "adult") and 4 or 0
     local col = colBase + ((frameIndex - 1) % 4)
-    if Assets.IsStorybookEnabled() then
-        local sb = Assets.STORYBOOK_PETS[species]
-        if sb and sb.texture then
-            local cols = sb.cols or 8
-            local rows = sb.rows or 20
-            local cellW = sb.cellWidth or 128
-            local cellH = sb.cellHeight or 128
-            local gutter = (sb.gutterPx ~= nil) and sb.gutterPx or 2
-            local u1, u2, v1, v2 = computeCellUVs(col, row, cols, rows, cols * cellW, rows * cellH, gutter, flipX)
-            return sb.texture, u1, u2, v1, v2, "LINEAR"
-        end
-    end
-    local tex = Assets.TEXTURES.pets[species] or Assets.TEXTURES.pets.gryphon
-    local u1 = col / 8
-    local u2 = (col + 1) / 8
-    local rowCount = Assets.ANIM_ROW_COUNT or 32
-    local v1 = row / rowCount
-    local v2 = (row + 1) / rowCount
-    if flipX then
-        return tex, u2, u1, v1, v2, "NEAREST"
-    end
-    return tex, u1, u2, v1, v2, "NEAREST"
+    local sb = Assets.STORYBOOK_PETS[species] or Assets.STORYBOOK_PETS.gryphon
+    local cols = (sb and sb.cols) or 8
+    local rows = (sb and sb.rows) or 20
+    local cellW = (sb and sb.cellWidth) or 128
+    local cellH = (sb and sb.cellHeight) or 128
+    local gutter = (sb and sb.gutterPx ~= nil) and sb.gutterPx or 2
+    local tex = (sb and sb.texture) or Assets.TEXTURES.pets[species] or Assets.TEXTURES.pets.gryphon
+    local u1, u2, v1, v2 = computeCellUVs(col, row, cols, rows, cols * cellW, rows * cellH, gutter, flipX)
+    return tex, u1, u2, v1, v2, "LINEAR"
 end
 
 ---Returns texture path, UV texcoords, and filter mode for a reaction overlay icon.
@@ -1036,33 +997,20 @@ end
 ---@return number v2
 ---@return AzerotchiFilterMode filter
 function Assets.GetOverlayTexCoords(overlayId, flipX)
-    if Assets.IsStorybookEnabled() then
-        local sb = Assets.STORYBOOK_OVERLAYS[overlayId]
-        if sb and sb.texture then
-            local cols = sb.cols or 4
-            local rows = sb.rows or 16
-            local idx = sb.cell or 0
-            local col = idx % cols
-            local row = math.floor(idx / cols)
-            local cellW = sb.cellWidth or 64
-            local cellH = sb.cellHeight or 64
-            local gutter = (sb.gutterPx ~= nil) and sb.gutterPx or 2
-            local u1, u2, v1, v2 = computeCellUVs(col, row, cols, rows, cols * cellW, rows * cellH, gutter, flipX)
-            return sb.texture, u1, u2, v1, v2, "LINEAR"
-        end
+    local sb = Assets.STORYBOOK_OVERLAYS[overlayId]
+    if sb and sb.texture then
+        local cols = sb.cols or 4
+        local rows = sb.rows or 16
+        local idx = sb.cell or 0
+        local col = idx % cols
+        local row = math.floor(idx / cols)
+        local cellW = sb.cellWidth or 64
+        local cellH = sb.cellHeight or 64
+        local gutter = (sb.gutterPx ~= nil) and sb.gutterPx or 2
+        local u1, u2, v1, v2 = computeCellUVs(col, row, cols, rows, cols * cellW, rows * cellH, gutter, flipX)
+        return sb.texture, u1, u2, v1, v2, "LINEAR"
     end
-    local idx = Assets.OVERLAY_CELLS[overlayId]
-    if idx == nil then
-        return nil, 0, 1, 0, 1, "NEAREST"
-    end
-    local col = idx % 4
-    local row = math.floor(idx / 4)
-    local u1 = col / 4
-    local u2 = (col + 1) / 4
-    if flipX then
-        u1, u2 = u2, u1
-    end
-    return Assets.TEXTURES.overlays, u1, u2, row / 16, (row + 1) / 16, "NEAREST"
+    return nil, 0, 1, 0, 1, "LINEAR"
 end
 
 ---@param glyphId AzerotchiShellButtonGlyph
@@ -1102,26 +1050,25 @@ end
 ---@return number v2
 ---@return AzerotchiFilterMode filter
 function Assets.GetBackdropTexCoords(backdropId)
-    if Assets.IsStorybookEnabled() then
-        local sb = Assets.STORYBOOK_BACKDROPS[backdropId]
-        if sb and sb.texture then
-            if sb.u1 ~= nil and sb.u2 ~= nil and sb.v1 ~= nil and sb.v2 ~= nil then
-                return sb.texture, sb.u1, sb.u2, sb.v1, sb.v2, "LINEAR"
-            end
-            local cols = sb.cols or 1
-            local rows = sb.rows or 1
-            local col = sb.col or 0
-            local row = sb.row or 0
-            local texW = sb.texWidth or (cols * 256)
-            local texH = sb.texHeight or (rows * 256)
-            local defaultGutter = (cols == 1 and rows == 1) and 0.5 or 2
-            local gutter = (sb.gutterPx ~= nil) and sb.gutterPx or defaultGutter
-            local u1, u2, v1, v2 = computeCellUVs(col, row, cols, rows, texW, texH, gutter, false)
-            return sb.texture, u1, u2, v1, v2, "LINEAR"
+    local sb = Assets.STORYBOOK_BACKDROPS[backdropId] or Assets.STORYBOOK_BACKDROPS.forest
+    if sb and sb.texture then
+        if sb.u1 ~= nil and sb.u2 ~= nil and sb.v1 ~= nil and sb.v2 ~= nil then
+            return sb.texture, sb.u1, sb.u2, sb.v1, sb.v2, "LINEAR"
         end
+        local cols = sb.cols or 4
+        local rows = sb.rows or 4
+        local col = sb.col or 0
+        local row = sb.row or 0
+        local texW = sb.texWidth or (cols * 256)
+        local texH = sb.texHeight or (rows * 256)
+        local defaultGutter = (cols == 1 and rows == 1) and 0.5 or 2
+        local gutter = (sb.gutterPx ~= nil) and sb.gutterPx or defaultGutter
+        local u1, u2, v1, v2 = computeCellUVs(col, row, cols, rows, texW, texH, gutter, false)
+        return sb.texture, u1, u2, v1, v2, "LINEAR"
     end
     local cell = Assets.BACKDROP_CELLS[backdropId] or Assets.BACKDROP_CELLS.forest
-    return Assets.TEXTURES.backdrops, cell.col / 4, (cell.col + 1) / 4, cell.row / 4, (cell.row + 1) / 4, "NEAREST"
+    local u1, u2, v1, v2 = computeCellUVs(cell.col, cell.row, 4, 4, 1024, 1024, 2, false)
+    return Assets.TEXTURES.backdrops, u1, u2, v1, v2, "LINEAR"
 end
 
 ---Returns texture path and UV texcoords for a 32x32 wearable cosmetic (cosmetics.tga or starter combat gear in overlays.tga).
@@ -1179,7 +1126,7 @@ local DANCE_HEAD_OFFSETS = {
 ---@return number dx
 function Assets.GetSpriteFrameHeadBobY(animRow, frameIndex, speciesId, stage)
     local f = frameIndex or 1
-    if Assets.IsStorybookEnabled() and speciesId and speciesId ~= "mystery" then
+    if speciesId and speciesId ~= "mystery" then
         ---@cast speciesId AzerotchiSpeciesId
         local sb = Assets.STORYBOOK_PETS[speciesId]
         if sb and type(sb.frameHeadBob) == "table" and animRow then
@@ -1260,12 +1207,11 @@ function Assets.GetWornHeadAnchor(stage, animRow, speciesId)
         poseKey = animRow
     end
     local sbEntry = nil
-    if Assets.IsStorybookEnabled() and speciesId and speciesId ~= "mystery" then
+    if speciesId and speciesId ~= "mystery" then
         ---@cast speciesId AzerotchiSpeciesId
         sbEntry = Assets.STORYBOOK_PETS[speciesId]
     end
-    local styleTag = sbEntry and "sb" or "px"
-    local cacheKey = styleTag .. ":" .. stKey .. ":" .. poseKey .. ":" .. (speciesId or "")
+    local cacheKey = stKey .. ":" .. poseKey .. ":" .. (speciesId or "")
     local cached = wornHeadAnchorCache[cacheKey]
     if cached then
         return cached
@@ -1322,17 +1268,17 @@ end
 function Assets.GetCosmeticTexCoords(cosmeticId, isSideOrView, flipX)
     local def = ns.Milestones and ns.Milestones.GetCosmeticDef and ns.Milestones.GetCosmeticDef(cosmeticId) or nil
     if not def then
-        return nil, 0, 1, 0, 1, "NEAREST"
+        return nil, 0, 1, 0, 1, "LINEAR"
     end
     if def.shellFinishId then
         local sf = Assets.GetShellFinishDef(def.shellFinishId)
         return sf.texture, 0, 1, 0, 1, "LINEAR"
     end
-    if Assets.IsStorybookEnabled() and cosmeticId then
+    if cosmeticId then
         local sb = Assets.STORYBOOK_COSMETICS[cosmeticId]
         if sb and sb.texture then
             local cols = sb.cols or 4
-            local rows = sb.rows or 16
+            local rows = sb.rows or 21
             local idx = sb.cell or 0
             if isSideOrView == "back" then
                 idx = (type(sb.backCell) == "number") and sb.backCell or idx
@@ -1351,42 +1297,17 @@ function Assets.GetCosmeticTexCoords(cosmeticId, isSideOrView, flipX)
     if def.overlayId then
         return Assets.GetOverlayTexCoords(def.overlayId, flipX)
     end
-    if type(def.cell) ~= "number" then
-        return nil, 0, 1, 0, 1, "NEAREST"
-    end
-    local idx = def.cell
-    if isSideOrView == "back" then
-        if type(def.backCell) == "number" then
-            idx = def.backCell
-        elseif idx >= 0 and idx <= 11 then
-            idx = idx + 44
-        end
-    elseif isSideOrView == true or isSideOrView == "side" then
-        if type(def.sideCell) == "number" then
-            idx = def.sideCell
-        elseif idx >= 0 and idx <= 11 then
-            idx = idx + 32
-        end
-    end
-    local col = idx % 4
-    local row = math.floor(idx / 4)
-    local u1 = col / 4
-    local u2 = (col + 1) / 4
-    if flipX then
-        u1, u2 = u2, u1
-    end
-    return Assets.TEXTURES.cosmetics, u1, u2, row / 16, (row + 1) / 16, "NEAREST"
+    return nil, 0, 1, 0, 1, "LINEAR"
 end
 
----Returns base (overlayX, overlayY, overlaySize) for a wearable cosmetic, honoring
----optional Storybook placement overrides when artStyle == "storybook" (#461).
+---Returns base (overlayX, overlayY, overlaySize) for a wearable cosmetic from the Storybook registry (#461).
 ---@param cosDef AzerotchiCosmeticDef
 ---@param isSide? boolean
 ---@return number x
 ---@return number y
 ---@return number? size
 function Assets.GetCosmeticPlacement(cosDef, isSide)
-    local sb = (Assets.IsStorybookEnabled() and cosDef and cosDef.id) and Assets.STORYBOOK_COSMETICS[cosDef.id] or nil
+    local sb = (cosDef and cosDef.id) and Assets.STORYBOOK_COSMETICS[cosDef.id] or nil
     if isSide then
         local sx = (sb and sb.sideOverlayX ~= nil) and sb.sideOverlayX or (cosDef.sideOverlayX or 2)
         local sy = (sb and sb.sideOverlayY ~= nil) and sb.sideOverlayY
@@ -1605,18 +1526,16 @@ end
 ---Returns texture path, UV coords, and filter mode for the dedicated Daycare playpen meadow.
 ---@return string texture, number u1, number u2, number v1, number v2, AzerotchiFilterMode filter
 function Assets.GetDaycarePlaypenTexCoords()
-    if Assets.IsStorybookEnabled() then
-        local sb = Assets.STORYBOOK_DAYCARE_PLAYPEN
-        if sb and sb.texture then
-            if sb.u1 ~= nil and sb.u2 ~= nil and sb.v1 ~= nil and sb.v2 ~= nil then
-                return sb.texture, sb.u1, sb.u2, sb.v1, sb.v2, "LINEAR"
-            end
-            local texW = sb.texWidth or 512
-            local texH = sb.texHeight or 128
-            local gutter = (sb.gutterPx ~= nil) and sb.gutterPx or 0.5
-            local u1, u2, v1, v2 = computeCellUVs(0, 0, 1, 1, texW, texH, gutter, false)
-            return sb.texture, u1, u2, v1, v2, "LINEAR"
+    local sb = Assets.STORYBOOK_DAYCARE_PLAYPEN
+    if sb and sb.texture then
+        if sb.u1 ~= nil and sb.u2 ~= nil and sb.v1 ~= nil and sb.v2 ~= nil then
+            return sb.texture, sb.u1, sb.u2, sb.v1, sb.v2, "LINEAR"
         end
+        local texW = sb.texWidth or 512
+        local texH = sb.texHeight or 128
+        local gutter = (sb.gutterPx ~= nil) and sb.gutterPx or 0.5
+        local u1, u2, v1, v2 = computeCellUVs(0, 0, 1, 1, texW, texH, gutter, false)
+        return sb.texture, u1, u2, v1, v2, "LINEAR"
     end
-    return TEX_ROOT .. "daycare_playpen.tga", 0, 224 / 256, 0, 1, "NEAREST"
+    return TEX_ROOT .. "daycare_playpen_storybook.tga", 0, 448 / 512, 0, 1, "LINEAR"
 end
