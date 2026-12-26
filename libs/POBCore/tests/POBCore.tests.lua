@@ -188,6 +188,35 @@ return function(T)
                     T.assertFalse(Identity.IsSelfOwnerKey("Longbottom Baggins-DoomhammerKeep"), "different surname is NOT self")
                     T.assertFalse(Identity.IsSelfOwnerKey(""), "empty string returns false")
                     T.assertFalse(Identity.IsSelfOwnerKey(nil), "nil returns false")
+
+                    -- Remote party member preserves remote realm across sources without local-realm aliasing
+                    _G.UnitName = function(u)
+                        if u == "party1" then return "Longbottom", nil end
+                        return nil
+                    end
+                    _G.UnitFullName = function(u)
+                        if u == "party1" then return "Longbottom", "Other Realm" end
+                        return nil
+                    end
+                    _G.UnitGUID = function(u)
+                        if u == "party1" then return "Player-2-REMOTE01" end
+                        return nil
+                    end
+                    _G.GetPlayerInfoByGUID = function(guid)
+                        if guid == "Player-2-REMOTE01" then
+                            return "Mage", "MAGE", "Human", "Human", 2, "Longbottom Baggins", "Other Realm"
+                        end
+                        return nil
+                    end
+                    local remoteKeys = Identity.GetUnitChatKeys("party1")
+                    local remoteSet = {}
+                    for i = 1, #remoteKeys do remoteSet[remoteKeys[i]] = true end
+                    T.assertTrue(remoteSet["longbottom baggins-otherrealm"] == true, "remote unit gets compact remote realm key")
+                    T.assertTrue(remoteSet["longbottom baggins-other realm"] == true, "remote unit gets spaced remote realm key")
+                    T.assertTrue(remoteSet["longbottom-otherrealm"] == true, "UnitName fallback inherits resolved remote realm")
+                    T.assertNil(remoteSet["longbottom baggins-doomhammerkeep"], "remote unit never aliases to local realm")
+                    T.assertNil(remoteSet["longbottom-doomhammerkeep"], "remote unit first-name fallback never aliases to local realm")
+                    T.assertNil(remoteSet["longbottom baggins"], "remote unit omits bare name key")
                 end)
 
                 _G.UnitName = origUnitName

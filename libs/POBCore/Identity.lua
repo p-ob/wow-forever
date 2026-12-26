@@ -140,17 +140,27 @@ function Identity.GetUnitFullName(unit)
     return nil, nil, guid
 end
 
+---@param r any
+---@return string?
+local function cleanNonEmpty(r)
+    if isSecret(r) or type(r) ~= "string" then
+        return nil
+    end
+    local trimmed = r:match("^%s*(.-)%s*$") or ""
+    if trimmed == "" then
+        return nil
+    end
+    return trimmed
+end
+
 ---@param keys string[]
 ---@param seen table<string, boolean>
 ---@param name any
----@param realm any
----@param fallbackRealm? string
-local function addUnitIdentityKeys(keys, seen, name, realm, fallbackRealm)
-    if isSecret(name) or type(name) ~= "string" then
-        return
-    end
-    local cleanName = name:match("^%s*(.-)%s*$") or ""
-    if cleanName == "" then
+---@param realm? string
+---@param includeBare boolean
+local function addUnitIdentityKeys(keys, seen, name, realm, includeBare)
+    local cleanName = cleanNonEmpty(name)
+    if not cleanName then
         return
     end
 
@@ -162,31 +172,24 @@ local function addUnitIdentityKeys(keys, seen, name, realm, fallbackRealm)
         end
     end
 
-    local function pushWithRealm(r)
-        if isSecret(r) or type(r) ~= "string" then
-            return
-        end
-        local cleanRealm = r:match("^%s*(.-)%s*$") or ""
-        if cleanRealm == "" then
-            return
-        end
+    local cleanRealm = cleanNonEmpty(realm)
+    if cleanRealm then
         push(cleanName .. "-" .. cleanRealm)
         local compactRealm = cleanRealm:gsub("%s+", "")
         if compactRealm ~= "" and compactRealm ~= cleanRealm then
             push(cleanName .. "-" .. compactRealm)
         end
     end
-
-    pushWithRealm(realm)
-    if fallbackRealm and fallbackRealm ~= "" then
-        pushWithRealm(fallbackRealm)
+    if includeBare or not cleanRealm then
+        push(cleanName)
     end
-    push(cleanName)
 end
 
 --- Builds a deduplicated list of lowercase chat identity keys for `unit`
 --- covering `GetPlayerInfoByGUID`, `UnitFullName`, and `UnitName`, with both
---- spaced and compact realm forms plus bare names.
+--- spaced and compact realm forms. Preserves any resolved remote realm across all
+--- sources without aliasing to the player's local realm; falls back to the player's
+--- realm only when no unit realm is reported.
 ---@param unit string
 ---@return string[]
 function Identity.GetUnitChatKeys(unit)
@@ -195,14 +198,30 @@ function Identity.GetUnitChatKeys(unit)
     if type(unit) ~= "string" or unit == "" then
         return keys
     end
-    local ownRealm = Identity.GetOwnRealm()
+    local ownRealm, ownCompact = Identity.GetOwnRealm()
+
+    ---@type { name: string, realm?: string }[]
+    local sources = {}
+    ---@type string?
+    local resolvedUnitRealm = nil
+
+    local function collect(rawName, rawRealm)
+        local n = cleanNonEmpty(rawName)
+        local r = cleanNonEmpty(rawRealm)
+        if r and not resolvedUnitRealm then
+            resolvedUnitRealm = r
+        end
+        if n then
+            sources[#sources + 1] = { name = n, realm = r }
+        end
+    end
 
     if type(UnitGUID) == "function" and type(GetPlayerInfoByGUID) == "function" then
         local guid = tryString(UnitGUID, unit)
         if guid and guid ~= "" then
             local ok, _, _, _, _, _, infoName, infoRealm = tryCall(GetPlayerInfoByGUID, guid)
             if ok then
-                addUnitIdentityKeys(keys, seen, infoName, infoRealm, ownRealm)
+                collect(infoName, infoRealm)
             end
         end
     end
@@ -210,14 +229,34 @@ function Identity.GetUnitChatKeys(unit)
     if type(UnitFullName) == "function" then
         local ok, fullName, fullRealm = tryCall(UnitFullName, unit)
         if ok then
-            addUnitIdentityKeys(keys, seen, fullName, fullRealm, ownRealm)
+            collect(fullName, fullRealm)
         end
     end
 
     if type(UnitName) == "function" then
         local ok, n, r = tryCall(UnitName, unit)
         if ok then
-            addUnitIdentityKeys(keys, seen, n, r, ownRealm)
+            collect(n, r)
+        end
+    end
+
+    local isSelfUnit = (unit == "player")
+        or (type(UnitIsUnit) == "function" and UnitIsUnit(unit, "player") == true)
+
+    local effectiveRealm = resolvedUnitRealm or ownRealm
+    local isRemote = false
+    if (not isSelfUnit) and resolvedUnitRealm and ownCompact then
+        local unitCompact = Identity.CompactRealm(resolvedUnitRealm)
+        if unitCompact and string.lower(unitCompact) ~= string.lower(ownCompact) then
+            isRemote = true
+        end
+    end
+
+    for i = 1, #sources do
+        local src = sources[i]
+        addUnitIdentityKeys(keys, seen, src.name, src.realm or effectiveRealm, not isRemote)
+        if isSelfUnit and ownRealm and ownRealm ~= (src.realm or effectiveRealm) then
+            addUnitIdentityKeys(keys, seen, src.name, ownRealm, true)
         end
     end
 
