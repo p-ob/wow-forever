@@ -3,7 +3,7 @@
 
 ---@alias AzerotchiFilterMode "NEAREST"|"LINEAR"
 ---@alias AzerotchiStage "egg"|"baby"|"adult"
----@alias AzerotchiSpeciesId "gryphon"|"wyvern"|"moonkin"|"whelpling"|"murloc"|"ram"|"clockwork"|"wolf"|"raptor"|"duskbat"|"galestrider"|"gnoll"|"corehound"|"onyxian"|"firelord"|"pug"
+---@alias AzerotchiSpeciesId "gryphon"|"wyvern"|"moonkin"|"whelpling"|"murloc"|"ram"|"clockwork"|"wolf"|"raptor"|"duskbat"|"galestrider"|"gnoll"|"corehound"|"onyxian"|"firelord"|"pug"|"skyborne_bear"
 ---@alias AzerotchiEggChoice AzerotchiSpeciesId|"mystery"
 ---@alias AzerotchiMoodState "grumpy"|"sleepy"|"hungry"|"happy"|"content"
 ---@alias AzerotchiAnimRow "idle"|"happy"|"eat"|"sleep"|"scared"|"grumpy"|"walk"|"emote"|"work_side"|"walk_side"|"sit_side"|"fly_side"|"idle_back"|"dance"|"death"|"spirit"|"idle_look"|"idle_stretch"|"idle_fidget"|"idle_groom"

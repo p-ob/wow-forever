@@ -30,6 +30,8 @@ Species.ORDER = {
     "firelord",
     -- Unlockable Social Companion Species (#440 / #309)
     "pug",
+    -- Unlockable Exploration Companion Species (#441)
+    "skyborne_bear",
 }
 
 ---@type table<AzerotchiSpeciesId, AzerotchiSpecies>
@@ -219,6 +221,19 @@ Species.LIST = {
         unlockHint = "Complete 5 companion playdates (Playdate Pal)",
         danceMotion = "hop",
         danceFps = 8,
+    },
+    skyborne_bear = {
+        id = "skyborne_bear",
+        name = "Skyborne Bear",
+        eggName = "Windborne Bear Egg",
+        faction = nil,
+        races = {},
+        flavor = "Wind-blessed cub of the Great Ursera Spirit.",
+        rarity = RARITY.RARE,
+        unlockMilestoneId = MILESTONE_ID.WORLD_EXPLORER,
+        unlockHint = "Discover all 9 travel backdrops (World Explorer)",
+        danceMotion = "hop",
+        danceFps = 7,
     },
 }
 

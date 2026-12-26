@@ -30,7 +30,7 @@ const PROMPTS_PATH = path.join(__dirname, "sound_prompts.json");
 fs.mkdirSync(SOUND_DIR, { recursive: true });
 
 function resolveClipPath(clipId) {
-  const m = /^voice_([a-z0-9]+)_([a-z0-9]+)$/.exec(clipId);
+  const m = /^voice_([a-z0-9_]+)_([a-z0-9]+)$/.exec(clipId);
   if (m) {
     const dir = path.join(SPECIES_DIR, m[1]);
     fs.mkdirSync(dir, { recursive: true });

@@ -443,20 +443,20 @@ $CANONICAL_RIM = @{ crown = 0.78; eyes = 0.50; neck = 0.50; hull = 0.35 }
 if (-not $SkipGlobalAtlases) {
     Write-Host "`n=== Auditing Global Storybook Atlases ===" -ForegroundColor Cyan
 
-    # --- 1A. Eggs (4x17 of 128x128, 2px gutter) ---
+    # --- 1A. Eggs (4x18 of 128x128, 2px gutter) ---
     $eggsPath = Join-Path $texDir "eggs_storybook.tga"
     if (-not (Test-Path -LiteralPath $eggsPath -PathType Leaf)) {
         Add-Err "Missing eggs_storybook.tga: $eggsPath"
     } else {
         $bmp = [StorybookCutoutBaker]::LoadTgaAny($eggsPath)
         try {
-            if (-not [StorybookCutoutBaker]::VerifyCellGuttersTransparent($bmp, 4, 17, 128, 2)) {
+            if (-not [StorybookCutoutBaker]::VerifyCellGuttersTransparent($bmp, 4, 18, 128, 2)) {
                 Add-Err "eggs_storybook.tga failed 2px transparent gutter check"
             }
             $stride = 0
             $buf = [StorybookQaScanner]::LockRgba($bmp, [ref]$stride)
             $eggIssues = 0
-            for ($r = 0; $r -lt 17; $r++) {
+            for ($r = 0; $r -lt 18; $r++) {
                 $areas = @()
                 for ($c = 0; $c -lt 4; $c++) {
                     $m = [StorybookQaScanner]::AnalyzeCell($buf, $stride, $c * 128, $r * 128, 128, 128, 2, 2)
@@ -476,7 +476,7 @@ if (-not $SkipGlobalAtlases) {
                     Add-Warn ("eggs_storybook row {0} frame area wobble >20% ({1}..{2})" -f $r, $minA, $maxA)
                 }
             }
-            if ($eggIssues -eq 0) { Add-Pass "eggs_storybook.tga: all 68 cells (17 species x 4 frames) clean, centered, 2px gutters intact" }
+            if ($eggIssues -eq 0) { Add-Pass "eggs_storybook.tga: all 72 cells (18 species x 4 frames) clean, centered, 2px gutters intact" }
         } finally {
             $bmp.Dispose()
         }

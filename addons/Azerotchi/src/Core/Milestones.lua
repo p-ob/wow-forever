@@ -199,12 +199,13 @@ Milestones.CATALOG = {
         evaluator = evalPlayerMaxLevel,
     },
     {
-        id = "world_explorer",
+        id = MID.WORLD_EXPLORER,
         name = "World Explorer",
         category = "Exploration",
         rarity = "rare",
         desc = "Discover all 9 travel backdrops.",
         target = 9,
+        rewardSpeciesId = "skyborne_bear",
         cosmetic = {
             id = "explorer_goggles",
             name = "Explorer's Aviator Goggles",

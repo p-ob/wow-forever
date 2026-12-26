@@ -35,6 +35,7 @@ Assets.TEXTURES = {
         onyxian = SPECIES_ROOT .. "onyxian\\sprite_storybook.tga",
         firelord = SPECIES_ROOT .. "firelord\\sprite_storybook.tga",
         pug = SPECIES_ROOT .. "pug\\sprite_storybook.tga",
+        skyborne_bear = SPECIES_ROOT .. "skyborne_bear\\sprite_storybook.tga",
     },
 }
 
@@ -171,6 +172,14 @@ Assets.STORYBOOK_PETS = {
         cellHeight = 128,
         gutterPx = 2,
     },
+    skyborne_bear = {
+        texture = SPECIES_ROOT .. "skyborne_bear\\sprite_storybook.tga",
+        cols = 8,
+        rows = 20,
+        cellWidth = 128,
+        cellHeight = 128,
+        gutterPx = 2,
+    },
 }
 -- Baked per-stage/per-pose/per-frame rig sockets (crown, eyes, neck, hull) keyed by species.
 -- Populated by the generated Species\<id>\StorybookRig.lua files loaded right after this module.
@@ -299,8 +308,8 @@ local function computeCellUVs(col, row, cols, rows, texW, texH, gutterPx, flipX)
     return u1, u2, v1, v2
 end
 
--- Row index (0-based) in eggs_storybook.tga (4 cols x 17 rows of 128x128).
-Assets.EGG_ROW_COUNT = 17
+-- Row index (0-based) in eggs_storybook.tga (4 cols x 18 rows of 128x128).
+Assets.EGG_ROW_COUNT = 18
 
 ---@type table<AzerotchiEggChoice, integer>
 Assets.EGG_ROWS = {
@@ -321,15 +330,16 @@ Assets.EGG_ROWS = {
     onyxian = 14,
     firelord = 15,
     pug = 16,
+    skyborne_bear = 17,
 }
 
--- Register all 17 Storybook companion eggs (4x17 of 128x128, 2px gutters, Phase 3 #461)
+-- Register all 18 Storybook companion eggs (4x18 of 128x128, 2px gutters, Phase 3 #461)
 for eggChoice, eggRow in pairs(Assets.EGG_ROWS) do
     Assets.STORYBOOK_EGGS[eggChoice] = {
         texture = TEX_ROOT .. "eggs_storybook.tga",
         row = eggRow,
         cols = 4,
-        rows = 17,
+        rows = 18,
         cellWidth = 128,
         cellHeight = 128,
         gutterPx = 2,
@@ -1220,6 +1230,7 @@ local DANCE_HEAD_OFFSETS = {
     onyxian     = { { 0, 0 },  { 4, -2 }, { 0, 0 },  { 4, 2 } },
     firelord    = { { 0, 0 },  { 4, 2 },  { 0, 0 },  { 4, -2 } },
     pug         = { { 0, 0 },  { 6, -2 }, { 0, 0 },  { 6, 2 } },
+    skyborne_bear = { { 0, 0 }, { 4, -2 }, { 0, 0 }, { 4, 2 } },
 }
 
 ---Returns the per-frame baked head displacement (dy, dx in 64x64 shell px, Y-up)

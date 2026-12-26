@@ -5,11 +5,11 @@ local loadAzerotchi = Helper.loadAzerotchi
 return function(T)
     T.suite("Azerotchi Species & Mystery Resolution", {
         {
-            name = "registers all 16 WoW: Forever species (11 starters + 4 boss + 1 social) in deterministic order",
+            name = "registers all 17 WoW: Forever species (9 starters + 8 unlockables) in deterministic order",
             fn = function()
                 local ns = loadAzerotchi()
                 local all = ns.Species.GetAll()
-                T.assertEqual(#all, 16, "16 companion species (9 race-matched + 2 neutral + 4 boss + 1 social)")
+                T.assertEqual(#all, 17, "17 companion species (9 race-matched + 2 neutral + 4 boss + 1 social + 1 exploration)")
                 T.assertEqual(all[1].id, "gryphon", "gryphon first")
                 T.assertEqual(all[2].id, "ram", "ram second")
                 T.assertEqual(all[3].id, "moonkin", "moonkin third")
@@ -26,6 +26,7 @@ return function(T)
                 T.assertEqual(all[14].id, "onyxian", "onyxian fourteenth")
                 T.assertEqual(all[15].id, "firelord", "firelord fifteenth")
                 T.assertEqual(all[16].id, "pug", "pug sixteenth")
+                T.assertEqual(all[17].id, "skyborne_bear", "skyborne_bear seventeenth")
                 for i = 1, #all do
                     local sp = all[i]
                     T.assertTrue(ns.Species.IsValid(sp.id), sp.id .. " valid")
@@ -199,6 +200,29 @@ return function(T)
                 local dy, dx = ns.Assets.GetSpriteFrameHeadBobY("dance", 2, "pug")
                 T.assertEqual(dy, 6, "pug dance frame 2 head bob dy")
                 T.assertEqual(dx, -2, "pug dance frame 2 head bob dx")
+            end,
+        },
+        {
+            name = "locks Skyborne Bear until world_explorer is unlocked and resolves voice/dance/egg UVs (#441)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 16000 })
+                T.assertFalse(ns.Store.IsSpeciesUnlocked("skyborne_bear"), "Skyborne Bear starts locked")
+                local blocked, err = ns.Store.AdoptEgg("skyborne_bear", "Ursera", 16000)
+                T.assertEqual(blocked, nil, "cannot adopt locked Skyborne Bear")
+                T.assertEqual(err, "species_locked", "Skyborne Bear rejection reason is species_locked")
+
+                local starter = ns.Store.AdoptEgg("galestrider", "Zephyr", 16005)
+                ns.Store.UnlockMilestone("world_explorer", starter, 16010)
+                T.assertTrue(ns.Store.IsSpeciesUnlocked("skyborne_bear"), "world_explorer unlocks Skyborne Bear")
+
+                local bear = ns.Store.AdoptEgg("skyborne_bear", "Ursera", 16015)
+                T.assertNotNil(bear, "can adopt Skyborne Bear once unlocked")
+                T.assertEqual(bear.species, "skyborne_bear", "adopted pet species is skyborne_bear")
+                T.assertTrue(string.find(ns.Sound.GetVoicePath({ species = "skyborne_bear", stage = "baby" }, "happy"), "skyborne_bear\\voice_happy.mp3", 1, true) ~= nil, "Skyborne Bear resolves its own dedicated voice pack")
+
+                local dy, dx = ns.Assets.GetSpriteFrameHeadBobY("dance", 2, "skyborne_bear")
+                T.assertEqual(dy, 4, "skyborne_bear dance frame 2 head bob dy")
+                T.assertEqual(dx, -2, "skyborne_bear dance frame 2 head bob dx")
             end,
         },
     })
@@ -625,23 +649,27 @@ return function(T)
                 local ns = loadAzerotchi()
 
                 local eps = 1e-6
-                local eggPadU, eggPadV = 2 / (4 * 128), 2 / (17 * 128)
-                -- Egg coords: mystery is row 5 (of 17), frame 2 is col 1 (of 4), 2px gutter inset
+                local eggPadU, eggPadV = 2 / (4 * 128), 2 / (18 * 128)
+                -- Egg coords: mystery is row 5 (of 18), frame 2 is col 1 (of 4), 2px gutter inset
                 local eTex, eu1, eu2, ev1, ev2, eFilter = ns.Assets.GetEggTexCoords("mystery", 2)
                 T.assertEqual(eTex, ns.Assets.TEXTURES.eggs, "uses eggs texture")
                 T.assertEqual(eFilter, "LINEAR", "eggs use LINEAR filter")
                 T.assertTrue(math.abs(eu1 - (0.25 + eggPadU)) < eps, "egg u1")
                 T.assertTrue(math.abs(eu2 - (0.50 - eggPadU)) < eps, "egg u2")
-                T.assertTrue(math.abs(ev1 - (5 / 17 + eggPadV)) < eps, "egg v1")
-                T.assertTrue(math.abs(ev2 - (6 / 17 - eggPadV)) < eps, "egg v2")
+                T.assertTrue(math.abs(ev1 - (5 / 18 + eggPadV)) < eps, "egg v1")
+                T.assertTrue(math.abs(ev2 - (6 / 18 - eggPadV)) < eps, "egg v2")
 
                 local _, _, _, gv1, gv2 = ns.Assets.GetEggTexCoords("galestrider", 4)
-                T.assertTrue(math.abs(gv1 - (11 / 17 + eggPadV)) < eps, "galestrider egg v1")
-                T.assertTrue(math.abs(gv2 - (12 / 17 - eggPadV)) < eps, "galestrider egg v2")
+                T.assertTrue(math.abs(gv1 - (11 / 18 + eggPadV)) < eps, "galestrider egg v1")
+                T.assertTrue(math.abs(gv2 - (12 / 18 - eggPadV)) < eps, "galestrider egg v2")
 
                 local _, _, _, pv1, pv2 = ns.Assets.GetEggTexCoords("pug", 1)
-                T.assertTrue(math.abs(pv1 - (16 / 17 + eggPadV)) < eps, "pug egg v1")
-                T.assertTrue(math.abs(pv2 - (17 / 17 - eggPadV)) < eps, "pug egg v2")
+                T.assertTrue(math.abs(pv1 - (16 / 18 + eggPadV)) < eps, "pug egg v1")
+                T.assertTrue(math.abs(pv2 - (17 / 18 - eggPadV)) < eps, "pug egg v2")
+
+                local _, _, _, sbv1, sbv2 = ns.Assets.GetEggTexCoords("skyborne_bear", 1)
+                T.assertTrue(math.abs(sbv1 - (17 / 18 + eggPadV)) < eps, "skyborne_bear egg v1")
+                T.assertTrue(math.abs(sbv2 - (18 / 18 - eggPadV)) < eps, "skyborne_bear egg v2")
 
                 -- Baby vs Adult pet coords + flipX mirroring (8x20 of 128x128, 2px gutter)
                 local petPadU, petPadV = 2 / (8 * 128), 2 / (20 * 128)
@@ -1137,7 +1165,7 @@ return function(T)
                     T.assertTrue(string.find(eTex, "Textures\\eggs_storybook.tga", 1, true) ~= nil, eggId .. " resolves Storybook eggs atlas")
                     T.assertEqual(eFilter, "LINEAR", eggId .. " egg uses LINEAR filtering")
                 end
-                T.assertEqual(eggCount, 17, "all 17 companion eggs migrated")
+                T.assertEqual(eggCount, 18, "all 18 companion eggs migrated")
 
                 local ovCount = 0
                 for ovId in pairs(ns.Assets.OVERLAY_CELLS) do

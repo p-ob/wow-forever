@@ -829,6 +829,54 @@
       "duration": 0.7,
       "influence": 0.65,
       "prompt": "Quick playful small dog paw bounce with a subtle metallic collar tag jingle and soft padded landing thud, pure animal foley, no human voice, close-mic"
+    },
+    {
+      "id": "voice_skyborne_bear_happy",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Warm joyful bear cub humming purr-trill with a gentle airy mountain breeze shimmer, affectionate Warcraft Windborne Bear Spirit cub sound, pure animal vocalization, no human voice, isolated close-mic"
+    },
+    {
+      "id": "voice_skyborne_bear_sad",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Soft downward plaintive bear cub whimper moan fading into a quiet airy breeze hush, Warcraft spirit bear cub feeling lonely, pure animal vocalization, no human voice, isolated close-mic"
+    },
+    {
+      "id": "voice_skyborne_bear_grumpy",
+      "duration": 0.9,
+      "influence": 0.65,
+      "prompt": "Low rumbling bear cub throat grumble and stubby huffing growl with a crisp gusty wind puff, Warcraft spirit bear cub, pure animal vocalization, no human voice, isolated close-mic"
+    },
+    {
+      "id": "voice_skyborne_bear_annoyed",
+      "duration": 0.8,
+      "influence": 0.65,
+      "prompt": "Sharp double bear cub chuffing woof and impatient nasal huff bark with a quick airy wind snap, pure animal vocalization, no human voice, isolated close-mic"
+    },
+    {
+      "id": "voice_skyborne_bear_sick",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Weak shaky baby bear animal whimper and faint stuffy nasal bear snort with a fragile trembling rumble, pure animal vocalization, no human voice, isolated close-mic"
+    },
+    {
+      "id": "voice_skyborne_bear_eat",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Contented bear cub crunching crisp honeycomb and berries with warm satisfied muffled bear grunts and jaw chomps, pure animal foley, no human voice, close-mic"
+    },
+    {
+      "id": "voice_skyborne_bear_drink",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Steady rhythmic bear cub tongue lapping cool mountain spring water from a stone bowl with soft liquid droplets, pure animal foley, no human voice, close-mic"
+    },
+    {
+      "id": "voice_skyborne_bear_hop",
+      "duration": 0.75,
+      "influence": 0.65,
+      "prompt": "Light buoyant wind-gust lift whoosh followed by a soft plush bear paw thump landing on grass, Warcraft Windborne Bear cub hop, pure animal foley, no human voice, close-mic"
     }
   ]
 }
