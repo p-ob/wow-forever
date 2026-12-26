@@ -11,12 +11,14 @@ ns.Sim = Sim
 Sim.STAGE_BABY_XP = 3000
 Sim.STAGE_ADULT_XP = 30000
 
--- Campfire egg incubation buff (#268) & Baby/Adult Campfire Rested buff (#378)
+-- Campfire egg incubation buff (#268), Baby/Adult Campfire Rested buff (#378),
+-- and Racial Affinity passive Growth XP bonus (#492).
 Sim.INCUBATION_DURATION_SECONDS = 20 * 60
 Sim.INCUBATION_XP_MULTIPLIER = 2.0
 Sim.CAMPFIRE_RESTED_DURATION_SECONDS = 20 * 60
 Sim.CAMPFIRE_RESTED_XP_MULTIPLIER = 2.0
 Sim.CAMPFIRE_RESTED_DECAY_SCALE = 0.5
+Sim.RACIAL_AFFINITY_XP_MULTIPLIER = 1.2
 
 -- Gentle offline cap: 6 hours max simulated decay so breaks never punish the player.
 Sim.MAX_OFFLINE_SECONDS = 6 * 3600
@@ -293,6 +295,71 @@ function Sim.ClearTemporaryBuffs(pet, _now)
     return cleared
 end
 
+---Resolves the active character's racial affinity species dynamically from WoW unit APIs
+---(or explicit `raceFile`/`faction` overrides in tests), guarded against 12.0 secret values (#492).
+---@param raceFile? string
+---@param faction? string
+---@return AzerotchiSpeciesId
+function Sim.GetPlayerAffinity(raceFile, faction)
+    local rf = raceFile
+    if rf == nil and type(UnitRace) == "function" then
+        if POBCore and POBCore.Safe and POBCore.Safe.TryCall then
+            local okR, _, safeR = POBCore.Safe.TryCall(UnitRace, "player")
+            if okR and type(safeR) == "string" and safeR ~= "" then
+                rf = safeR
+            end
+        else
+            local _, rawRace = UnitRace("player")
+            if type(rawRace) == "string" and rawRace ~= "" then
+                rf = rawRace
+            end
+        end
+    end
+    local fac = faction
+    if fac == nil and type(UnitFactionGroup) == "function" then
+        if POBCore and POBCore.Safe and POBCore.Safe.TryString then
+            fac = POBCore.Safe.TryString(UnitFactionGroup, "player")
+        else
+            local rawFac = UnitFactionGroup("player")
+            if type(rawFac) == "string" and rawFac ~= "" then
+                fac = rawFac
+            end
+        end
+    end
+    return ns.Species.GetAffinity(rf, fac)
+end
+
+---Returns true when a companion's species matches the active character's racial affinity (#492).
+---Unhatched Mystery Eggs do not qualify until they hatch into a matching species.
+---@param pet? AzerotchiPet
+---@param raceFile? string
+---@param faction? string
+---@return boolean
+function Sim.HasRacialAffinity(pet, raceFile, faction)
+    if type(pet) ~= "table" or type(pet.species) ~= "string" or pet.species == "" or pet.species == "mystery" then
+        return false
+    end
+    return pet.species == Sim.GetPlayerAffinity(raceFile, faction)
+end
+
+---Returns the combined Growth XP multiplier for a companion: Campfire Incubation / Campfire Rested (2.0x)
+---multiplied by Racial Affinity (1.2x -> 2.4x when stacked) (#492).
+---@param pet? AzerotchiPet
+---@param now? number
+---@param raceFile? string
+---@param faction? string
+---@return number
+function Sim.GetGrowthXPMultiplier(pet, now, raceFile, faction)
+    if type(pet) ~= "table" then
+        return 1.0
+    end
+    local ts = now or pet.lastTickAt or 0
+    local campfireMult = Sim.IsIncubating(pet, ts) and Sim.INCUBATION_XP_MULTIPLIER
+        or (Sim.IsCampfireRested(pet, ts) and Sim.CAMPFIRE_RESTED_XP_MULTIPLIER or 1.0)
+    local affinityMult = Sim.HasRacialAffinity(pet, raceFile, faction) and Sim.RACIAL_AFFINITY_XP_MULTIPLIER or 1.0
+    return campfireMult * affinityMult
+end
+
 ---@param pet AzerotchiPet
 ---@param now number
 ---@param opts? { faction?: string, resting?: boolean }
@@ -333,9 +400,10 @@ function Sim.TickPet(pet, now, opts)
             pet.energy = Sim.Clamp(pet.energy - (ENERGY_DECAY_PER_HOUR * decayScale * effectiveDecayHours), 0, 100)
         end
 
-        -- Gentle passive growth while actively adventuring (scaled down if grumpy, boosted by Toasty Egg or Campfire Rested).
+        -- Gentle passive growth while actively adventuring (scaled down if grumpy, boosted by Toasty Egg / Campfire Rested and Racial Affinity).
         local growthScale = pet.isGrumpy and 0.5 or 1.0
-        local baseRatePerSec = (PASSIVE_GROWTH_XP_PER_HOUR * growthScale) / 3600
+        local affinityMult = Sim.HasRacialAffinity(pet, nil, faction) and Sim.RACIAL_AFFINITY_XP_MULTIPLIER or 1.0
+        local baseRatePerSec = (PASSIVE_GROWTH_XP_PER_HOUR * growthScale * affinityMult) / 3600
         local effectiveHours = hours
         if pet.stage == "egg" and type(pet.warmedUntil) == "number" and pet.warmedUntil > lastTick then
             local incubatedSec = math.max(0, math.min(lastTick + cappedElapsed, pet.warmedUntil) - lastTick)
@@ -353,7 +421,7 @@ function Sim.TickPet(pet, now, opts)
             local bonusHours = (restedSec / 3600) * (Sim.CAMPFIRE_RESTED_XP_MULTIPLIER - 1.0)
             effectiveHours = hours + bonusHours
         end
-        pet.growthXP = pet.growthXP + (PASSIVE_GROWTH_XP_PER_HOUR * growthScale * effectiveHours)
+        pet.growthXP = pet.growthXP + (PASSIVE_GROWTH_XP_PER_HOUR * growthScale * affinityMult * effectiveHours)
     end
 
     if type(pet.warmedUntil) == "number" and now >= pet.warmedUntil then
@@ -628,8 +696,7 @@ function Sim.Feed(pet, amount, now)
     pet.fullness = Sim.Clamp(pet.fullness + delta, 0, 100)
     pet.mood = Sim.Clamp(pet.mood + 6, 0, 100)
     if not onCooldown then
-        local mult = Sim.IsIncubating(pet, ts) and Sim.INCUBATION_XP_MULTIPLIER
-            or (Sim.IsCampfireRested(pet, ts) and Sim.CAMPFIRE_RESTED_XP_MULTIPLIER or 1.0)
+        local mult = Sim.GetGrowthXPMultiplier(pet, ts)
         local xpGain = 5 * mult
         pet.growthXP = pet.growthXP + xpGain
         pet.lastFeedAt = ts
@@ -649,8 +716,7 @@ function Sim.Pet(pet, now)
     local onCooldown = pet.lastPetAt > 0 and (ts - pet.lastPetAt) < Sim.PET_COOLDOWN_SECONDS
     local moodGain = onCooldown and 4 or 15
     local baseXp = onCooldown and 0 or 5
-    local mult = Sim.IsIncubating(pet, ts) and Sim.INCUBATION_XP_MULTIPLIER
-        or (Sim.IsCampfireRested(pet, ts) and Sim.CAMPFIRE_RESTED_XP_MULTIPLIER or 1.0)
+    local mult = Sim.GetGrowthXPMultiplier(pet, ts)
     local xpGain = (baseXp > 0) and (baseXp * mult) or 0
 
     pet.mood = Sim.Clamp(pet.mood + moodGain, 0, 100)
@@ -686,8 +752,7 @@ function Sim.AddGrowthXP(pet, amount, now)
     local fromMood = Sim.GetMoodState(pet)
     local ts = now or pet.lastTickAt or 0
     if amount > 0 then
-        local mult = Sim.IsIncubating(pet, ts) and Sim.INCUBATION_XP_MULTIPLIER
-            or (Sim.IsCampfireRested(pet, ts) and Sim.CAMPFIRE_RESTED_XP_MULTIPLIER or 1.0)
+        local mult = Sim.GetGrowthXPMultiplier(pet, ts)
         local gained = amount * mult
         pet.growthXP = pet.growthXP + gained
     end

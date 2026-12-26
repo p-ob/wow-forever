@@ -297,6 +297,7 @@ AzerotchiDB = nil
 ---@field CAMPFIRE_RESTED_DURATION_SECONDS number
 ---@field CAMPFIRE_RESTED_XP_MULTIPLIER number
 ---@field CAMPFIRE_RESTED_DECAY_SCALE number
+---@field RACIAL_AFFINITY_XP_MULTIPLIER number
 ---@field MAX_OFFLINE_SECONDS number
 ---@field GRUMPY_ENTER_THRESHOLD number
 ---@field GRUMPY_EXIT_THRESHOLD number
@@ -317,6 +318,9 @@ AzerotchiDB = nil
 ---@field GetCampfireRestedRemaining fun(pet?: AzerotchiPet, now?: number): number
 ---@field GrantCampfireRested fun(pet?: AzerotchiPet, now?: number, durationSec?: number): boolean
 ---@field ClearTemporaryBuffs fun(pet?: AzerotchiPet, now?: number): boolean
+---@field GetPlayerAffinity fun(raceFile?: string, faction?: string): AzerotchiSpeciesId
+---@field HasRacialAffinity fun(pet?: AzerotchiPet, raceFile?: string, faction?: string): boolean
+---@field GetGrowthXPMultiplier fun(pet?: AzerotchiPet, now?: number, raceFile?: string, faction?: string): number
 ---@field IsAnnoyed fun(pet?: AzerotchiPet, now?: number): boolean
 ---@field GetAnnoyedRemaining fun(pet?: AzerotchiPet, now?: number): number
 ---@field IsStuffed fun(pet?: AzerotchiPet): boolean
@@ -720,6 +724,7 @@ AzerotchiDB = nil
 ---@field getMaxOffset fun(): integer
 ---@field getOffset fun(): integer
 ---@field setOffset fun(offset: integer)
+---@field wheelStep? integer
 
 ---@class AzerotchiThemeUIModule
 ---@field PALETTE table<string, number[]>

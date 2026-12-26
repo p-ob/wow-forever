@@ -558,11 +558,42 @@ local function buildWellnessPane(parent)
     local growthCard = CreateFrame("Frame", nil, host)
     growthCard:SetSize(RIGHT_W, 60)
     growthCard:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -138)
+    growthCard:EnableMouse(true)
     ns.ThemeUI.ApplyCardChrome(growthCard, false)
+    growthCard:SetScript("OnEnter", function(self)
+        local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+        if not GameTooltip or not pet or not ns.Sim then
+            return
+        end
+        local hasAffinity = ns.Sim.HasRacialAffinity and ns.Sim.HasRacialAffinity(pet) or false
+        local now = ns.Store.Now()
+        local hasCamp = ns.Sim.IsIncubating(pet, now) or ns.Sim.IsCampfireRested(pet, now)
+        if not hasAffinity and not hasCamp then
+            return
+        end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Growth XP Bonuses", 1, 0.88, 0.45)
+        if hasAffinity then
+            GameTooltip:AddLine("Racial Affinity: +20% Growth XP (1.2x)", 0.58, 0.90, 0.62, true)
+        end
+        if ns.Sim.IsIncubating(pet, now) then
+            GameTooltip:AddLine("Toasty Egg: 2.0x Incubation XP", 1, 0.72, 0.25, true)
+        elseif ns.Sim.IsCampfireRested(pet, now) then
+            GameTooltip:AddLine("Campfire Rested: 2.0x Growth XP", 1, 0.72, 0.25, true)
+        end
+        local mult = ns.Sim.GetGrowthXPMultiplier(pet, now)
+        GameTooltip:AddLine(string.format("Total Multiplier: %.1fx Growth XP", mult), 0.90, 0.93, 0.98, true)
+        GameTooltip:Show()
+    end)
+    growthCard:SetScript("OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+    end)
 
     growthTitleFS = growthCard:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     growthTitleFS:SetPoint("TOPLEFT", growthCard, "TOPLEFT", 10, -8)
     growthTitleFS:SetText("Growth")
+    parent._growthCard = growthCard
+    parent._growthTitleFS = growthTitleFS
 
     growthPctFS = growthCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     growthPctFS:SetPoint("TOPRIGHT", growthCard, "TOPRIGHT", -10, -8)
@@ -1249,24 +1280,26 @@ local function refreshWellnessPane(pet)
     end
 
     -- Growth progress card
+    local hasAffinity = ns.Sim.HasRacialAffinity and ns.Sim.HasRacialAffinity(pet) or false
+    local affinitySuffix = hasAffinity and " |cffffd166(+20% XP)|r" or ""
     local prog, target = ns.Sim.GetStageProgress(pet)
     local ratio = (target > 0) and ns.Sim.Clamp(prog / target, 0, 1) or 1
     local pct = math.floor(ratio * 100 + 0.5)
     local shownProg = math.floor(prog)
     local remaining = math.max(0, math.floor(target) - shownProg)
     if pet.stage == STAGE.EGG then
-        if growthTitleFS then growthTitleFS:SetText("Egg Incubation") end
+        if growthTitleFS then growthTitleFS:SetText("Egg Incubation" .. affinitySuffix) end
         if growthPctFS then growthPctFS:SetText("|cff8ecae6" .. tostring(pct) .. "%|r") end
         if growthLeftFS then growthLeftFS:SetText(formatNum(shownProg) .. " / " .. formatNum(target) .. " XP") end
         if growthRightFS then growthRightFS:SetText(formatNum(remaining) .. " XP to Hatch") end
     elseif pet.stage == STAGE.BABY then
         local totalXP = math.floor(pet.growthXP or 0)
-        if growthTitleFS then growthTitleFS:SetText("Growth to Adult") end
+        if growthTitleFS then growthTitleFS:SetText("Growth to Adult" .. affinitySuffix) end
         if growthPctFS then growthPctFS:SetText("|cff9aa8b8" .. formatNum(totalXP) .. " Total XP|r  •  |cff8ecae6" .. tostring(pct) .. "%|r") end
         if growthLeftFS then growthLeftFS:SetText(formatNum(shownProg) .. " / " .. formatNum(target) .. " XP") end
         if growthRightFS then growthRightFS:SetText(formatNum(remaining) .. " XP to Adult") end
     else
-        if growthTitleFS then growthTitleFS:SetText("Adult Companion") end
+        if growthTitleFS then growthTitleFS:SetText("Adult Companion" .. affinitySuffix) end
         if growthPctFS then growthPctFS:SetText("|cff6ee87aMax|r") end
         if growthLeftFS then growthLeftFS:SetText(formatNum(pet.growthXP or 0) .. " Lifetime XP") end
         if growthRightFS then growthRightFS:SetText("") end
