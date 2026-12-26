@@ -5331,7 +5331,7 @@ return function(T)
                     T.assertFalse(ns.Comm.HandleBNetAddonMessage("AZEROTCHI1", "3\tHELLO\twolf\tadult\tTimber", "WHISPER", 88, 350060, 60.0), "BNet drops higher protocol packet")
                     T.assertEqual(#env.printed, beforePrints + 1, "protocol notice stays throttled once per session")
 
-                    -- Protocol mismatch ignored when socialMode is off or sender is self
+                    -- Protocol mismatch ignored when socialMode is off, sender is self, or WHISPER comes from a stranger
                     ns.Comm.ResetStateForTest()
                     ns.Store.GetSettings().socialMode = "off"
                     T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", futureProtoPacket, "PARTY", "Thrall-Forever", 350070, 70.0), "socialMode off ignores higher protocol")
@@ -5339,6 +5339,17 @@ return function(T)
                     ns.Store.GetSettings().socialMode = "all"
                     T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", futureProtoPacket, "PARTY", "Aeloria-Forever", 350075, 75.0), "self-echo ignores higher protocol")
                     T.assertFalse(ns.Comm.IsVersionOutdated(), "self-echo does not flag outdated")
+
+                    local beforeStrangerPrints = #env.printed
+                    T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", futureProtoPacket, "WHISPER", "Stranger-Forever", 350076, 76.0), "stranger WHISPER drops higher protocol packet")
+                    T.assertFalse(ns.Comm.IsVersionOutdated(), "stranger WHISPER does not flag outdated")
+                    T.assertEqual(#env.printed, beforeStrangerPrints, "stranger WHISPER does not consume once-per-session notice")
+
+                    -- Known peer WHISPER with higher protocol still triggers the notice
+                    T.assertTrue(ns.Comm.HandleAddonMessage("AZEROTCHI1", legacyHello, "PARTY", "Thrall-Forever", 350077, 77.0), "caches Thrall as known group peer")
+                    T.assertFalse(ns.Comm.HandleAddonMessage("AZEROTCHI1", futureProtoPacket, "WHISPER", "Thrall-Forever", 350080, 80.0), "known peer WHISPER still drops higher protocol packet")
+                    T.assertTrue(ns.Comm.IsVersionOutdated(), "known peer WHISPER flags outdated")
+                    T.assertEqual(#env.printed, beforeStrangerPrints + 1, "known peer WHISPER prints outdated notice")
                 end)
 
                 _G.C_AddOns = origAddOns

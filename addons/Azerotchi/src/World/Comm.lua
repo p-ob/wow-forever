@@ -1327,7 +1327,7 @@ function Comm.HandleAddonMessage(prefix, text, channel, sender, now, monoNow)
     local _, msgType, fields = Comm.DecodePacket(text)
     if not msgType or not fields then
         local peerProto = peekHigherProtocolVersion(text)
-        if peerProto then
+        if peerProto and (channel ~= "WHISPER" or resolveWhisperPresenceScope(ownerKey) ~= nil) then
             versionTracker:ObserveProtocol(peerProto, ownerKey)
         end
         return false
