@@ -10,7 +10,7 @@ Use these checklists whenever adding new content or features to **Azerotchi** (i
 - **No auto-equipped holiday/cosmetic gear:** Companions only wear hats/cosmetics the player explicitly equips in the Wardrobe (out-of-combat or in-combat). Holiday hats unlock via seasonal milestones and are equipped optionally in Wardrobe (#351).
 - **Shell-only diorama scenes:** Reactions with `overlayMode = "scene"` (campfire, dining bowls, crafting/gathering props) belong strictly inside the shell viewport and must never float onto `RoamUI` perches (#350).
 - **Tasteful WoW tone:** Keep milestone titles and flavor grounded in Azeroth; pop-culture nods should be rare and subtle.
-- **Visual & audio previews in PRs:** Every art or UI change should include a rendered preview PNG/GIF in `art/gallery/` embedded in the PR description. Every new SFX clip should be auditioned via a local HTML soundboard before committing.
+- **Curated gallery & PR previews:** Keep `art/gallery/` strictly curated 1:1 with the public CurseForge & README showcase (`00-curseforge-logo.png` and `01`–`07`, regenerated via `node addons/Azerotchi/art/build_gallery.mjs`). Do **not** commit one-off QA grids or per-PR debug renders into `art/gallery/` — generate those in scratch and attach them to the PR description instead. Every new SFX clip should be auditioned via a local HTML soundboard before committing.
 
 ---
 
@@ -33,7 +33,7 @@ Use these checklists whenever adding new content or features to **Azerotchi** (i
 - **Tests & Docs:**
   - [ ] Update species count/order and voice path checks in `tests/Core.tests.lua`.
   - [ ] Update `AdoptionUI` scroll clamp offset and add unlock/lock tests in `tests/World.tests.lua`.
-  - [ ] Update `CHANGELOG.md`, `README.md`, and render a gallery preview PNG in `art/gallery/`.
+  - [ ] Update `CHANGELOG.md`, `README.md`, and refresh `art/gallery/` via `art/build_gallery.mjs` if the public showcase roster changed.
 
 ---
 
@@ -50,7 +50,7 @@ Use these checklists whenever adding new content or features to **Azerotchi** (i
 - **Tests & Docs:**
   - [ ] Update milestone/cosmetic counts and icon atlas checks in `tests/World.tests.lua`.
   - [ ] Verify side-profile cell resolution and facing flip in `tests/Core.tests.lua` if using custom `sideCell` / `sideOverlayX`.
-  - [ ] Update `CHANGELOG.md` and embed a gallery preview PNG in the PR.
+  - [ ] Update `CHANGELOG.md` and attach a rendered QA preview PNG to the PR description (without adding one-off files to `art/gallery/`).
 
 ---
 
@@ -65,7 +65,7 @@ Use these checklists whenever adding new content or features to **Azerotchi** (i
   - [ ] Register its unlock milestone (`slot = "shell"`, `shellFinishId = "<id>"`) in `src/Core/Milestones.lua`.
 - **Tests & Docs:**
   - [ ] Add unlock + shell texture/palette swap assertions in `tests/World.tests.lua`.
-  - [ ] Update `CHANGELOG.md` and embed a gallery preview PNG in the PR.
+  - [ ] Update `CHANGELOG.md` and attach a rendered QA preview PNG to the PR description (without adding one-off files to `art/gallery/`).
 
 ---
 
@@ -80,7 +80,7 @@ Use these checklists whenever adding new content or features to **Azerotchi** (i
   - [ ] Map `uiMapID`s and zone names in `src/World/Biomes.lua`.
 - **Tests & Docs:**
   - [ ] Add zone/map resolution and backdrop discovery tests in `tests/World.tests.lua`.
-  - [ ] Update `CHANGELOG.md` and embed a gallery preview PNG in the PR.
+  - [ ] Update `CHANGELOG.md` and attach a rendered QA preview PNG to the PR description (without adding one-off files to `art/gallery/`).
 
 ---
 
@@ -136,4 +136,4 @@ Whenever adding or updating a Storybook companion species (`art/rigs/<id>.json` 
 - [ ] `.\scripts\lint.ps1` exits 0 (0 LuaLS warnings/errors).
 - [ ] `.\addons\Azerotchi\art\verify_storybook_qa.ps1 -StrictWarnings` exits 0 when touching Storybook sprites, rigs, or atlases.
 - [ ] `## Version:` in `src/Azerotchi.toc` is untouched unless explicitly approved by the human developer.
-- [ ] Gallery preview PNG/GIF attached for art/UI changes; HTML soundboard auditioned for new SFX.
+- [ ] Visual QA preview attached to the PR description for art/UI changes (`art/gallery/` updated only via `art/build_gallery.mjs` when CurseForge showcase assets change); HTML soundboard auditioned for new SFX.
