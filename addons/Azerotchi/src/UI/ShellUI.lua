@@ -23,6 +23,7 @@ local careButtons = {}
 local contextMenuFrame = nil
 local contextMenuBackdrop = nil
 local contextMenuRows = {}
+---@type AzerotchiAnimatorInstance?
 local animator = nil
 local currentBackdrop = "forest"
 local displayedBackdrop = nil
@@ -67,12 +68,225 @@ local powerOffCurtainTex = nil
 local powerLogoTex = nil
 ---@type { elapsed: number, soundPlayed: boolean, wakeTriggered: boolean, isEgg: boolean, ownedReaction?: AzerotchiReactionId }?
 local powerOnState = nil
-local POWER_ON_LCD_WARM_END = 0.30
-local POWER_ON_DROP_END = 1.05
-local POWER_ON_CHIME_HOLD_END = 1.60
-local POWER_ON_FADE_END = 2.05
-local POWER_ON_SLEEP_END = 3.20
-local POWER_ON_TOTAL = 4.80
+local POWER_ON = {
+    LCD_WARM_END = 0.30,
+    DROP_END = 1.05,
+    CHIME_HOLD_END = 1.60,
+    FADE_END = 2.05,
+    SLEEP_END = 3.20,
+    TOTAL = 4.80,
+}
+
+-- Multi-beat Egg -> Baby hatch & Baby -> Adult evolution ceremonies (#463)
+-- Grouped in one table to stay well below Lua 5.1's 60-upvalue-per-function limit.
+local ceremony = {
+    BEAT1_END = 1.50,
+    BEAT2_END = 2.00,
+    TOTAL = 4.50,
+    ---@type any
+    screen = nil,
+    ---@type any
+    flashTex = nil,
+    ---@type any
+    burstTex = nil,
+    ---@type { kind: "hatch"|"evolve", petId: string, species: AzerotchiSpeciesId, eggSpecies: AzerotchiEggChoice, elapsed: number, revealed: boolean, crackTick1: boolean, crackTick2: boolean, voicePlayed: boolean }?
+    state = nil,
+}
+
+---@param restoreTrueStage? boolean
+function ceremony.cancel(restoreTrueStage)
+    local prev = ceremony.state
+    local hadCeremony = prev ~= nil
+    local ownedReaction = (prev and prev.revealed) and prev.kind or nil
+    ceremony.state = nil
+    if ceremony.flashTex then ceremony.flashTex:Hide() end
+    if ceremony.burstTex then ceremony.burstTex:Hide() end
+    if petTex then
+        petTex:SetSize(64, 64)
+        if petTex.SetVertexColor then
+            petTex:SetVertexColor(1, 1, 1, 1)
+        end
+    end
+    if hadCeremony and animator then
+        animator:InvalidateTextureCache()
+        if ownedReaction and animator:GetCurrentReactionId() == ownedReaction then
+            animator:ClearReaction()
+        end
+        if restoreTrueStage then
+            local active = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+            if active then
+                animator:SyncFromPet(active)
+                local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
+                if persistent then
+                    animator:TriggerReaction(persistent, 0)
+                end
+                if not roamHidden and petTex then
+                    animator:ApplyToTextures(petTex, overlayTex, ceremony.screen, 0, 4, 38, 26, 26, cosmeticTex)
+                end
+            end
+        end
+    end
+end
+
+---@param dt number
+---@param activePet AzerotchiPet
+---@param screen any
+---@return boolean handled
+---@return AzerotchiRenderSnapshot? snap
+function ceremony.step(dt, activePet, screen)
+    local cs = ceremony.state
+    if not cs or not animator then
+        return false, nil
+    end
+    local inCombat = inCombatState or (ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat() == true)
+    local isDead = ns.Hooks and ns.Hooks.IsDead and ns.Hooks.IsDead() == true
+    if inCombat or isDead or roamHidden or (activePet.id ~= cs.petId) then
+        ceremony.cancel(true)
+        return false, nil
+    end
+    cs.elapsed = cs.elapsed + (dt or 0)
+    local e = cs.elapsed
+    local flashTex = ceremony.flashTex
+    local burstTex = ceremony.burstTex
+    local snap = nil
+
+    -- Process the one-shot reveal threshold before selecting the render beat so frame hitches
+    -- jumping across Beat 2 still perform the stage reveal, invalidate cached textures, and play fanfare.
+    local revealAt = ceremony.BEAT1_END + (ceremony.BEAT2_END - ceremony.BEAT1_END) * 0.25
+    if (not cs.revealed) and e >= revealAt then
+        cs.revealed = true
+        animator:InvalidateTextureCache()
+        animator:SyncFromPet(activePet)
+        animator:TriggerReaction(cs.kind, 3.0, 65)
+        if ns.Sound then
+            ns.Sound.PlayReaction(cs.kind, { milestone = true })
+        end
+    end
+
+    if e < ceremony.BEAT1_END then
+        local p = math.max(0, math.min(1, e / ceremony.BEAT1_END))
+        if cosmeticTex then cosmeticTex:Hide() end
+        if overlayTex then overlayTex:Hide() end
+        if burstTex then burstTex:Hide() end
+        if cs.kind == "hatch" then
+            if not cs.crackTick1 and e >= 0.05 then
+                cs.crackTick1 = true
+                if ns.Sound then ns.Sound.Play("voice_egg", { manual = true }) end
+            elseif not cs.crackTick2 and e >= 0.90 then
+                cs.crackTick2 = true
+                if ns.Sound then ns.Sound.Play("voice_egg", { manual = true }) end
+            end
+            local eggFrame = (math.floor(e * (4 + p * 8)) % 4) + 1
+            local eTex, eu1, eu2, ev1, ev2, eFilter = ns.Assets.GetEggTexCoords(cs.eggSpecies, eggFrame)
+            if petTex and eTex then
+                petTex:SetTexture(eTex, "CLAMP", "CLAMP", eFilter or "LINEAR")
+                petTex:SetTexCoord(eu1, eu2, ev1, ev2)
+                petTex:SetSize(64, 64)
+                if petTex.SetVertexColor then
+                    petTex:SetVertexColor(1, 1 - 0.06 * p, 1 - 0.16 * p, 1)
+                end
+                local freq = 14 + p * 22
+                local amp = 1.5 + p * 4.5
+                local shiverX = math.sin(e * freq) * amp
+                local hopBurst = 0
+                if (e >= 0.30 and e <= 0.48) or (e >= 0.80 and e <= 0.98) or (e >= 1.22 and e <= 1.44) then
+                    hopBurst = math.abs(math.sin(e * 22)) * (4 + p * 5)
+                end
+                petTex:ClearAllPoints()
+                petTex:SetPoint("CENTER", screen, "CENTER", shiverX, 4 + hopBurst)
+                petTex:Show()
+            end
+            if flashTex then
+                local warmA = (p > 0.65) and ((p - 0.65) / 0.35 * 0.22) or 0
+                if warmA > 0.01 then
+                    flashTex:SetColorTexture(1.0, 0.94, 0.72, warmA)
+                    flashTex:Show()
+                else
+                    flashTex:Hide()
+                end
+            end
+        else
+            -- Baby -> Adult anticipation: classic handheld silhouette pulse between Baby & Adult
+            local phase = e * (4 + p * 12)
+            local showAdult = (math.floor(phase) % 2 == 1)
+            local st = showAdult and "adult" or "baby"
+            local pTex, pu1, pu2, pv1, pv2, pFilter = ns.Assets.GetPetTexCoords(cs.species, st, "idle", 1, false)
+            if petTex and pTex then
+                petTex:SetTexture(pTex, "CLAMP", "CLAMP", pFilter or "LINEAR")
+                petTex:SetTexCoord(pu1, pu2, pv1, pv2)
+                petTex:SetSize(64, 64)
+                if petTex.SetVertexColor then
+                    local glow = 0.5 + 0.5 * math.sin(e * 18)
+                    petTex:SetVertexColor(1, 0.94 + 0.06 * glow, 0.72 + 0.28 * glow, 1)
+                end
+                petTex:ClearAllPoints()
+                petTex:SetPoint("CENTER", screen, "CENTER", 0, 4 + p * 6)
+                petTex:Show()
+            end
+            if flashTex then
+                flashTex:SetColorTexture(1.0, 0.92, 0.60, p * 0.28)
+                flashTex:Show()
+            end
+        end
+    elseif e < ceremony.BEAT2_END then
+        local p = math.max(0, math.min(1, (e - ceremony.BEAT1_END) / (ceremony.BEAT2_END - ceremony.BEAT1_END)))
+        if cs.revealed then
+            snap = animator:ApplyToTextures(petTex, overlayTex, screen, 0, 4, 38, 26, 26, cosmeticTex)
+        end
+        if flashTex then
+            local flashA = (p < 0.25) and (0.25 + 0.70 * (p / 0.25)) or (0.95 * (1 - (p - 0.25) / 0.75))
+            if cs.kind == "hatch" then
+                flashTex:SetColorTexture(1.0, 0.96, 0.80, math.max(0, flashA))
+            else
+                flashTex:SetColorTexture(1.0, 0.94, 0.65, math.max(0, flashA))
+            end
+            flashTex:Show()
+        end
+        if burstTex then
+            local burstSz = math.floor(20 + p * 68 + 0.5)
+            local burstA = math.max(0, math.sin(p * math.pi))
+            burstTex:SetSize(burstSz, burstSz)
+            if burstTex.SetAlpha then
+                burstTex:SetAlpha(burstA)
+            end
+            burstTex:Show()
+        end
+    elseif e < ceremony.TOTAL then
+        if flashTex then flashTex:Hide() end
+        if burstTex then burstTex:Hide() end
+        if (not cs.voicePlayed) and e >= (ceremony.BEAT2_END + 0.15) then
+            cs.voicePlayed = true
+            if ns.Sound then
+                ns.Sound.PlayVoice("happy", { manual = true, pet = activePet })
+            end
+        end
+        snap = animator:ApplyToTextures(petTex, overlayTex, screen, 0, 4, 38, 26, 26, cosmeticTex)
+        -- Squash-and-stretch entrance over the first 0.45s of Beat 3
+        local b3 = e - ceremony.BEAT2_END
+        if petTex then
+            if b3 < 0.18 then
+                local k = b3 / 0.18
+                local w = math.floor(76 - 18 * k + 0.5)
+                local h = math.floor(52 + 20 * k + 0.5)
+                petTex:SetSize(w, h)
+            elseif b3 < 0.45 then
+                local k = (b3 - 0.18) / 0.27
+                local w = math.floor(58 + 6 * k + 0.5)
+                local h = math.floor(72 - 8 * k + 0.5)
+                petTex:SetSize(w, h)
+            else
+                petTex:SetSize(64, 64)
+            end
+        end
+    else
+        if flashTex then flashTex:Hide() end
+        if burstTex then burstTex:Hide() end
+        if petTex then petTex:SetSize(64, 64) end
+        ceremony.state = nil
+        snap = animator:ApplyToTextures(petTex, overlayTex, screen, 0, 4, 38, 26, 26, cosmeticTex)
+    end
+    return true, snap
+end
 
 ---@param restorePersistent? boolean
 local function cancelPowerOnSequence(restorePersistent)
@@ -977,6 +1191,18 @@ local function buildShellFrame()
     powerOffCurtainTex:SetColorTexture(0.05, 0.07, 0.06, 0.98)
     powerOffCurtainTex:Hide()
 
+    -- Multi-beat hatch & evolution ceremony flash & starburst overlays (#463)
+    ceremony.screen = screen
+    ceremony.flashTex = screen:CreateTexture(nil, "OVERLAY", nil, 5)
+    ceremony.flashTex:SetAllPoints(screen)
+    ceremony.flashTex:SetColorTexture(1.0, 0.96, 0.80, 0.0)
+    ceremony.flashTex:Hide()
+
+    ceremony.burstTex = screen:CreateTexture(nil, "OVERLAY", nil, 6)
+    ceremony.burstTex:SetSize(32, 32)
+    ceremony.burstTex:SetPoint("CENTER", screen, "CENTER", 0, 4)
+    ceremony.burstTex:Hide()
+
     powerLogoTex = screen:CreateTexture(nil, "OVERLAY", nil, 7)
     powerLogoTex:SetSize(34, 34)
     local logoTex, lu1, lu2, lv1, lv2, lFilter = ns.Assets.GetOverlayTexCoords("badge_egg")
@@ -1015,6 +1241,8 @@ local function buildShellFrame()
     f._visitorOverlayTex = visitorOverlayTex
     f._powerOffCurtainTex = powerOffCurtainTex
     f._powerLogoTex = powerLogoTex
+    f._ceremonyFlashTex = ceremony.flashTex
+    f._ceremonyBurstTex = ceremony.burstTex
     f._screenBgTex = screenBgTex
     f._screenBgFadeTex = screenBgFadeTex
     f._skyStars = skyRenderer.stars
@@ -1204,8 +1432,46 @@ local function buildShellFrame()
             return
         end
         local reactionId = animator and animator:GetCurrentReactionId() or nil
+        local cs = ceremony.state
+        if cs then
+            runePulseClock = runePulseClock + (dtStep or 0)
+            local e = cs.elapsed
+            local r, g, b, alpha
+            if e < ceremony.BEAT1_END then
+                local p = e / ceremony.BEAT1_END
+                local freq = (cs.kind == "evolve") and (4.0 + p * 8.0) or (3.0 + p * 6.0)
+                local wave = 0.5 + 0.5 * math.sin(runePulseClock * freq)
+                if cs.kind == "evolve" then
+                    r, g, b = 1.0, 0.88, 0.45
+                    alpha = 0.30 + (0.35 * p) + (0.30 * wave)
+                else
+                    r, g, b = 1.0, 0.78, 0.30
+                    alpha = 0.24 + (0.34 * p) + (0.32 * wave)
+                end
+            elseif e < ceremony.BEAT2_END then
+                r, g, b = 1.0, 0.94, 0.65
+                alpha = 0.95
+            else
+                local wave = 0.5 + 0.5 * math.sin(runePulseClock * 2.6)
+                r, g, b = activeRuneColor[1], activeRuneColor[2], activeRuneColor[3]
+                alpha = 0.32 + 0.58 * wave
+            end
+            alpha = math.max(0.15, math.min(0.98, alpha))
+            if runeGlowTex.SetVertexColor and (runeGlowR ~= r or runeGlowG ~= g or runeGlowB ~= b) then
+                runeGlowR, runeGlowG, runeGlowB = r, g, b
+                runeGlowTex:SetVertexColor(r, g, b)
+            end
+            if runeGlowTex.SetAlpha then
+                runeGlowTex:SetAlpha(alpha)
+            end
+            if not runeGlowShown or (runeGlowTex.IsShown and not runeGlowTex:IsShown()) then
+                runeGlowShown = true
+                runeGlowTex:Show()
+            end
+            return
+        end
         local isTeleport = (reactionId == "teleport")
-        local isFestive = (reactionId == "level_up" or reactionId == "dungeon_clear" or reactionId == "boss_kill" or reactionId == "quest_complete")
+        local isFestive = (reactionId == "level_up" or reactionId == "dungeon_clear" or reactionId == "boss_kill" or reactionId == "quest_complete" or reactionId == "hatch" or reactionId == "evolve")
         local isCampfire = false
         if not isFestive and not isTeleport then
             if reactionId == "campfire" then
@@ -1317,6 +1583,7 @@ local function buildShellFrame()
         local activePet = ns.Store.GetActivePet()
         if not activePet then
             cancelPowerOnSequence(false)
+            ceremony.cancel(false)
             if petTex then petTex:Hide() end
             if cosmeticTex then cosmeticTex:Hide() end
             if overlayTex then overlayTex:Hide() end
@@ -1365,53 +1632,58 @@ local function buildShellFrame()
         if not roamHidden then
             if tumbleweedTex then tumbleweedTex:Hide() end
             local hostX = 0
-            if visitorCameo and visitorAnimator and visitorPetTex then
-                visitorCameo.elapsed = visitorCameo.elapsed + (dt or 0)
-                local e = visitorCameo.elapsed
-                local dur = visitorCameo.cameo.duration or 6.0
-                local tr = CAMEO_TRANSITION_SECONDS
-                if e >= dur then
-                    ShellUI.StopVisitorCameo()
-                    if ns.Playdate and ns.Playdate.OnCameoFinished then
-                        ns.Playdate.OnCameoFinished()
-                    end
-                else
-                    local visitorX = 24
-                    if e < tr then
-                        local k = e / tr
-                        hostX = math.floor(-24 * k + 0.5)
-                        visitorX = math.floor(58 + (24 - 58) * k + 0.5)
-                        visitorAnimator:SetFacing(-1)
-                        visitorAnimator:SetBaseState("walk")
-                    elseif e < (dur - tr) then
-                        hostX = -24
-                        visitorX = 24
-                        animator:SetFacing(1)
-                        visitorAnimator:SetFacing(-1)
-                        if not visitorCameo.sceneStarted then
-                            visitorCameo.sceneStarted = true
-                            local sceneDur = math.max(1.0, dur - (tr * 2))
-                            animator:TriggerReaction(visitorCameo.cameo.hostReaction or "wave", sceneDur)
-                            visitorAnimator:TriggerReaction(visitorCameo.cameo.visitorReaction or "wave", sceneDur)
+            local handledCeremony, ceremonySnap = ceremony.step(dt or 0, activePet, screen)
+            if handledCeremony then
+                snap = ceremonySnap
+            else
+                if visitorCameo and visitorAnimator and visitorPetTex then
+                    visitorCameo.elapsed = visitorCameo.elapsed + (dt or 0)
+                    local e = visitorCameo.elapsed
+                    local dur = visitorCameo.cameo.duration or 6.0
+                    local tr = CAMEO_TRANSITION_SECONDS
+                    if e >= dur then
+                        ShellUI.StopVisitorCameo()
+                        if ns.Playdate and ns.Playdate.OnCameoFinished then
+                            ns.Playdate.OnCameoFinished()
                         end
                     else
-                        local k = (e - (dur - tr)) / tr
-                        hostX = math.floor(-24 * (1 - k) + 0.5)
-                        visitorX = math.floor(24 + (58 - 24) * k + 0.5)
-                        if not visitorCameo.exitStarted then
-                            visitorCameo.exitStarted = true
-                            visitorAnimator:ClearReaction()
-                            visitorAnimator:SetFacing(1)
+                        local visitorX = 24
+                        if e < tr then
+                            local k = e / tr
+                            hostX = math.floor(-24 * k + 0.5)
+                            visitorX = math.floor(58 + (24 - 58) * k + 0.5)
+                            visitorAnimator:SetFacing(-1)
                             visitorAnimator:SetBaseState("walk")
+                        elseif e < (dur - tr) then
+                            hostX = -24
+                            visitorX = 24
+                            animator:SetFacing(1)
+                            visitorAnimator:SetFacing(-1)
+                            if not visitorCameo.sceneStarted then
+                                visitorCameo.sceneStarted = true
+                                local sceneDur = math.max(1.0, dur - (tr * 2))
+                                animator:TriggerReaction(visitorCameo.cameo.hostReaction or "wave", sceneDur)
+                                visitorAnimator:TriggerReaction(visitorCameo.cameo.visitorReaction or "wave", sceneDur)
+                            end
+                        else
+                            local k = (e - (dur - tr)) / tr
+                            hostX = math.floor(-24 * (1 - k) + 0.5)
+                            visitorX = math.floor(24 + (58 - 24) * k + 0.5)
+                            if not visitorCameo.exitStarted then
+                                visitorCameo.exitStarted = true
+                                visitorAnimator:ClearReaction()
+                                visitorAnimator:SetFacing(1)
+                                visitorAnimator:SetBaseState("walk")
+                            end
                         end
+                        visitorAnimator:Advance(dt or 0)
+                        visitorPetTex:Show()
+                        -- 56px visitor sprite: project worn gear linearly via Paperdoll (#469)
+                        visitorAnimator:ApplyToTextures(visitorPetTex, visitorOverlayTex, screen, visitorX, 4, visitorX + 14, 24, 22, visitorCosmeticTex, 56)
                     end
-                    visitorAnimator:Advance(dt or 0)
-                    visitorPetTex:Show()
-                    -- 56px visitor sprite: project worn gear linearly via Paperdoll (#469)
-                    visitorAnimator:ApplyToTextures(visitorPetTex, visitorOverlayTex, screen, visitorX, 4, visitorX + 14, 24, 22, visitorCosmeticTex, 56)
                 end
+                snap = animator:ApplyToTextures(petTex, overlayTex, screen, hostX, 4, hostX + 38, 26, 26, cosmeticTex)
             end
-            snap = animator:ApplyToTextures(petTex, overlayTex, screen, hostX, 4, hostX + 38, 26, 26, cosmeticTex)
         elseif shellPortal then
             if tumbleweedTex then tumbleweedTex:Hide() end
         else
@@ -1429,9 +1701,9 @@ local function buildShellFrame()
             else
                 powerOnState.elapsed = powerOnState.elapsed + (dt or 0)
                 local e = powerOnState.elapsed
-                if e < POWER_ON_LCD_WARM_END then
+                if e < POWER_ON.LCD_WARM_END then
                     -- Dark LCD powers on into classic warm sage Game Boy dot-matrix screen
-                    local k = e / POWER_ON_LCD_WARM_END
+                    local k = e / POWER_ON.LCD_WARM_END
                     local r = 0.06 + (0.64 - 0.06) * k
                     local g = 0.08 + (0.76 - 0.08) * k
                     local b = 0.06 + (0.50 - 0.06) * k
@@ -1440,9 +1712,9 @@ local function buildShellFrame()
                         powerOffCurtainTex:Show()
                     end
                     if powerLogoTex then powerLogoTex:Hide() end
-                elseif e < POWER_ON_DROP_END then
+                elseif e < POWER_ON.DROP_END then
                     -- Classic Game Boy emblem scroll: crisp dot-matrix egg drops top -> center
-                    local frac = (e - POWER_ON_LCD_WARM_END) / (POWER_ON_DROP_END - POWER_ON_LCD_WARM_END)
+                    local frac = (e - POWER_ON.LCD_WARM_END) / (POWER_ON.DROP_END - POWER_ON.LCD_WARM_END)
                     if powerOffCurtainTex then
                         powerOffCurtainTex:SetColorTexture(0.64, 0.76, 0.50, 0.98)
                         powerOffCurtainTex:Show()
@@ -1456,13 +1728,13 @@ local function buildShellFrame()
                         end
                         powerLogoTex:Show()
                     end
-                elseif e < POWER_ON_CHIME_HOLD_END then
+                elseif e < POWER_ON.CHIME_HOLD_END then
                     -- Emblem lands at center -> BA-DING! chime + crisp LCD highlight flash
                     if not powerOnState.soundPlayed then
                         powerOnState.soundPlayed = true
                         if ns.Sound then ns.Sound.Play("power_on") end
                     end
-                    local flash = (e - POWER_ON_DROP_END) < 0.16
+                    local flash = (e - POWER_ON.DROP_END) < 0.16
                     if powerOffCurtainTex then
                         if flash then
                             powerOffCurtainTex:SetColorTexture(0.84, 0.94, 0.74, 0.98)
@@ -1483,9 +1755,9 @@ local function buildShellFrame()
                         end
                         powerLogoTex:Show()
                     end
-                elseif e < POWER_ON_FADE_END then
+                elseif e < POWER_ON.FADE_END then
                     -- Smooth fade from retro LCD into full-color Azeroth scene with sleeping companion
-                    local frac = (e - POWER_ON_CHIME_HOLD_END) / (POWER_ON_FADE_END - POWER_ON_CHIME_HOLD_END)
+                    local frac = (e - POWER_ON.CHIME_HOLD_END) / (POWER_ON.FADE_END - POWER_ON.CHIME_HOLD_END)
                     local a = math.max(0, 1.0 - frac)
                     if powerOffCurtainTex then
                         powerOffCurtainTex:SetColorTexture(0.64, 0.76, 0.50, a * 0.98)
@@ -1500,14 +1772,14 @@ local function buildShellFrame()
                 else
                     if powerOffCurtainTex then powerOffCurtainTex:Hide() end
                     if powerLogoTex then powerLogoTex:Hide() end
-                    if (not powerOnState.isEgg) and (not powerOnState.wakeTriggered) and e >= POWER_ON_SLEEP_END then
+                    if (not powerOnState.isEgg) and (not powerOnState.wakeTriggered) and e >= POWER_ON.SLEEP_END then
                         powerOnState.wakeTriggered = true
                         powerOnState.ownedReaction = "wave"
                         -- Companion wakes up from slumber with a cheerful wave greeting!
                         animator:TriggerReaction("wave", 2.0, 26)
                         if ns.Sound then ns.Sound.PlayReaction("wave") end
                     end
-                    if e >= POWER_ON_TOTAL or (powerOnState.isEgg and e >= POWER_ON_SLEEP_END) then
+                    if e >= POWER_ON.TOTAL or (powerOnState.isEgg and e >= POWER_ON.SLEEP_END) then
                         powerOnState = nil
                     end
                 end
@@ -1523,6 +1795,7 @@ local function buildShellFrame()
         clearShellPortal()
         clearBackdropFade()
         cancelPowerOnSequence(true)
+        ceremony.cancel(true)
     end)
 
     f:Hide()
@@ -1679,6 +1952,7 @@ end
 
 function ShellUI.OnCombatStart()
     inCombatState = true
+    ceremony.cancel(true)
     ShellUI.ApplyCombatState()
 end
 
@@ -1691,6 +1965,9 @@ end
 function ShellUI.SetMinimized(minimized)
     local settings = ns.Store.GetSettings()
     settings.minimized = minimized == true
+    if settings.minimized then
+        ceremony.cancel(true)
+    end
     if not shellFrame or not badgeFrame then
         return
     end
@@ -1712,6 +1989,7 @@ end
 function ShellUI.Hide()
     userHidden = true
     clearShellPortal()
+    ceremony.cancel(true)
     ShellUI.HideContextMenu()
     if shellFrame then shellFrame:Hide() end
     if badgeFrame then badgeFrame:Hide() end
@@ -1790,7 +2068,7 @@ function ShellUI.PlayPowerOnSequence()
     end
     if not isEgg then
         -- Reveal the companion curled up asleep as the screen powers on, before waking to greet the player
-        animator:TriggerReaction("sleep", POWER_ON_SLEEP_END, 25)
+        animator:TriggerReaction("sleep", POWER_ON.SLEEP_END, 25)
     end
 end
 
@@ -1799,9 +2077,106 @@ function ShellUI.IsPowerOnActive()
     return powerOnState ~= nil
 end
 
+---Starts the multi-beat retro-handheld Hatch (Egg -> Baby) or Evolution (Baby -> Adult) ceremony
+---inside the shell viewport (#463). Returns false if the shell is hidden/minimized/roaming/in-combat/dead.
+---@param kind "hatch"|"evolve"
+---@param pet? AzerotchiPet
+---@param opts? { eggSpecies?: AzerotchiEggChoice }
+---@return boolean started
+function ShellUI.PlayStageCeremony(kind, pet, opts)
+    if (kind ~= "hatch" and kind ~= "evolve") or not pet or not shellFrame or not animator then
+        return false
+    end
+    if userHidden or roamHidden or (shellFrame.IsShown and not shellFrame:IsShown()) then
+        return false
+    end
+    local settings = ns.Store and ns.Store.GetSettings and ns.Store.GetSettings() or nil
+    if settings and settings.minimized then
+        return false
+    end
+    local inCombat = inCombatState or (ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat() == true)
+    local isDead = ns.Hooks and ns.Hooks.IsDead and ns.Hooks.IsDead() == true
+    if inCombat or isDead then
+        return false
+    end
+
+    cancelPowerOnSequence(false)
+    if visitorCameo then
+        if ns.Playdate and ns.Playdate.CancelActiveCameo then
+            ns.Playdate.CancelActiveCameo()
+        else
+            ShellUI.StopVisitorCameo()
+        end
+    end
+
+    local resolvedSp = (pet.species == "mystery") and "gryphon" or pet.species
+    ---@cast resolvedSp AzerotchiSpeciesId
+    local eggSp = (opts and opts.eggSpecies) or (pet.hatchedFromMystery and "mystery" or pet.species)
+    ceremony.state = {
+        kind = kind,
+        petId = pet.id,
+        species = resolvedSp,
+        eggSpecies = eggSp,
+        elapsed = 0,
+        revealed = false,
+        crackTick1 = false,
+        crackTick2 = false,
+        voicePlayed = false,
+    }
+
+    if ceremony.flashTex then
+        ceremony.flashTex:Hide()
+    end
+    if ceremony.burstTex then
+        local burstId = (kind == "hatch") and "sparkle" or "star"
+        local bTex, bu1, bu2, bv1, bv2, bFilter = ns.Assets.GetOverlayTexCoords(burstId)
+        if bTex then
+            ceremony.burstTex:SetTexture(bTex, "CLAMP", "CLAMP", bFilter or "LINEAR")
+            ceremony.burstTex:SetTexCoord(bu1, bu2, bv1, bv2)
+        end
+        ceremony.burstTex:Hide()
+    end
+    -- Render initial Beat 1 frame immediately so there is zero single-frame stage flicker
+    if petTex then
+        if kind == "hatch" then
+            local eTex, eu1, eu2, ev1, ev2, eFilter = ns.Assets.GetEggTexCoords(eggSp, 1)
+            if eTex then
+                petTex:SetTexture(eTex, "CLAMP", "CLAMP", eFilter or "LINEAR")
+                petTex:SetTexCoord(eu1, eu2, ev1, ev2)
+                petTex:SetSize(64, 64)
+                petTex:Show()
+            end
+        else
+            local pTex, pu1, pu2, pv1, pv2, pFilter = ns.Assets.GetPetTexCoords(resolvedSp, "baby", "idle", 1, false)
+            if pTex then
+                petTex:SetTexture(pTex, "CLAMP", "CLAMP", pFilter or "LINEAR")
+                petTex:SetTexCoord(pu1, pu2, pv1, pv2)
+                petTex:SetSize(64, 64)
+                petTex:Show()
+            end
+        end
+    end
+    if cosmeticTex then cosmeticTex:Hide() end
+    if overlayTex then overlayTex:Hide() end
+    return true
+end
+
+---@return boolean
+function ShellUI.IsCeremonyActive()
+    return ceremony.state ~= nil
+end
+
+---@return table?
+function ShellUI.GetCeremonyState()
+    return ceremony.state
+end
+
 ---@param hidden boolean
 function ShellUI.SetRoamHidden(hidden)
     roamHidden = hidden == true
+    if roamHidden then
+        ceremony.cancel(true)
+    end
     if roamHidden and visitorCameo then
         if ns.Playdate and ns.Playdate.CancelActiveCameo then
             ns.Playdate.CancelActiveCameo()
@@ -1880,6 +2255,7 @@ function ShellUI.Refresh()
     if not pet then
         renderedPetId = nil
         cancelPowerOnSequence(false)
+        ceremony.cancel(false)
         syncDisplayedBackdrop(nil)
         for i = 1, #careButtons do
             local btn = careButtons[i]
@@ -1937,8 +2313,13 @@ function ShellUI.Refresh()
     if animator then
         if renderedPetId ~= pet.id then
             animator:ClearReaction()
+            ceremony.cancel(false)
             renderedPetId = pet.id
         end
+        -- Defer visual stage swap during Beat 1 of an active Hatch/Evolution ceremony (#463).
+        local deferStageSwap = ceremony.state ~= nil
+            and ceremony.state.petId == pet.id
+            and not ceremony.state.revealed
         -- If the shell was hidden or minimized past the 1.8s death_faint deadline, snap straight
         -- into persistent Spirit form & Graveyard backdrop upon reopening (#394).
         if animator:GetCurrentReactionId() == "death_faint"
@@ -1950,12 +2331,14 @@ function ShellUI.Refresh()
                 animator:TriggerReaction(persistent, 0)
             end
         end
-        animator:SyncFromPet(pet)
-        if not roamHidden then
-            local snap = animator:ApplyToTextures(petTex, overlayTex, nil, 0, 4, 38, 26, nil, cosmeticTex)
-            syncDisplayedBackdrop(snap)
-        else
-            syncDisplayedBackdrop(nil)
+        if not deferStageSwap then
+            animator:SyncFromPet(pet)
+            if not roamHidden then
+                local snap = animator:ApplyToTextures(petTex, overlayTex, nil, 0, 4, 38, 26, nil, cosmeticTex)
+                syncDisplayedBackdrop(snap)
+            else
+                syncDisplayedBackdrop(nil)
+            end
         end
     else
         renderedPetId = pet.id

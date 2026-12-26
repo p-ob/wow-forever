@@ -503,13 +503,16 @@ return function(T)
                 T.assertTrue(ns.RoamUI.IsUncontained(), "immediately pops out once combat drops")
                 T.assertEqual(ns.RoamUI.GetAnimator():GetCurrentReactionId(), "dungeon_clear", "plays queued dungeon_clear")
 
-                -- Evolving while roaming triggers evolve on RoamUI animator
+                -- Evolving while roaming plays the perch evolution ceremony, then triggers evolve on RoamUI animator (#463)
                 ns.RoamUI.GetAnimator():ClearReaction()
                 pet.stage = "baby"
                 pet.growthXP = ns.Sim.STAGE_ADULT_XP - 10
                 local res = ns.Sim.AddGrowthXP(pet, 20, 700010)
                 ns.OnPetUpdated(pet, res)
                 T.assertEqual(pet.stage, "adult", "evolved to adult")
+                T.assertTrue(ns.RoamUI.IsCeremonyActive(), "roaming evolution starts perch ceremony")
+                ns.RoamUI.Step(1.6)
+                T.assertFalse(ns.RoamUI.IsCeremonyActive(), "perch ceremony completes after 1.5s")
                 T.assertEqual(ns.RoamUI.GetAnimator():GetCurrentReactionId(), "evolve", "roaming animator plays evolve")
 
                 -- Persistent sick state acquired inside shell syncs when letting pet out

@@ -182,18 +182,35 @@ function ns.OnPetUpdated(pet, result)
         ns.RoamUI.Refresh()
     end
     if didHatch then
-        if ns.ShellUI then ns.ShellUI.TriggerReaction("hatch") end
-        if ns.RoamUI then ns.RoamUI.TriggerReaction("hatch") end
-        if ns.Sound then ns.Sound.PlayReaction("hatch", { milestone = true }) end
+        local startedCeremony = false
+        if pet and ns.ShellUI and ns.ShellUI.PlayStageCeremony then
+            local eggSp = pet.hatchedFromMystery and "mystery" or pet.species
+            startedCeremony = ns.ShellUI.PlayStageCeremony("hatch", pet, { eggSpecies = eggSp })
+        end
+        if not startedCeremony then
+            if ns.ShellUI then ns.ShellUI.TriggerReaction("hatch") end
+            if ns.RoamUI then ns.RoamUI.TriggerReaction("hatch") end
+            if ns.Sound then ns.Sound.PlayReaction("hatch", { milestone = true }) end
+        end
         if pet and ns.Events then
             local ts = ns.Store.Now()
             local wasToasty = (result and result.hatchedWhileToasty == true)
             ns.Events.Emit(EV.ON_PET_HATCHED, pet, wasToasty, ts)
         end
     elseif didEvolve then
-        if ns.ShellUI then ns.ShellUI.TriggerReaction("evolve") end
-        if ns.RoamUI then ns.RoamUI.TriggerReaction("evolve") end
-        if ns.Sound then ns.Sound.PlayReaction("evolve", { milestone = true }) end
+        local startedCeremony = false
+        if pet and ns.RoamUI and ns.RoamUI.IsUncontained and ns.RoamUI.IsUncontained() then
+            if ns.RoamUI.PlayEvolutionCeremony then
+                startedCeremony = ns.RoamUI.PlayEvolutionCeremony(pet)
+            end
+        elseif pet and ns.ShellUI and ns.ShellUI.PlayStageCeremony then
+            startedCeremony = ns.ShellUI.PlayStageCeremony("evolve", pet)
+        end
+        if not startedCeremony then
+            if ns.ShellUI then ns.ShellUI.TriggerReaction("evolve") end
+            if ns.RoamUI then ns.RoamUI.TriggerReaction("evolve") end
+            if ns.Sound then ns.Sound.PlayReaction("evolve", { milestone = true }) end
+        end
         if pet and ns.Events then ns.Events.Emit(EV.ON_PET_EVOLVED, pet, ns.Store.Now()) end
     elseif pet and result and result.becameGrumpy then
         if ns.Sound then ns.Sound.PlayReaction("grumpy") end

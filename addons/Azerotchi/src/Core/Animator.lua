@@ -497,6 +497,17 @@ function Animator.Create(opts)
         return fillRenderSnapshot(self, snap)
     end
 
+    ---@param tex? any
+    function inst:InvalidateTextureCache(tex)
+        if tex ~= nil then
+            texStateCache[tex] = nil
+        else
+            for k in pairs(texStateCache) do
+                texStateCache[k] = nil
+            end
+        end
+    end
+
     ---@param tex any
     ---@return table
     local function getTexState(tex)
