@@ -111,6 +111,7 @@ C.CONTAIN_REASON = {
     COMBAT = "combat",
     AUTO = "auto",
     SWITCH = "switch",
+    VISIT = "visit",
 }
 
 ---Wardrobe / cosmetic equipment slots.
@@ -239,4 +240,9 @@ C.STAT = {
     SOCIAL_TREATS_SENT = "socialTreatsSent",
     SOCIAL_CAMPFIRES = "socialCampfires",
     SOCIAL_CROSS_SPECIES = "socialCrossSpecies",
+    SOCIAL_CHATS = "socialChats",
+    SOCIAL_SNACKS = "socialSnacks",
+    SOCIAL_DANCES = "socialDances",
+    SOCIAL_RPS_PLAYED = "socialRpsPlayed",
+    SOCIAL_RPS_WINS = "socialRpsWins",
 }

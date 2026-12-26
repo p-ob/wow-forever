@@ -657,15 +657,15 @@ return function(T)
                 T.assertTrue(math.abs(au1 - (5 / 8 - petPadU)) < eps, "adult flipped u1 swapped")
                 T.assertTrue(math.abs(au2 - (4 / 8 + petPadU)) < eps, "adult flipped u2 swapped")
 
-                -- Overlays (4x16 of 64x64, 2px gutter) & backdrops (4x4 of 256x256, 2px gutter)
-                local ovPadU, ovPadV = 2 / (4 * 64), 2 / (16 * 64)
+                -- Overlays (4x17 of 64x64, 2px gutter) & backdrops (4x4 of 256x256, 2px gutter)
+                local ovPadU, ovPadV = 2 / (4 * 64), 2 / (17 * 64)
                 local oTex, ou1, ou2, ov1, ov2, oFilter = ns.Assets.GetOverlayTexCoords("confetti")
                 T.assertEqual(oTex, ns.Assets.TEXTURES.overlays, "uses overlays texture")
                 T.assertEqual(oFilter, "LINEAR", "overlays use LINEAR filter")
                 T.assertTrue(math.abs(ou1 - (0.25 + ovPadU)) < eps, "confetti col 1 u1")
                 T.assertTrue(math.abs(ou2 - (0.50 - ovPadU)) < eps, "confetti col 1 u2")
-                T.assertTrue(math.abs(ov1 - (2 / 16 + ovPadV)) < eps, "confetti row 2 v1")
-                T.assertTrue(math.abs(ov2 - (3 / 16 - ovPadV)) < eps, "confetti row 2 v2")
+                T.assertTrue(math.abs(ov1 - (2 / 17 + ovPadV)) < eps, "confetti row 2 v1")
+                T.assertTrue(math.abs(ov2 - (3 / 17 - ovPadV)) < eps, "confetti row 2 v2")
 
                 local bgPad = 2 / 1024
                 local bgTex, bgu1, bgu2, bgv1, bgv2, bgFilter = ns.Assets.GetBackdropTexCoords("dungeon")
@@ -1129,7 +1129,7 @@ return function(T)
                 T.assertEqual(dcV1, 0, "Daycare Playpen v1")
                 T.assertEqual(dcV2, 1, "Daycare Playpen v2")
 
-                -- Phase 3 (#461): all 17 eggs, all 20 wearables (14 casual + 6 combat helms across front/side/back), and all 63 overlays
+                -- Phase 3 (#461) + #436 visit props: all 17 eggs, all 20 wearables (14 casual + 6 combat helms across front/side/back), and all 68 overlays
                 local eggCount = 0
                 for eggId in pairs(ns.Assets.EGG_ROWS) do
                     eggCount = eggCount + 1
@@ -1146,7 +1146,7 @@ return function(T)
                     T.assertTrue(string.find(oTex, "Textures\\overlays_storybook.tga", 1, true) ~= nil, ovId .. " resolves Storybook overlays atlas")
                     T.assertEqual(oFilter, "LINEAR", ovId .. " overlay uses LINEAR filtering")
                 end
-                T.assertEqual(ovCount, 63, "all 63 overlays migrated")
+                T.assertEqual(ovCount, 68, "all 68 overlays migrated")
 
                 local allWearables = {
                     "dungeon_crown", "tavern_scarf", "winter_hat", "laurel_wreath",

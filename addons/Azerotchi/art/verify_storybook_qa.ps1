@@ -482,7 +482,7 @@ if (-not $SkipGlobalAtlases) {
         }
     }
 
-    # --- 1B. Cosmetics (4x20 of 64x64, 2px gutter) & Overlays (4x16 of 64x64, 2px gutter) ---
+    # --- 1B. Cosmetics (4x20 of 64x64, 2px gutter) & Overlays (4x17 of 64x64, 2px gutter) ---
     $cosPath = Join-Path $texDir "cosmetics_storybook.tga"
     $ovPath  = Join-Path $texDir "overlays_storybook.tga"
     $cosMeta = @(
@@ -518,7 +518,7 @@ if (-not $SkipGlobalAtlases) {
             if (-not [StorybookCutoutBaker]::VerifyCellGuttersTransparent($cosBmp, 4, 21, 64, 2)) {
                 Add-Err "cosmetics_storybook.tga failed 2px transparent gutter check"
             }
-            if (-not [StorybookCutoutBaker]::VerifyCellGuttersTransparent($ovBmp, 4, 16, 64, 2)) {
+            if (-not [StorybookCutoutBaker]::VerifyCellGuttersTransparent($ovBmp, 4, 17, 64, 2)) {
                 Add-Err "overlays_storybook.tga failed 2px transparent gutter check"
             }
 
@@ -609,9 +609,9 @@ if (-not $SkipGlobalAtlases) {
                 Add-Pass "cosmetics_storybook.tga: all 63 cells (21 wearables x Front/Side/Back) pass chroma, mannequin, rim-contact & centering checks"
             }
 
-            # Check all 63 cells of overlays_storybook.tga
+            # Check all 68 cells of overlays_storybook.tga
             $ovIssues = 0
-            for ($idx = 0; $idx -lt 63; $idx++) {
+            for ($idx = 0; $idx -lt 68; $idx++) {
                 $oc = $idx % 4; $or = [int][Math]::Floor($idx / 4)
                 $om = [StorybookQaScanner]::AnalyzeCell($ovBuf, $ovStride, $oc * 64, $or * 64, 64, 64, 2, 2)
                 if ($om.OpaqueCount -lt 35) {
@@ -638,7 +638,7 @@ if (-not $SkipGlobalAtlases) {
                 }
             }
             if ($ovIssues -eq 0) {
-                Add-Pass "overlays_storybook.tga: all 63 cells (including 10 canonical-rim worn overlays) pass occupancy, chroma & rim checks"
+                Add-Pass "overlays_storybook.tga: all 68 cells (including 10 canonical-rim worn overlays) pass occupancy, chroma & rim checks"
             }
         }
     } finally {

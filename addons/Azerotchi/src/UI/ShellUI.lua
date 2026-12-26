@@ -49,16 +49,487 @@ local skyRenderer = nil
 local petTex = nil
 local cosmeticTex = nil
 local overlayTex = nil
-local visitorPetTex = nil
-local visitorCosmeticTex = nil
-local visitorOverlayTex = nil
-local visitorAnimator = nil
----@type { cameo: AzerotchiPlaydateCameo, elapsed: number, sceneStarted: boolean, exitStarted: boolean }?
-local visitorCameo = nil
-local CAMEO_TRANSITION_SECONDS = 0.90
-local playdatePrompt = nil
-local playdatePromptTitle = nil
-local playdateAcceptBtn = nil
+-- Ambient shell-only companion visit state & choreographed prop textures (#436).
+-- Grouped in one table to stay well below Lua 5.1's 60-upvalue-per-function limit.
+local visit = {
+    PORTAL_SECONDS = 0.75,
+    DISMISS_WAVE_SECONDS = 0.35,
+    DISMISS_PORTAL_SECONDS = 0.70,
+    DISMISS_TOTAL = 1.05,
+    ---@type any
+    screen = nil,
+    ---@type any
+    portalTex = nil,
+    ---@type any
+    petTex = nil,
+    ---@type any
+    cosmeticTex = nil,
+    ---@type any
+    overlayTex = nil,
+    ---@type any
+    hitBtn = nil,
+    ---@type any
+    hostBubbleBg = nil,
+    ---@type any
+    hostBubbleIcon = nil,
+    ---@type any
+    visitorBubbleBg = nil,
+    ---@type any
+    visitorBubbleIcon = nil,
+    ---@type any
+    sharedPropTex = nil,
+    ---@type any
+    discoCordTex = nil,
+    ---@type any
+    discoBallTex = nil,
+    ---@type { tex: any, r: number, g: number, b: number, bx: number, by: number, phase: number, spdX: number, spdY: number }[]
+    discoFlecks = {},
+    ---@type AzerotchiAnimatorInstance?
+    animator = nil,
+    ---@type { cameo: AzerotchiPlaydateCameo, elapsed: number, sceneStarted: boolean, exitStarted: boolean, dismissing: boolean, dismissElapsed: number, lastBeatIdx: integer, rpsPhase: integer }?
+    active = nil,
+}
+
+function visit.hideProps()
+    if visit.portalTex then visit.portalTex:Hide() end
+    if visit.hostBubbleBg then visit.hostBubbleBg:Hide() end
+    if visit.hostBubbleIcon then visit.hostBubbleIcon:Hide() end
+    if visit.visitorBubbleBg then visit.visitorBubbleBg:Hide() end
+    if visit.visitorBubbleIcon then visit.visitorBubbleIcon:Hide() end
+    if visit.sharedPropTex then visit.sharedPropTex:Hide() end
+    if visit.discoCordTex then visit.discoCordTex:Hide() end
+    if visit.discoBallTex then visit.discoBallTex:Hide() end
+    for i = 1, #visit.discoFlecks do
+        local fl = visit.discoFlecks[i]
+        if fl and fl.tex then fl.tex:Hide() end
+    end
+end
+
+---@param side "host"|"visitor"
+---@param iconId? AzerotchiOverlayId
+---@param popLocal? number
+function visit.showBubble(side, iconId, popLocal)
+    local isVis = (side == "visitor")
+    local bg = isVis and visit.visitorBubbleBg or visit.hostBubbleBg
+    local ic = isVis and visit.visitorBubbleIcon or visit.hostBubbleIcon
+    if not bg or not ic or not visit.screen or not iconId then
+        if bg then bg:Hide() end
+        if ic then ic:Hide() end
+        return
+    end
+    local scale = 1.0
+    if popLocal ~= nil and popLocal >= 0 and popLocal < 0.16 then
+        local u = popLocal / 0.16
+        if u < 0.65 then
+            scale = 0.72 + (1.08 - 0.72) * (u / 0.65)
+        else
+            scale = 1.08 - (1.08 - 1.0) * ((u - 0.65) / 0.35)
+        end
+    end
+    local bx = isVis and 24 or -24
+    local bTex, bu1, bu2, bv1, bv2, bFilter = ns.Assets.GetOverlayTexCoords("chat_bubble", isVis)
+    if bTex then
+        bg:SetTexture(bTex, "CLAMP", "CLAMP", bFilter or "LINEAR")
+        bg:SetTexCoord(bu1, bu2, bv1, bv2)
+        bg:SetSize(math.floor(32 * scale + 0.5), math.floor(30 * scale + 0.5))
+        bg:ClearAllPoints()
+        bg:SetPoint("CENTER", visit.screen, "CENTER", bx, 34)
+        bg:Show()
+    else
+        bg:Hide()
+    end
+    local iTex, iu1, iu2, iv1, iv2, iFilter = ns.Assets.GetOverlayTexCoords(iconId, false)
+    if iTex then
+        ic:SetTexture(iTex, "CLAMP", "CLAMP", iFilter or "LINEAR")
+        ic:SetTexCoord(iu1, iu2, iv1, iv2)
+        local isz = math.floor(15 * scale + 0.5)
+        ic:SetSize(isz, isz)
+        ic:ClearAllPoints()
+        ic:SetPoint("CENTER", visit.screen, "CENTER", bx, 36)
+        ic:Show()
+    else
+        ic:Hide()
+    end
+end
+
+---@param tex any
+---@param overlayId AzerotchiOverlayId
+---@param x number
+---@param y number
+function visit.showCornerOverlay(tex, overlayId, x, y)
+    if not tex or not visit.screen then
+        return
+    end
+    local oTex, ou1, ou2, ov1, ov2, oFilter = ns.Assets.GetOverlayTexCoords(overlayId, false)
+    if not oTex then
+        tex:Hide()
+        return
+    end
+    tex:SetTexture(oTex, "CLAMP", "CLAMP", oFilter or "LINEAR")
+    tex:SetTexCoord(ou1, ou2, ov1, ov2)
+    tex:SetSize(22, 22)
+    if tex.SetVertexColor then tex:SetVertexColor(1, 1, 1, 1) end
+    if tex.SetAlpha then tex:SetAlpha(1) end
+    tex:ClearAllPoints()
+    tex:SetPoint("CENTER", visit.screen, "CENTER", x, y)
+    tex:Show()
+end
+
+---@param elapsed number
+---@param x number
+---@param y number
+---@param sz number
+---@param alpha number
+function visit.showPortal(elapsed, x, y, sz, alpha)
+    if not visit.portalTex or not visit.screen then
+        return
+    end
+    local pFrame = (math.floor(elapsed * 10) % 2 == 0) and "portal_1" or "portal_2"
+    local pTex, pu1, pu2, pv1, pv2, pFilter = ns.Assets.GetOverlayTexCoords(pFrame)
+    if pTex then
+        visit.portalTex:SetTexture(pTex, "CLAMP", "CLAMP", pFilter or "NEAREST")
+        visit.portalTex:SetTexCoord(pu1, pu2, pv1, pv2)
+    end
+    local rounded = math.max(16, math.floor(sz + 0.5))
+    visit.portalTex:SetSize(rounded, rounded)
+    if visit.portalTex.SetAlpha then
+        visit.portalTex:SetAlpha(alpha)
+    end
+    visit.portalTex:ClearAllPoints()
+    visit.portalTex:SetPoint("CENTER", visit.screen, "CENTER", x, y)
+    visit.portalTex:Show()
+end
+
+---@param dt number
+---@param activePet AzerotchiPet
+---@return number hostBaseX
+---@return number hostBaseY
+---@return boolean suppressHostOverlay
+function visit.step(dt, activePet)
+    local va = visit.active
+    local vAnim = visit.animator
+    local screen = visit.screen
+    if not va or not vAnim or not visit.petTex or not screen then
+        return 0, 4, false
+    end
+
+    local cameo = va.cameo
+    local scene = cameo.scene
+    local isSharedPropScene = (scene == "snack" or scene == "campfire")
+    local baseHostX = isSharedPropScene and -28 or -26
+    local baseVisitorX = isSharedPropScene and 28 or 26
+    local hostX = 0
+    local visitorX = baseVisitorX
+    local hostExtraX = 0
+    local hostExtraY = 0
+    local visExtraX = 0
+    local visExtraY = 0
+    local visAlpha = 1.0
+
+    -- Hide transient props each frame and re-enable only what the current beat needs.
+    visit.hideProps()
+    if overlayTex then overlayTex:Hide() end
+    if visit.overlayTex then visit.overlayTex:Hide() end
+
+    if va.dismissing then
+        if visit.hitBtn then visit.hitBtn:Hide() end
+        va.dismissElapsed = va.dismissElapsed + (dt or 0)
+        local de = va.dismissElapsed
+        if de >= visit.DISMISS_TOTAL then
+            ShellUI.StopVisitorCameo()
+            if ns.Playdate and ns.Playdate.OnCameoFinished then
+                ns.Playdate.OnCameoFinished()
+            end
+            return 0, 4, false
+        end
+        if animator then animator:SetFacing(1) end
+        vAnim:SetFacing(-1)
+        if de < visit.DISMISS_WAVE_SECONDS then
+            hostX = -26
+            visitorX = 26
+            visAlpha = 1.0
+        else
+            local k = math.max(0, math.min(1, (de - visit.DISMISS_WAVE_SECONDS) / visit.DISMISS_PORTAL_SECONDS))
+            hostX = -26 * (1 - k)
+            visitorX = 26
+            visAlpha = 1.0 - (0.90 * k)
+            local pSz = (k < 0.35) and (44 + (54 - 44) * (k / 0.35)) or (54 - (54 - 18) * ((k - 0.35) / 0.65))
+            visit.showPortal(de, visitorX, 4, pSz, math.max(0.25, 0.95 * (1 - k * 0.6)))
+        end
+    else
+        va.elapsed = va.elapsed + (dt or 0)
+        local e = va.elapsed
+        local dur = cameo.duration or 7.6
+        local tr = visit.PORTAL_SECONDS
+        local midStart = tr
+        local midEnd = dur - tr
+        local midDur = math.max(1.0, midEnd - midStart)
+
+        if e >= dur then
+            ShellUI.StopVisitorCameo()
+            if ns.Playdate and ns.Playdate.OnCameoFinished then
+                ns.Playdate.OnCameoFinished()
+            end
+            return 0, 4, false
+        end
+
+        if visit.hitBtn then
+            if e < midEnd then
+                visit.hitBtn:ClearAllPoints()
+                visit.hitBtn:SetPoint("CENTER", screen, "CENTER", baseVisitorX, 4)
+                visit.hitBtn:Show()
+            else
+                visit.hitBtn:Hide()
+            end
+        end
+
+        if e < tr then
+            local k = math.max(0, math.min(1, e / tr))
+            hostX = baseHostX * k
+            visitorX = baseVisitorX
+            visAlpha = 0.15 + (0.85 * k)
+            if animator then animator:SetFacing(1) end
+            vAnim:SetFacing(-1)
+            local pSz = (k < 0.55) and (18 + (54 - 18) * (k / 0.55)) or (54 - (54 - 44) * ((k - 0.55) / 0.45))
+            visit.showPortal(e, visitorX, 4, pSz, 0.95)
+        elseif e < midEnd then
+            local me = e - midStart
+            hostX = baseHostX
+            visitorX = baseVisitorX
+            visAlpha = 1.0
+            if animator then animator:SetFacing(1) end
+            vAnim:SetFacing(-1)
+
+            if scene == "chat" then
+                va.sceneStarted = true
+                local beats = cameo.chatBeats
+                if beats and #beats > 0 then
+                    local beatDur = midDur / #beats
+                    local beatIdx = math.min(#beats, math.floor(me / beatDur) + 1)
+                    local beatLocal = me - ((beatIdx - 1) * beatDur)
+                    local beat = beats[beatIdx]
+                    local hopY = (beatLocal < 0.26) and (math.sin((beatLocal / 0.26) * math.pi) * 3) or 0
+                    if beatIdx ~= va.lastBeatIdx then
+                        va.lastBeatIdx = beatIdx
+                        if (beat.speaker == "host" or beat.speaker == "both") and ns.Sound and ns.Sound.PlayVoice then
+                            ns.Sound.PlayVoice((beatIdx == 4) and "happy" or "hop", { pet = activePet })
+                        end
+                    end
+                    if beat.speaker == "host" then
+                        visit.showBubble("host", beat.icon, beatLocal)
+                        hostExtraY = hopY
+                    elseif beat.speaker == "visitor" then
+                        visit.showBubble("visitor", beat.icon, beatLocal)
+                        visExtraY = hopY
+                    else
+                        visit.showBubble("host", beat.icon, beatLocal)
+                        visit.showBubble("visitor", beat.icon, beatLocal)
+                        hostExtraY = hopY
+                        visExtraY = hopY
+                    end
+                end
+            elseif scene == "rps" then
+                local plan = cameo.rpsPlan
+                if plan then
+                    local outcomeStart = plan.tiedFirst and 5.35 or 4.45
+                    if not plan.tiedFirst then
+                        if e < 2.25 then
+                            local bPhase = (e - 0.75) % 0.50
+                            local bounce = (bPhase < 0.24) and (math.sin((bPhase / 0.24) * math.pi) * 5) or 0
+                            hostExtraY = bounce
+                            visExtraY = bounce
+                        elseif e < 4.45 then
+                            local pop = e - 2.25
+                            visit.showBubble("host", plan.hostMove1, pop)
+                            visit.showBubble("visitor", plan.visitorMove1, pop)
+                        end
+                    else
+                        if e < 1.85 then
+                            local bPhase = (e - 0.75) % (1.10 / 3)
+                            local bounce = (bPhase < 0.20) and (math.sin((bPhase / 0.20) * math.pi) * 5) or 0
+                            hostExtraY = bounce
+                            visExtraY = bounce
+                        elseif e < 3.05 then
+                            local pop = e - 1.85
+                            visit.showBubble("host", plan.hostMove1, pop)
+                            visit.showBubble("visitor", plan.visitorMove1, pop)
+                        elseif e < 4.05 then
+                            local bPhase = (e - 3.05) % (1.00 / 3)
+                            local bounce = (bPhase < 0.19) and (math.sin((bPhase / 0.19) * math.pi) * 5) or 0
+                            hostExtraY = bounce
+                            visExtraY = bounce
+                        elseif e < 5.35 then
+                            local pop = e - 4.05
+                            visit.showBubble("host", plan.hostMove2 or plan.hostMove1, pop)
+                            visit.showBubble("visitor", plan.visitorMove2 or plan.visitorMove1, pop)
+                        end
+                    end
+
+                    if e >= outcomeStart then
+                        local outElapsed = e - outcomeStart
+                        local outRem = math.max(0.5, midEnd - outcomeStart)
+                        local joyBounce = math.abs(math.sin(outElapsed * 8.0)) * 5
+                        if va.rpsPhase ~= 2 then
+                            va.rpsPhase = 2
+                            if plan.outcome == "win" then
+                                if animator then animator:TriggerReaction("happy", outRem, 40) end
+                                vAnim:ClearReaction()
+                                vAnim:SetBaseState("idle")
+                            elseif plan.outcome == "loss" then
+                                if animator then
+                                    animator:ClearReaction()
+                                    animator:SetBaseState("idle")
+                                end
+                                vAnim:TriggerReaction("happy", outRem, 40)
+                            else
+                                if animator then animator:TriggerReaction("happy", outRem, 40) end
+                                vAnim:TriggerReaction("happy", outRem, 40)
+                            end
+                        end
+                        if plan.outcome == "win" then
+                            hostExtraY = joyBounce
+                            visExtraX = 2
+                            visit.showCornerOverlay(overlayTex, "sparkle", baseHostX + 20, 26)
+                        elseif plan.outcome == "loss" then
+                            visExtraY = joyBounce
+                            hostExtraX = -2
+                            visit.showCornerOverlay(visit.overlayTex, "sparkle", baseVisitorX - 20, 26)
+                        else
+                            hostExtraY = joyBounce
+                            visExtraY = joyBounce
+                            visit.showCornerOverlay(overlayTex, "heart", baseHostX + 20, 26)
+                            visit.showCornerOverlay(visit.overlayTex, "heart", baseVisitorX - 20, 26)
+                        end
+                    end
+                end
+            elseif scene == "dance" then
+                if not va.sceneStarted then
+                    va.sceneStarted = true
+                    if animator then animator:TriggerReaction("dance", midDur, 40) end
+                    vAnim:TriggerReaction("dance", midDur, 40)
+                end
+                local dropFrac = 1.0
+                if me < 0.35 then
+                    dropFrac = math.max(0, math.min(1, me / 0.35))
+                elseif me > (midDur - 0.35) then
+                    dropFrac = math.max(0, math.min(1, (midDur - me) / 0.35))
+                end
+                local centerY = -20 * dropFrac
+                local ballSz = math.floor(26 + math.sin(me * 7.0) * 1.0 + 0.5)
+                if visit.discoBallTex then
+                    local dTex, du1, du2, dv1, dv2, dFilter = ns.Assets.GetOverlayTexCoords("disco_ball", false)
+                    if dTex then
+                        visit.discoBallTex:SetTexture(dTex, "CLAMP", "CLAMP", dFilter or "LINEAR")
+                        visit.discoBallTex:SetTexCoord(du1, du2, dv1, dv2)
+                    end
+                    visit.discoBallTex:SetSize(ballSz, ballSz)
+                    visit.discoBallTex:ClearAllPoints()
+                    visit.discoBallTex:SetPoint("CENTER", screen, "TOP", 0, centerY)
+                    visit.discoBallTex:Show()
+                end
+                if visit.discoCordTex then
+                    local cordH = math.max(2, math.floor(-centerY - (ballSz * 0.40) + 0.5))
+                    visit.discoCordTex:SetSize(2, cordH)
+                    visit.discoCordTex:ClearAllPoints()
+                    visit.discoCordTex:SetPoint("TOP", screen, "TOP", 0, 0)
+                    visit.discoCordTex:Show()
+                end
+                if dropFrac > 0.4 then
+                    for i = 1, #visit.discoFlecks do
+                        local fl = visit.discoFlecks[i]
+                        if fl and fl.tex then
+                            local fx = fl.bx + math.sin(me * fl.spdX + fl.phase) * 16
+                            local fy = fl.by + math.cos(me * fl.spdY + fl.phase * 1.3) * 8
+                            local fa = 0.32 + 0.32 * (0.5 + 0.5 * math.sin(me * 5.0 + fl.phase))
+                            fl.tex:ClearAllPoints()
+                            fl.tex:SetPoint("CENTER", screen, "CENTER", fx, fy)
+                            if fl.tex.SetAlpha then fl.tex:SetAlpha(fa) end
+                            fl.tex:Show()
+                        end
+                    end
+                end
+            elseif isSharedPropScene then
+                if not va.sceneStarted then
+                    va.sceneStarted = true
+                    if animator then animator:TriggerReaction(cameo.hostReaction or "eat", midDur, 40) end
+                    vAnim:TriggerReaction(cameo.visitorReaction or "eat", midDur, 40)
+                end
+                if visit.sharedPropTex then
+                    local propId = (scene == "campfire") and "campfire" or "food_bowl"
+                    local pTex, pu1, pu2, pv1, pv2, pFilter = ns.Assets.GetOverlayTexCoords(propId, false)
+                    if pTex then
+                        visit.sharedPropTex:SetTexture(pTex, "CLAMP", "CLAMP", pFilter or "LINEAR")
+                        visit.sharedPropTex:SetTexCoord(pu1, pu2, pv1, pv2)
+                    end
+                    local pSz = (scene == "campfire") and 30 or 26
+                    local pY = (scene == "campfire") and -12 or -16
+                    visit.sharedPropTex:SetSize(pSz, pSz)
+                    visit.sharedPropTex:ClearAllPoints()
+                    visit.sharedPropTex:SetPoint("CENTER", screen, "CENTER", 0, pY)
+                    visit.sharedPropTex:Show()
+                end
+            else
+                if not va.sceneStarted then
+                    va.sceneStarted = true
+                    if animator then animator:TriggerReaction(cameo.hostReaction or "wave", midDur, 40) end
+                    vAnim:TriggerReaction(cameo.visitorReaction or "wave", midDur, 40)
+                end
+            end
+        else
+            local k = math.max(0, math.min(1, (e - midEnd) / tr))
+            hostX = baseHostX * (1 - k)
+            visitorX = baseVisitorX
+            visAlpha = 1.0 - (0.90 * k)
+            if not va.exitStarted then
+                va.exitStarted = true
+                vAnim:ClearReaction()
+                vAnim:SetFacing(-1)
+                vAnim:InvalidateTextureCache()
+                if animator and animator:GetCurrentReactionId() == cameo.hostReaction then
+                    animator:ClearReaction()
+                end
+            end
+            local pSz = (k < 0.35) and (44 + (54 - 44) * (k / 0.35)) or (54 - (54 - 18) * ((k - 0.35) / 0.65))
+            visit.showPortal(e, visitorX, 4, pSz, math.max(0.25, 0.95 * (1 - k * 0.6)))
+        end
+    end
+
+    vAnim:Advance(dt or 0)
+    local vCurId = vAnim:GetCurrentReactionId()
+    local vDef = ns.Assets.REACTIONS[vCurId]
+    local visBaseX = visitorX + visExtraX - ((isSharedPropScene and vDef and vDef.petOffsetX) or 0)
+    local visSnap = vAnim:ApplyToTextures(
+        visit.petTex,
+        nil,
+        screen,
+        visBaseX,
+        4 + visExtraY,
+        visitorX + 14,
+        24,
+        22,
+        visit.cosmeticTex,
+        56
+    )
+    if isSharedPropScene and visSnap and (visSnap.reactionId == "eat" or visSnap.reactionId == "campfire") then
+        -- Animator forces work_side/sit_side to face right; mirror the visitor toward the shared prop.
+        visit.petTex:SetTexCoord(visSnap.u2, visSnap.u1, visSnap.v1, visSnap.v2)
+        if visit.cosmeticTex and visSnap.cosmeticTexture then
+            visit.cosmeticTex:SetTexCoord(visSnap.cu2, visSnap.cu1, visSnap.cv1, visSnap.cv2)
+            local mirrorOffsetX = (visSnap.offsetX - (vDef and vDef.petOffsetX or 0)) - ns.Paperdoll.Project(visSnap.cosmeticX, 56)
+            local cosY = 4 + visExtraY + visSnap.offsetY + ns.Paperdoll.Project(visSnap.cosmeticY, 56)
+            visit.cosmeticTex:ClearAllPoints()
+            visit.cosmeticTex:SetPoint("CENTER", screen, "CENTER", visBaseX + mirrorOffsetX, cosY)
+        end
+    end
+    visit.petTex:Show()
+    if visit.petTex.SetAlpha then visit.petTex:SetAlpha(visAlpha) end
+    if visit.cosmeticTex and visit.cosmeticTex.SetAlpha then visit.cosmeticTex:SetAlpha(visAlpha) end
+
+    local hCurId = animator and animator:GetCurrentReactionId() or nil
+    local hDef = hCurId and ns.Assets.REACTIONS[hCurId] or nil
+    local hostBaseX = hostX + hostExtraX - ((isSharedPropScene and hDef and hDef.petOffsetX) or 0)
+    return hostBaseX, 4 + hostExtraY, true
+end
 local tumbleweedTex = nil
 local tumbleClock = 0
 local portalTex = nil
@@ -863,18 +1334,6 @@ function ShellUI.ToggleContextMenu(anchorFrame)
         },
     }
 
-    local targetPeer = ns.Playdate and ns.Playdate.GetTargetPeer and ns.Playdate.GetTargetPeer() or nil
-    if targetPeer then
-        table.insert(items, 3, {
-            label = "Playdate with " .. targetPeer.petName,
-            action = function()
-                if ns.Playdate then
-                    ns.Playdate.InvitePeer(targetPeer.ownerKey)
-                end
-            end,
-        })
-    end
-
     local rowH = 22
     local rowGap = 2
     local menuW = 176
@@ -1153,21 +1612,133 @@ local function buildShellFrame()
     overlayTex:SetPoint("TOPRIGHT", screen, "TOPRIGHT", -4, -4)
     overlayTex:Hide()
 
-    -- Secondary visiting companion slot for two-pet playdate cameos (#433)
-    visitorPetTex = screen:CreateTexture(nil, "ARTWORK")
-    visitorPetTex:SetSize(56, 56)
-    visitorPetTex:SetPoint("CENTER", screen, "CENTER", 58, 4)
-    visitorPetTex:Hide()
+    -- Secondary visiting companion slot & choreographed props for ambient shell visits (#436)
+    visit.screen = screen
+    visit.portalTex = screen:CreateTexture(nil, "ARTWORK", nil, -1)
+    visit.portalTex:SetSize(52, 52)
+    visit.portalTex:SetPoint("CENTER", screen, "CENTER", 26, 4)
+    visit.portalTex:Hide()
 
-    visitorCosmeticTex = screen:CreateTexture(nil, "OVERLAY", nil, 0)
-    visitorCosmeticTex:SetSize(24, 24)
-    visitorCosmeticTex:SetPoint("CENTER", screen, "CENTER", 58, 4)
-    visitorCosmeticTex:Hide()
+    visit.petTex = screen:CreateTexture(nil, "ARTWORK", nil, 0)
+    visit.petTex:SetSize(56, 56)
+    visit.petTex:SetPoint("CENTER", screen, "CENTER", 26, 4)
+    visit.petTex:Hide()
 
-    visitorOverlayTex = screen:CreateTexture(nil, "OVERLAY", nil, 1)
-    visitorOverlayTex:SetSize(22, 22)
-    visitorOverlayTex:SetPoint("CENTER", screen, "CENTER", 58, 22)
-    visitorOverlayTex:Hide()
+    visit.cosmeticTex = screen:CreateTexture(nil, "OVERLAY", nil, 0)
+    visit.cosmeticTex:SetSize(24, 24)
+    visit.cosmeticTex:SetPoint("CENTER", screen, "CENTER", 26, 4)
+    visit.cosmeticTex:Hide()
+
+    visit.overlayTex = screen:CreateTexture(nil, "OVERLAY", nil, 1)
+    visit.overlayTex:SetSize(22, 22)
+    visit.overlayTex:SetPoint("CENTER", screen, "CENTER", 26, 24)
+    visit.overlayTex:Hide()
+
+    visit.sharedPropTex = screen:CreateTexture(nil, "ARTWORK", nil, 1)
+    visit.sharedPropTex:SetSize(30, 30)
+    visit.sharedPropTex:SetPoint("CENTER", screen, "CENTER", 0, -12)
+    visit.sharedPropTex:Hide()
+
+    visit.discoCordTex = screen:CreateTexture(nil, "OVERLAY", nil, 2)
+    visit.discoCordTex:SetSize(2, 10)
+    visit.discoCordTex:SetPoint("TOP", screen, "TOP", 0, 0)
+    visit.discoCordTex:SetColorTexture(0.82, 0.66, 0.30, 0.90)
+    visit.discoCordTex:Hide()
+
+    visit.discoBallTex = screen:CreateTexture(nil, "OVERLAY", nil, 3)
+    visit.discoBallTex:SetSize(26, 26)
+    visit.discoBallTex:SetPoint("CENTER", screen, "TOP", 0, -20)
+    visit.discoBallTex:Hide()
+
+    local fleckDefs = {
+        { r = 0.30, g = 0.92, b = 1.00, bx = -32, by = -14, phase = 0.0, spdX = 1.8, spdY = 2.4 },
+        { r = 1.00, g = 0.85, b = 0.25, bx = -10, by = -6,  phase = 1.1, spdX = 2.2, spdY = 1.7 },
+        { r = 1.00, g = 0.42, b = 0.72, bx = 12,  by = -18, phase = 2.3, spdX = 1.5, spdY = 2.1 },
+        { r = 0.32, g = 0.95, b = 0.55, bx = 30,  by = -8,  phase = 3.2, spdX = 2.0, spdY = 1.9 },
+        { r = 0.76, g = 0.55, b = 1.00, bx = -20, by = 4,   phase = 4.4, spdX = 1.7, spdY = 2.3 },
+        { r = 1.00, g = 0.62, b = 0.22, bx = 18,  by = 2,   phase = 5.1, spdX = 2.3, spdY = 1.6 },
+    }
+    visit.discoFlecks = {}
+    local discoFleckTexList = {}
+    for i = 1, #fleckDefs do
+        local fd = fleckDefs[i]
+        local flTex = screen:CreateTexture(nil, "OVERLAY", nil, 2)
+        flTex:SetSize(4, 4)
+        flTex:SetColorTexture(fd.r, fd.g, fd.b, 0.50)
+        flTex:Hide()
+        visit.discoFlecks[i] = {
+            tex = flTex,
+            r = fd.r,
+            g = fd.g,
+            b = fd.b,
+            bx = fd.bx,
+            by = fd.by,
+            phase = fd.phase,
+            spdX = fd.spdX,
+            spdY = fd.spdY,
+        }
+        discoFleckTexList[i] = flTex
+    end
+
+    visit.hostBubbleBg = screen:CreateTexture(nil, "OVERLAY", nil, 3)
+    visit.hostBubbleBg:SetSize(32, 30)
+    visit.hostBubbleBg:SetPoint("CENTER", screen, "CENTER", -24, 34)
+    visit.hostBubbleBg:Hide()
+
+    visit.hostBubbleIcon = screen:CreateTexture(nil, "OVERLAY", nil, 4)
+    visit.hostBubbleIcon:SetSize(15, 15)
+    visit.hostBubbleIcon:SetPoint("CENTER", screen, "CENTER", -24, 36)
+    visit.hostBubbleIcon:Hide()
+
+    visit.visitorBubbleBg = screen:CreateTexture(nil, "OVERLAY", nil, 3)
+    visit.visitorBubbleBg:SetSize(32, 30)
+    visit.visitorBubbleBg:SetPoint("CENTER", screen, "CENTER", 24, 34)
+    visit.visitorBubbleBg:Hide()
+
+    visit.visitorBubbleIcon = screen:CreateTexture(nil, "OVERLAY", nil, 4)
+    visit.visitorBubbleIcon:SetSize(15, 15)
+    visit.visitorBubbleIcon:SetPoint("CENTER", screen, "CENTER", 24, 36)
+    visit.visitorBubbleIcon:Hide()
+
+    local hitBtn = CreateFrame("Button", nil, screen)
+    hitBtn:SetSize(56, 56)
+    hitBtn:SetPoint("CENTER", screen, "CENTER", 26, 4)
+    if hitBtn.RegisterForClicks then
+        hitBtn:RegisterForClicks("RightButtonUp")
+    end
+    hitBtn:SetScript("OnEnter", function(self)
+        if not GameTooltip or not visit.active then
+            return
+        end
+        local cameo = visit.active.cameo
+        local stageText = (cameo.stage == STAGE.BABY and "Baby") or "Adult"
+        local spInfo = (not cameo.unknownSpecies and cameo.species ~= "mystery" and ns.Species and ns.Species.Get)
+            and ns.Species.Get(cameo.species)
+            or nil
+        local spLabel = (spInfo and spInfo.name) or "Mystery Companion"
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(cameo.petName, 1, 0.88, 0.45)
+        GameTooltip:AddLine(cameo.ownerName .. "'s " .. stageText .. " " .. spLabel, 0.9, 0.93, 0.98, true)
+        GameTooltip:AddLine("Right-click to send home", 0.58, 0.86, 0.62, true)
+        GameTooltip:Show()
+    end)
+    hitBtn:SetScript("OnLeave", function(self)
+        if GameTooltip and (not GameTooltip.IsOwned or GameTooltip:IsOwned(self)) then
+            GameTooltip:Hide()
+        end
+    end)
+    hitBtn:SetScript("OnClick", function(self, button)
+        if button == "RightButton" then
+            if GameTooltip and (not GameTooltip.IsOwned or GameTooltip:IsOwned(self)) then
+                GameTooltip:Hide()
+            end
+            if ns.Playdate and ns.Playdate.SendVisitorHome then
+                ns.Playdate.SendVisitorHome()
+            end
+        end
+    end)
+    hitBtn:Hide()
+    visit.hitBtn = hitBtn
 
     -- Subtle recessed LCD inner drop shadow along top and left edges of the 3D bezel (#423)
     local topShadowAlphas = { 0.42, 0.28, 0.16, 0.08 }
@@ -1236,9 +1807,19 @@ local function buildShellFrame()
     f._petTex = petTex
     f._cosmeticTex = cosmeticTex
     f._overlayTex = overlayTex
-    f._visitorPetTex = visitorPetTex
-    f._visitorCosmeticTex = visitorCosmeticTex
-    f._visitorOverlayTex = visitorOverlayTex
+    f._visitorPortalTex = visit.portalTex
+    f._visitorPetTex = visit.petTex
+    f._visitorCosmeticTex = visit.cosmeticTex
+    f._visitorOverlayTex = visit.overlayTex
+    f._visitorHitBtn = visit.hitBtn
+    f._hostBubbleBgTex = visit.hostBubbleBg
+    f._hostBubbleIconTex = visit.hostBubbleIcon
+    f._visitorBubbleBgTex = visit.visitorBubbleBg
+    f._visitorBubbleIconTex = visit.visitorBubbleIcon
+    f._sharedPropTex = visit.sharedPropTex
+    f._discoCordTex = visit.discoCordTex
+    f._discoBallTex = visit.discoBallTex
+    f._discoFlecks = discoFleckTexList
     f._powerOffCurtainTex = powerOffCurtainTex
     f._powerLogoTex = powerLogoTex
     f._ceremonyFlashTex = ceremony.flashTex
@@ -1274,31 +1855,6 @@ local function buildShellFrame()
     f._statusJewel = statusJewel
     f._growthBarFill = growthBarFill
     f._careButtons = careButtons
-
-    -- Non-intrusive Playdate / Wave Back prompt anchored above the shell (#433)
-    playdatePrompt = CreateFrame("Frame", nil, f)
-    playdatePrompt:SetSize(224, 48)
-    playdatePrompt:SetPoint("BOTTOM", f, "TOP", 0, 4)
-    ns.ThemeUI.ApplyCardChrome(playdatePrompt, true)
-    playdatePromptTitle = playdatePrompt:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    playdatePromptTitle:SetPoint("TOPLEFT", playdatePrompt, "TOPLEFT", 8, -6)
-    playdatePromptTitle:SetPoint("TOPRIGHT", playdatePrompt, "TOPRIGHT", -24, -6)
-    playdatePromptTitle:SetJustifyH("LEFT")
-
-    local dismissBtn = ns.ThemeUI.CreateButton(playdatePrompt, 18, 18, "x", "default", function()
-        if ns.Playdate then ns.Playdate.DismissPendingInvite() end
-    end)
-    dismissBtn:SetPoint("TOPRIGHT", playdatePrompt, "TOPRIGHT", -4, -4)
-
-    playdateAcceptBtn = ns.ThemeUI.CreateButton(playdatePrompt, 86, 20, "Wave Back", "primary", function()
-        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-        if ns.Playdate then ns.Playdate.AcceptPendingInvite() end
-    end)
-    playdateAcceptBtn:SetPoint("BOTTOMRIGHT", playdatePrompt, "BOTTOMRIGHT", -6, 5)
-    playdatePrompt:Hide()
-    f._playdatePrompt = playdatePrompt
-    f._playdatePromptTitle = playdatePromptTitle
-    f._playdateAcceptBtn = playdateAcceptBtn
 
     -- 3 curved Tamagotchi buttons aligned over shell.tga crimson buttons (disabled while Egg)
     createShellButton(f, -40, -78, 28, "Snack", "+Fullness", function()
@@ -1557,6 +2113,9 @@ local function buildShellFrame()
                 hadCareThrottle = hasThrottle
                 ShellUI.Refresh()
             end
+            if ns.Playdate and ns.Playdate.Tick then
+                ns.Playdate.Tick(1.0, now)
+            end
         end
         if backdropFade and screenBgFadeTex then
             backdropFade.elapsed = backdropFade.elapsed + (dt or 0)
@@ -1632,65 +2191,22 @@ local function buildShellFrame()
         if not roamHidden then
             if tumbleweedTex then tumbleweedTex:Hide() end
             local hostX = 0
+            local hostY = 4
+            local suppressHostOverlay = false
             local handledCeremony, ceremonySnap = ceremony.step(dt or 0, activePet, screen)
             if handledCeremony then
                 snap = ceremonySnap
             else
-                if visitorCameo and visitorAnimator and visitorPetTex then
-                    visitorCameo.elapsed = visitorCameo.elapsed + (dt or 0)
-                    local e = visitorCameo.elapsed
-                    local dur = visitorCameo.cameo.duration or 6.0
-                    local tr = CAMEO_TRANSITION_SECONDS
-                    if e >= dur then
-                        ShellUI.StopVisitorCameo()
-                        if ns.Playdate and ns.Playdate.OnCameoFinished then
-                            ns.Playdate.OnCameoFinished()
-                        end
-                    else
-                        local visitorX = 24
-                        if e < tr then
-                            local k = e / tr
-                            hostX = math.floor(-24 * k + 0.5)
-                            visitorX = math.floor(58 + (24 - 58) * k + 0.5)
-                            visitorAnimator:SetFacing(-1)
-                            visitorAnimator:SetBaseState("walk")
-                        elseif e < (dur - tr) then
-                            hostX = -24
-                            visitorX = 24
-                            animator:SetFacing(1)
-                            visitorAnimator:SetFacing(-1)
-                            if not visitorCameo.sceneStarted then
-                                visitorCameo.sceneStarted = true
-                                local sceneDur = math.max(1.0, dur - (tr * 2))
-                                animator:TriggerReaction(visitorCameo.cameo.hostReaction or "wave", sceneDur)
-                                visitorAnimator:TriggerReaction(visitorCameo.cameo.visitorReaction or "wave", sceneDur)
-                            end
-                        else
-                            local k = (e - (dur - tr)) / tr
-                            hostX = math.floor(-24 * (1 - k) + 0.5)
-                            visitorX = math.floor(24 + (58 - 24) * k + 0.5)
-                            if not visitorCameo.exitStarted then
-                                visitorCameo.exitStarted = true
-                                visitorAnimator:ClearReaction()
-                                visitorAnimator:SetFacing(1)
-                                visitorAnimator:SetBaseState("walk")
-                            end
-                        end
-                        visitorAnimator:Advance(dt or 0)
-                        visitorPetTex:Show()
-                        -- 56px visitor sprite: project worn gear linearly via Paperdoll (#469)
-                        visitorAnimator:ApplyToTextures(visitorPetTex, visitorOverlayTex, screen, visitorX, 4, visitorX + 14, 24, 22, visitorCosmeticTex, 56)
-                    end
+                if visit.active then
+                    hostX, hostY, suppressHostOverlay = visit.step(dt or 0, activePet)
                 end
-                snap = animator:ApplyToTextures(petTex, overlayTex, screen, hostX, 4, hostX + 38, 26, 26, cosmeticTex)
+                local hostOv = suppressHostOverlay and nil or overlayTex
+                snap = animator:ApplyToTextures(petTex, hostOv, screen, hostX, hostY, hostX + 38, 26, 26, cosmeticTex)
             end
         elseif shellPortal then
             if tumbleweedTex then tumbleweedTex:Hide() end
         else
             stepTumbleweed(dt)
-        end
-        if playdatePrompt and playdatePrompt:IsShown() and ns.Playdate and not ns.Playdate.GetPendingInvite() then
-            playdatePrompt:Hide()
         end
         stepRuneGlow(dt, activePet)
         if powerOnState then
@@ -1967,6 +2483,13 @@ function ShellUI.SetMinimized(minimized)
     settings.minimized = minimized == true
     if settings.minimized then
         ceremony.cancel(true)
+        if visit.active then
+            if ns.Playdate and ns.Playdate.CancelActiveCameo then
+                ns.Playdate.CancelActiveCameo()
+            else
+                ShellUI.StopVisitorCameo()
+            end
+        end
     end
     if not shellFrame or not badgeFrame then
         return
@@ -1990,6 +2513,13 @@ function ShellUI.Hide()
     userHidden = true
     clearShellPortal()
     ceremony.cancel(true)
+    if visit.active then
+        if ns.Playdate and ns.Playdate.CancelActiveCameo then
+            ns.Playdate.CancelActiveCameo()
+        else
+            ShellUI.StopVisitorCameo()
+        end
+    end
     ShellUI.HideContextMenu()
     if shellFrame then shellFrame:Hide() end
     if badgeFrame then badgeFrame:Hide() end
@@ -2101,7 +2631,7 @@ function ShellUI.PlayStageCeremony(kind, pet, opts)
     end
 
     cancelPowerOnSequence(false)
-    if visitorCameo then
+    if visit.active then
         if ns.Playdate and ns.Playdate.CancelActiveCameo then
             ns.Playdate.CancelActiveCameo()
         else
@@ -2177,7 +2707,7 @@ function ShellUI.SetRoamHidden(hidden)
     if roamHidden then
         ceremony.cancel(true)
     end
-    if roamHidden and visitorCameo then
+    if roamHidden and visit.active then
         if ns.Playdate and ns.Playdate.CancelActiveCameo then
             ns.Playdate.CancelActiveCameo()
         else
@@ -2437,60 +2967,108 @@ function ShellUI.Refresh()
     end
 end
 
+---@return boolean
+function ShellUI.CanHostVisit()
+    if not shellFrame or userHidden or inCombatState then
+        return false
+    end
+    local settings = ns.Store and ns.Store.GetSettings and ns.Store.GetSettings() or nil
+    if settings and settings.minimized == true then
+        return false
+    end
+    if ShellUI.IsPowerOnActive() or ShellUI.IsCeremonyActive() then
+        return false
+    end
+    if ns.Hooks and ns.Hooks.IsDead and ns.Hooks.IsDead() == true then
+        return false
+    end
+    return true
+end
+
 ---@param cameo AzerotchiPlaydateCameo
 function ShellUI.StartVisitorCameo(cameo)
     if not shellFrame or type(cameo) ~= "table" then
         return
     end
-    visitorAnimator = ns.Animator.Create({
+    visit.hideProps()
+    visit.animator = ns.Animator.Create({
         species = cameo.species,
         stage = cameo.stage,
         facing = -1,
     })
-    visitorAnimator.useCosmeticOverride = true
-    visitorAnimator.equippedCosmetic = cameo.cosmetic
-    visitorCameo = {
+    visit.animator.useCosmeticOverride = true
+    visit.animator.equippedCosmetic = cameo.cosmetic
+    visit.active = {
         cameo = cameo,
         elapsed = 0,
         sceneStarted = false,
         exitStarted = false,
+        dismissing = false,
+        dismissElapsed = 0,
+        lastBeatIdx = 0,
+        rpsPhase = 0,
     }
-    if visitorPetTex then
-        visitorPetTex:Show()
+    local baseVisitorX = (cameo.scene == "snack" or cameo.scene == "campfire") and 28 or 26
+    visit.showPortal(0, baseVisitorX, 4, 18, 0.95)
+    if visit.petTex then
+        if visit.petTex.SetAlpha then visit.petTex:SetAlpha(0.15) end
+        visit.petTex:Show()
+    end
+    if visit.hitBtn and visit.screen then
+        visit.hitBtn:ClearAllPoints()
+        visit.hitBtn:SetPoint("CENTER", visit.screen, "CENTER", baseVisitorX, 4)
+        visit.hitBtn:Show()
+    end
+end
+
+function ShellUI.DismissVisitorCameo()
+    local va = visit.active
+    if not va or va.dismissing then
+        return
+    end
+    va.dismissing = true
+    va.dismissElapsed = 0
+    visit.hideProps()
+    if visit.hitBtn then
+        visit.hitBtn:Hide()
+    end
+    if visit.animator then
+        visit.animator:ClearReaction()
+        visit.animator:SetFacing(-1)
+        visit.animator:TriggerReaction("wave", visit.DISMISS_WAVE_SECONDS, 40)
+    end
+    if animator then
+        if animator:GetCurrentReactionId() == va.cameo.hostReaction then
+            animator:ClearReaction()
+        end
+        animator:SetFacing(1)
     end
 end
 
 function ShellUI.StopVisitorCameo()
-    visitorCameo = nil
-    visitorAnimator = nil
-    if visitorPetTex then visitorPetTex:Hide() end
-    if visitorCosmeticTex then visitorCosmeticTex:Hide() end
-    if visitorOverlayTex then visitorOverlayTex:Hide() end
+    visit.active = nil
+    visit.animator = nil
+    visit.hideProps()
+    if visit.hitBtn then
+        visit.hitBtn:Hide()
+    end
+    if visit.petTex then
+        visit.petTex:Hide()
+        if visit.petTex.SetAlpha then visit.petTex:SetAlpha(1) end
+    end
+    if visit.cosmeticTex then
+        visit.cosmeticTex:Hide()
+        if visit.cosmeticTex.SetAlpha then visit.cosmeticTex:SetAlpha(1) end
+    end
+    if visit.overlayTex then
+        visit.overlayTex:Hide()
+    end
+    if animator then
+        animator:InvalidateTextureCache()
+    end
 end
 
 ---@return boolean
 function ShellUI.IsVisitorCameoActive()
-    return visitorCameo ~= nil
-end
-
-function ShellUI.RefreshPlaydatePrompt()
-    if not playdatePrompt then
-        return
-    end
-    local inv = ns.Playdate and ns.Playdate.GetPendingInvite and ns.Playdate.GetPendingInvite() or nil
-    if not inv or inCombatState then
-        playdatePrompt:Hide()
-        return
-    end
-    if playdatePromptTitle then
-        if inv.kind == "wave" then
-            playdatePromptTitle:SetText("|cffffd166" .. inv.ownerName .. "'s " .. inv.petName .. "|r waved!")
-        else
-            playdatePromptTitle:SetText("|cffffd166" .. inv.ownerName .. "'s " .. inv.petName .. "|r wants to play!")
-        end
-    end
-    if playdateAcceptBtn and playdateAcceptBtn._txt then
-        playdateAcceptBtn._txt:SetText(inv.kind == "wave" and "Wave Back" or "Accept")
-    end
-    playdatePrompt:Show()
+    return visit.active ~= nil
 end

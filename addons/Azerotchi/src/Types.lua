@@ -7,14 +7,15 @@
 ---@alias AzerotchiEggChoice AzerotchiSpeciesId|"mystery"
 ---@alias AzerotchiMoodState "grumpy"|"sleepy"|"hungry"|"happy"|"content"
 ---@alias AzerotchiAnimRow "idle"|"happy"|"eat"|"sleep"|"scared"|"grumpy"|"walk"|"emote"|"work_side"|"walk_side"|"sit_side"|"fly_side"|"idle_back"|"dance"|"death"|"spirit"|"idle_look"|"idle_stretch"|"idle_fidget"|"idle_groom"
----@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"|"campfire"|"wind"|"lifering"|"bubbles"|"stealth"|"hearth"|"mail"|"coin"|"gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"|"food_bowl"|"water_bowl"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"craft_smith_2"|"craft_tailor_2"|"craft_alchemy_2"|"craft_cooking_2"|"craft_engineer_2"|"craft_enchant_2"|"gather_mining"|"gather_herb"|"gather_skinning"|"gather_mining_2"|"gather_herb_2"|"gather_skinning_2"|"holiday_winter_hat"|"holiday_gingerbread"|"tumbleweed"|"tumbleseaweed"|"tumblesnowball"|"tumbleember"|"portal_1"|"portal_2"|"rotate_arrow"|"hearth_flame"|"spirit_wisp"|"spooky_mist"|"lock_closed"
+---@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"|"campfire"|"wind"|"lifering"|"bubbles"|"stealth"|"hearth"|"mail"|"coin"|"gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"|"food_bowl"|"water_bowl"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"craft_smith_2"|"craft_tailor_2"|"craft_alchemy_2"|"craft_cooking_2"|"craft_engineer_2"|"craft_enchant_2"|"gather_mining"|"gather_herb"|"gather_skinning"|"gather_mining_2"|"gather_herb_2"|"gather_skinning_2"|"holiday_winter_hat"|"holiday_gingerbread"|"tumbleweed"|"tumbleseaweed"|"tumblesnowball"|"tumbleember"|"portal_1"|"portal_2"|"rotate_arrow"|"hearth_flame"|"spirit_wisp"|"spooky_mist"|"lock_closed"|"chat_bubble"|"rps_rock"|"rps_paper"|"rps_scissors"|"disco_ball"
 ---@alias AzerotchiBackdropId "forest"|"inn"|"snow"|"dungeon"|"sky"|"ocean"|"underwater"|"camp"|"desert"|"jungle"|"spooky"|"volcanic"|"coastal"|"graveyard"
 ---@alias AzerotchiRoamPerchMode "multi"|"actionbar"|"bottom"
 ---@alias AzerotchiCombatShellMode "stay"|"fade"|"minimize"|"hide"
 ---@alias AzerotchiHolidayId "winter_veil"
 ---@alias AzerotchiHolidayMode "auto"|"winter_veil"|"off"
 ---@alias AzerotchiSocialMode "all"|"party"|"off"
----@alias AzerotchiPlaydateScene "wave"|"snack"|"dance"|"campfire"
+---@alias AzerotchiRpsOutcome "win"|"loss"|"tie"
+---@alias AzerotchiPlaydateScene "chat"|"rps"|"dance"|"snack"|"campfire"
 ---@alias AzerotchiSoundCue "button"|"nap"|"celebrate"|"fanfare"|"evolve"|"voice_egg"|"campfire"|"winter_veil"|"portal_out"|"portal_in"|"power_on"
 ---@alias AzerotchiVoiceMood "happy"|"sad"|"grumpy"|"annoyed"|"sick"|"eat"|"drink"|"hop"
 ---@alias AzerotchiSoundChannel "SFX"|"Dialog"|"Master"
@@ -138,6 +139,11 @@
 ---@field socialTreatsSent? integer
 ---@field socialCampfires? integer
 ---@field socialCrossSpecies? integer
+---@field socialChats? integer
+---@field socialSnacks? integer
+---@field socialDances? integer
+---@field socialRpsPlayed? integer
+---@field socialRpsWins? integer
 
 ---@class AzerotchiPet
 ---@field id string
@@ -234,6 +240,19 @@
 ---@field firstPetName string
 ---@field earnedBy table<string, AzerotchiMilestoneEarner>
 
+---@class AzerotchiGuestbookEntry
+---@field ownerKey string
+---@field ownerName string
+---@field petName string
+---@field species AzerotchiEggChoice
+---@field unknownSpecies? boolean
+---@field stage AzerotchiStage
+---@field cosmetic? string
+---@field visitCount integer
+---@field lastScene AzerotchiPlaydateScene
+---@field lastOutcome? AzerotchiRpsOutcome
+---@field lastVisitAt number
+
 ---@class AzerotchiDB
 ---@field version integer
 ---@field nextPetNum integer
@@ -247,6 +266,7 @@
 ---@field milestones table<string, AzerotchiMilestoneRecord>
 ---@field releasedPets? AzerotchiReleasedPet[]
 ---@field socialPlaymates table<string, integer>
+---@field socialGuestbook AzerotchiGuestbookEntry[]
 
 ---@type AzerotchiDB?
 AzerotchiDB = nil
@@ -316,6 +336,7 @@ AzerotchiDB = nil
 ---@field MAX_LOG_ENTRIES integer
 ---@field MAX_NAME_LENGTH integer
 ---@field MAX_PETS_PER_CHAR integer
+---@field MAX_GUESTBOOK_ENTRIES integer
 ---@field DAYCARE_RECOVERY_PER_HOUR number
 ---@field POWER_ON_ABSENCE_SECONDS integer
 ---@field Now fun(): number
@@ -368,6 +389,9 @@ AzerotchiDB = nil
 ---@field SetEquippedShellFinish fun(finishId?: AzerotchiShellFinishId, pet?: AzerotchiPet): boolean
 ---@field RecordSocialPlaymate fun(ownerKey?: string, now?: number): boolean
 ---@field GetUniquePlaymateCount fun(): integer
+---@field RecordGuestbookVisit fun(peer?: AzerotchiPeerInfo, scene: AzerotchiPlaydateScene, outcome?: AzerotchiRpsOutcome, now?: number): AzerotchiGuestbookEntry?
+---@field GetGuestbookEntries fun(): AzerotchiGuestbookEntry[]
+---@field GetGuestbookEntry fun(ownerKey?: string): AzerotchiGuestbookEntry?
 ---@field Reset fun(now?: number): AzerotchiDB
 
 ---@class AzerotchiCommandsModule
@@ -728,8 +752,9 @@ AzerotchiDB = nil
 ---@field HideContextMenu fun()
 ---@field StartVisitorCameo fun(cameo: AzerotchiPlaydateCameo)
 ---@field StopVisitorCameo fun()
+---@field DismissVisitorCameo fun()
+---@field CanHostVisit fun(): boolean
 ---@field IsVisitorCameoActive fun(): boolean
----@field RefreshPlaydatePrompt fun()
 ---@field SetRoamHidden fun(hidden: boolean)
 ---@field PlayPortalEffect fun(direction: "out"|"in")
 ---@field IsPortalActive fun(): boolean
@@ -777,9 +802,6 @@ AzerotchiDB = nil
 ---@field IsCeremonyActive fun(): boolean
 ---@field ClearReactionIf fun(expectedReaction: AzerotchiReactionId, persistentOnly?: boolean)
 ---@field Step fun(dt: number)
----@field StartVisitorCameo fun(cameo: AzerotchiPlaydateCameo)
----@field StopVisitorCameo fun()
----@field IsVisitorCameoActive fun(): boolean
 ---@field Refresh fun()
 ---@field GetAnimator fun(): AzerotchiAnimatorInstance?
 ---@field IsPortalActive fun(): boolean
@@ -1073,6 +1095,8 @@ AzerotchiDB = nil
 ---@field channel string
 ---@field inGroup boolean
 ---@field inGuild boolean
+---@field inFriends boolean
+---@field bnetGameAccountID? number
 ---@field species AzerotchiEggChoice
 ---@field unknownSpecies boolean
 ---@field stage AzerotchiStage
@@ -1090,6 +1114,7 @@ AzerotchiDB = nil
 ---@field HEARTBEAT_INTERVAL_SECONDS number
 ---@field BROADCAST_COOLDOWN_SECONDS number
 ---@field WHISPER_COOLDOWN_SECONDS number
+---@field FRIEND_PING_COOLDOWN_SECONDS number
 ---@field INBOUND_PEER_COOLDOWN_SECONDS number
 ---@field MAX_MESSAGE_BYTES integer
 ---@field GetSocialMode fun(): AzerotchiSocialMode
@@ -1102,15 +1127,30 @@ AzerotchiDB = nil
 ---@field GetPeerCount fun(now?: number): integer
 ---@field RegisterMessageHandler fun(msgType: string, fn: fun(ownerKey: string, fields: string[], channel: string, ts: number))
 ---@field SendPacket fun(channel: "PARTY"|"RAID"|"GUILD"|"WHISPER", msgType: string, fields?: string[], target?: string, now?: number, opts?: { force?: boolean, monoNow?: number }): boolean
+---@field SendPeerPacket fun(ownerKey: string, msgType: string, fields?: string[], now?: number, opts?: { force?: boolean, monoNow?: number }): boolean
 ---@field BuildPresenceFields fun(pet?: AzerotchiPet): string[]?
 ---@field BroadcastPresence fun(channel: "PARTY"|"RAID"|"GUILD", now?: number, force?: boolean, monoNow?: number): boolean
+---@field RefreshFriendsPresence fun(now?: number, force?: boolean, monoNow?: number): integer
 ---@field BroadcastAll fun(now?: number, force?: boolean, monoNow?: number): integer
 ---@field SendBye fun(now?: number): integer
 ---@field HandleAddonMessage fun(prefix: any, text: any, channel: any, sender: any, now?: number, monoNow?: number): boolean
+---@field HandleBNetAddonMessage fun(prefix: any, text: any, channel: any, senderID: any, now?: number, monoNow?: number): boolean
 ---@field OnSocialModeChanged fun()
 ---@field HandleEvent fun(event: string, ...: any)
 ---@field Init fun(): boolean
 ---@field ResetStateForTest fun()
+
+---@class AzerotchiChatBeat
+---@field speaker "host"|"visitor"|"both"
+---@field icon AzerotchiOverlayId
+
+---@class AzerotchiRpsPlan
+---@field tiedFirst boolean
+---@field hostMove1 AzerotchiOverlayId
+---@field visitorMove1 AzerotchiOverlayId
+---@field hostMove2? AzerotchiOverlayId
+---@field visitorMove2? AzerotchiOverlayId
+---@field outcome AzerotchiRpsOutcome
 
 ---@class AzerotchiPlaydateCameo
 ---@field ownerKey string
@@ -1121,43 +1161,41 @@ AzerotchiDB = nil
 ---@field petName string
 ---@field cosmetic? string
 ---@field scene AzerotchiPlaydateScene
+---@field seed integer
 ---@field duration number
 ---@field hostReaction AzerotchiReactionId
 ---@field visitorReaction AzerotchiReactionId
 ---@field startedAt number
-
----@class AzerotchiPlaydateInvite
----@field ownerKey string
----@field ownerName string
----@field petName string
----@field kind "wave"|"invite"
----@field scene AzerotchiPlaydateScene
----@field peer AzerotchiPeerInfo
----@field receivedAt number
----@field expiresAt number
+---@field resumeRoamAfter boolean
+---@field dismissedEarly? boolean
+---@field chatBeats? AzerotchiChatBeat[]
+---@field rpsPlan? AzerotchiRpsPlan
 
 ---@class AzerotchiPlaydateModule
----@field INVITE_TTL_SECONDS number
----@field ACTION_COOLDOWN_SECONDS number
----@field SOCIAL_INTERACTION_COOLDOWN_SECONDS number
+---@field VISIT_MIN_INTERVAL_SECONDS number
+---@field VISIT_MAX_INTERVAL_SECONDS number
+---@field CAMPFIRE_VISIT_MIN_SECONDS number
+---@field CAMPFIRE_VISIT_MAX_SECONDS number
+---@field RETRY_DELAY_SECONDS number
+---@field INBOUND_VISIT_COOLDOWN_SECONDS number
+---@field POST_VISIT_COOLDOWN_SECONDS number
 ---@field JOURNAL_DEDUPE_SECONDS number
----@field REMOTE_BOOP_MOOD_GAIN number
----@field REMOTE_TREAT_FULLNESS_GAIN number
----@field REMOTE_TREAT_MOOD_GAIN number
+---@field VISIT_MOOD_GAIN number
+---@field SNACK_FULLNESS_GAIN number
 ---@field SCENES table<AzerotchiPlaydateScene, { duration: number, hostReaction: AzerotchiReactionId, visitorReaction: AzerotchiReactionId, label: string }>
+---@field IsStageEligible fun(stage?: AzerotchiStage): boolean
+---@field GetEligiblePeers fun(now?: number): AzerotchiPeerInfo[]
 ---@field CanStartPlaydate fun(): boolean
----@field GetTargetPeer fun(now?: number): AzerotchiPeerInfo?
----@field GetPendingInvite fun(): AzerotchiPlaydateInvite?
+---@field BuildCameoPlan fun(scene: AzerotchiPlaydateScene, seed: number, isInboundSync?: boolean): { seed: integer, chatBeats?: AzerotchiChatBeat[], rpsPlan?: AzerotchiRpsPlan }
 ---@field GetActiveCameo fun(): AzerotchiPlaydateCameo?
 ---@field CancelActiveCameo fun()
----@field DismissPendingInvite fun()
+---@field StartVisit fun(peer: AzerotchiPeerInfo, opts?: { scene?: AzerotchiPlaydateScene, seed?: integer, now?: number, syncPeer?: boolean, isInboundSync?: boolean }): boolean
 ---@field StartLocalCameo fun(peer: AzerotchiPeerInfo, scene?: AzerotchiPlaydateScene, now?: number): boolean
----@field BoopPeer fun(ownerKey: string, now?: number): boolean
----@field TreatPeer fun(ownerKey: string, now?: number): boolean
----@field WavePeer fun(ownerKey: string, now?: number): boolean
----@field WaveTarget fun(now?: number): boolean
----@field InvitePeer fun(ownerKey: string, scene?: AzerotchiPlaydateScene, now?: number): boolean
----@field AcceptPendingInvite fun(now?: number): boolean
+---@field SendVisitorHome fun(now?: number): boolean
+---@field TriggerRandomVisit fun(now?: number, seedOverride?: number): boolean
+---@field Tick fun(dt?: number, now?: number)
+---@field GetNextVisitAt fun(): number?
+---@field SetNextVisitAtForTest fun(ts?: number)
 ---@field OnCameoFinished fun(now?: number)
 ---@field Init fun()
 ---@field ResetStateForTest fun()
@@ -1167,8 +1205,8 @@ AzerotchiDB = nil
 ---@field InitTooltipHook fun()
 ---@field OnTooltipUnit fun(tooltip: any, data?: any)
 ---@field SetPanelVisible fun(shown: boolean)
----@field SetScopeFilter fun(scope: "all"|"group"|"guild")
----@field GetScopeFilter fun(): "all"|"group"|"guild"
+---@field SetScopeFilter fun(scope: "all"|"friends"|"group"|"guild"|"guestbook")
+---@field GetScopeFilter fun(): "all"|"friends"|"group"|"guild"|"guestbook"
 ---@field SetScrollOffset fun(offset: integer)
 ---@field GetScrollOffset fun(): integer
 ---@field Refresh fun()

@@ -13,13 +13,14 @@ ns.PlaymatesUI = PlaymatesUI
 
 local VISIBLE_ROWS = 6
 local ROW_W = 552
-local ROW_H = 54
-local ROW_GAP = 6
-local LIST_TOP_Y = -42
+local ROW_H = 52
+local ROW_GAP = 5
+local LIST_TOP_Y = -58
 local SCROLL_TRACK_H = (VISIBLE_ROWS * ROW_H) + ((VISIBLE_ROWS - 1) * ROW_GAP)
 
 local frame = nil
 local countFS = nil
+local statsFS = nil
 local emptyFS = nil
 local filterBtns = {}
 local rows = {}
@@ -27,21 +28,23 @@ local updateScrollThumb = nil
 local tooltipHooked = false
 local eventsWired = false
 
----@type "all"|"group"|"guild"
+---@type "all"|"friends"|"group"|"guild"|"guestbook"
 local scopeFilter = "all"
 local scrollOffset = 0
----@type AzerotchiPeerInfo[]
-local filteredPeers = {}
+---@type { peer?: AzerotchiPeerInfo, gbEntry?: AzerotchiGuestbookEntry, isGuestbook: boolean }[]
+local filteredItems = {}
 
----@param peer AzerotchiPeerInfo
+---@param stage AzerotchiStage
+---@param species AzerotchiEggChoice
+---@param unknownSpecies? boolean
 ---@return string stageText, string spLabel
-local function describePeerCompanion(peer)
-    local stageText = (peer.stage == STAGE.EGG and "Egg")
-        or (peer.stage == STAGE.BABY and "Baby")
+local function describeCompanion(stage, species, unknownSpecies)
+    local stageText = (stage == STAGE.EGG and "Egg")
+        or (stage == STAGE.BABY and "Baby")
         or "Adult"
     local spLabel = "Mystery Companion"
-    if not peer.unknownSpecies and peer.species ~= "mystery" and ns.Species and ns.Species.Get then
-        local sp = ns.Species.Get(peer.species)
+    if not unknownSpecies and species ~= "mystery" and ns.Species and ns.Species.Get then
+        local sp = ns.Species.Get(species)
         if sp and sp.name then
             spLabel = sp.name
         end
@@ -50,14 +53,26 @@ local function describePeerCompanion(peer)
 end
 
 ---@param peer AzerotchiPeerInfo
+---@return string stageText, string spLabel
+local function describePeerCompanion(peer)
+    return describeCompanion(peer.stage, peer.species, peer.unknownSpecies)
+end
+
+---@param peer AzerotchiPeerInfo
 ---@return string
 local function formatScopeLabel(peer)
-    if peer.inGroup and peer.inGuild then
-        return (peer.channel == "RAID") and "Raid & Guild" or "Party & Guild"
-    elseif peer.inGroup then
-        return (peer.channel == "RAID") and "Raid" or "Party"
-    elseif peer.inGuild then
-        return "Guild"
+    local parts = {}
+    if peer.inFriends then
+        parts[#parts + 1] = "Friend"
+    end
+    if peer.inGroup then
+        parts[#parts + 1] = (peer.channel == "RAID") and "Raid" or "Party"
+    end
+    if peer.inGuild then
+        parts[#parts + 1] = "Guild"
+    end
+    if #parts > 0 then
+        return table.concat(parts, " & ")
     end
     if peer.channel == "RAID" then
         return "Raid"
@@ -65,8 +80,35 @@ local function formatScopeLabel(peer)
         return "Party"
     elseif peer.channel == "GUILD" then
         return "Guild"
+    elseif peer.channel == "BNET" or peer.channel == "WHISPER" then
+        return "Friend"
     end
     return "Nearby"
+end
+
+---@param scene? AzerotchiPlaydateScene
+---@param outcome? AzerotchiRpsOutcome
+---@return string
+local function formatLastScene(scene, outcome)
+    if scene == "chat" then
+        return "Icon Chat"
+    elseif scene == "rps" then
+        if outcome == "win" then
+            return "RPS (Won!)"
+        elseif outcome == "loss" then
+            return "RPS (Lost)"
+        elseif outcome == "tie" then
+            return "RPS (Tie)"
+        end
+        return "RPS"
+    elseif scene == "dance" then
+        return "Disco Party"
+    elseif scene == "snack" then
+        return "Shared Snack"
+    elseif scene == "campfire" then
+        return "Campfire"
+    end
+    return "Visit"
 end
 
 ---@param peer AzerotchiPeerInfo
@@ -74,6 +116,8 @@ end
 local function matchesScope(peer)
     if scopeFilter == "all" then
         return true
+    elseif scopeFilter == "friends" then
+        return peer.inFriends == true
     elseif scopeFilter == "group" then
         return peer.inGroup == true
     elseif scopeFilter == "guild" then
@@ -83,12 +127,15 @@ local function matchesScope(peer)
 end
 
 ---@param entry table
-local function applyPeerIcon(entry, peer)
+---@param stage AzerotchiStage
+---@param species AzerotchiEggChoice
+---@param unknownSpecies? boolean
+local function applyCompanionIcon(entry, stage, species, unknownSpecies)
     if not entry.icon or not ns.Assets then
         return
     end
-    if peer.stage == STAGE.EGG or peer.unknownSpecies or peer.species == "mystery" then
-        local sp = (peer.unknownSpecies and "mystery") or peer.species
+    if stage == STAGE.EGG or unknownSpecies or species == "mystery" then
+        local sp = (unknownSpecies and "mystery") or species
         local tex, u1, u2, v1, v2, eFilter = ns.Assets.GetEggTexCoords(sp, 1)
         if tex then
             entry.icon:SetTexture(tex, "CLAMP", "CLAMP", eFilter or "NEAREST")
@@ -96,9 +143,9 @@ local function applyPeerIcon(entry, peer)
             entry.icon:Show()
         end
     else
-        local st = (peer.stage == STAGE.ADULT) and "adult" or "baby"
+        local st = (stage == STAGE.ADULT) and "adult" or "baby"
         ---@type AzerotchiSpeciesId
-        local spId = peer.species --[[@as AzerotchiSpeciesId]]
+        local spId = species --[[@as AzerotchiSpeciesId]]
         local tex, u1, u2, v1, v2, pFilter = ns.Assets.GetPetTexCoords(spId, st, "idle", 1, false)
         if tex then
             entry.icon:SetTexture(tex, "CLAMP", "CLAMP", pFilter or "NEAREST")
@@ -117,28 +164,38 @@ local function createRow(parent, slotIndex)
     local bg, border = ns.ThemeUI.ApplyCardChrome(row, false)
 
     local iconSocketBorder = row:CreateTexture(nil, "BORDER")
-    iconSocketBorder:SetSize(40, 40)
+    iconSocketBorder:SetSize(38, 38)
     iconSocketBorder:SetPoint("LEFT", row, "LEFT", 7, 0)
     iconSocketBorder:SetColorTexture(0.45, 0.36, 0.22, 0.85)
 
     local iconSocket = row:CreateTexture(nil, "ARTWORK")
-    iconSocket:SetSize(36, 36)
+    iconSocket:SetSize(34, 34)
     iconSocket:SetPoint("CENTER", iconSocketBorder, "CENTER", 0, 0)
     iconSocket:SetColorTexture(0.06, 0.05, 0.04, 0.96)
 
     local icon = row:CreateTexture(nil, "OVERLAY")
-    icon:SetSize(32, 32)
+    icon:SetSize(30, 30)
     icon:SetPoint("CENTER", iconSocket, "CENTER", 0, 0)
 
     local nameFS = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    nameFS:SetPoint("TOPLEFT", iconSocketBorder, "TOPRIGHT", 10, -3)
-    nameFS:SetPoint("RIGHT", row, "RIGHT", -232, 0)
+    nameFS:SetPoint("TOPLEFT", iconSocketBorder, "TOPRIGHT", 10, -2)
+    nameFS:SetPoint("RIGHT", row, "RIGHT", -186, 0)
     nameFS:SetJustifyH("LEFT")
 
     local subFS = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     subFS:SetPoint("TOPLEFT", nameFS, "BOTTOMLEFT", 0, -4)
-    subFS:SetPoint("RIGHT", row, "RIGHT", -232, 0)
+    subFS:SetPoint("RIGHT", row, "RIGHT", -186, 0)
     subFS:SetJustifyH("LEFT")
+
+    local rightTopFS = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    rightTopFS:SetPoint("TOPLEFT", row, "TOPRIGHT", -182, -10)
+    rightTopFS:SetPoint("TOPRIGHT", row, "TOPRIGHT", -10, -10)
+    rightTopFS:SetJustifyH("RIGHT")
+
+    local rightSubFS = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    rightSubFS:SetPoint("TOPLEFT", rightTopFS, "BOTTOMLEFT", 0, -4)
+    rightSubFS:SetPoint("TOPRIGHT", rightTopFS, "BOTTOMRIGHT", 0, -4)
+    rightSubFS:SetJustifyH("RIGHT")
 
     local entry = {
         frame = row,
@@ -148,59 +205,11 @@ local function createRow(parent, slotIndex)
         icon = icon,
         nameFS = nameFS,
         subFS = subFS,
+        rightTopFS = rightTopFS,
+        rightSubFS = rightSubFS,
         ---@type AzerotchiPeerInfo?
         peer = nil,
     }
-
-    local playdateBtn = ns.ThemeUI.CreateButton(row, 66, 22, "Playdate", "primary", function()
-        ---@type AzerotchiPeerInfo?
-        local peer = entry.peer
-        if not peer or not ns.Playdate then return end
-        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-        local sent = ns.Playdate.InvitePeer(peer.ownerKey)
-        if sent and ns.Print then
-            ns.Print("Invited " .. peer.ownerName .. "'s " .. peer.petName .. " to a playdate!")
-        end
-    end)
-    playdateBtn:SetPoint("RIGHT", row, "RIGHT", -8, 0)
-
-    local waveBtn = ns.ThemeUI.CreateButton(row, 48, 22, "Wave", "default", function()
-        ---@type AzerotchiPeerInfo?
-        local peer = entry.peer
-        if not peer or not ns.Playdate then return end
-        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-        ns.Playdate.WavePeer(peer.ownerKey)
-    end)
-    waveBtn:SetPoint("RIGHT", playdateBtn, "LEFT", -4, 0)
-
-    local treatBtn = ns.ThemeUI.CreateButton(row, 48, 22, "Treat", "default", function()
-        ---@type AzerotchiPeerInfo?
-        local peer = entry.peer
-        if not peer or not ns.Playdate then return end
-        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-        local sent = ns.Playdate.TreatPeer(peer.ownerKey)
-        if sent and ns.Print then
-            ns.Print("Sent a treat to " .. peer.ownerName .. "'s " .. peer.petName .. "!")
-        end
-    end)
-    treatBtn:SetPoint("RIGHT", waveBtn, "LEFT", -4, 0)
-
-    local boopBtn = ns.ThemeUI.CreateButton(row, 46, 22, "Boop", "default", function()
-        ---@type AzerotchiPeerInfo?
-        local peer = entry.peer
-        if not peer or not ns.Playdate then return end
-        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-        local sent = ns.Playdate.BoopPeer(peer.ownerKey)
-        if sent and ns.Print then
-            ns.Print("Booped " .. peer.ownerName .. "'s " .. peer.petName .. "!")
-        end
-    end)
-    boopBtn:SetPoint("RIGHT", treatBtn, "LEFT", -4, 0)
-
-    entry.boopBtn = boopBtn
-    entry.treatBtn = treatBtn
-    entry.waveBtn = waveBtn
-    entry.playdateBtn = playdateBtn
     row:Hide()
     return entry
 end
@@ -217,9 +226,11 @@ local function buildFrame(parent)
     f:EnableMouse(true)
 
     local filterDefs = {
-        { id = "all", label = "All", w = 52 },
-        { id = "group", label = "Party", w = 64 },
-        { id = "guild", label = "Guild", w = 64 },
+        { id = "all", label = "Nearby", w = 62 },
+        { id = "friends", label = "Friends", w = 64 },
+        { id = "group", label = "Party", w = 54 },
+        { id = "guild", label = "Guild", w = 54 },
+        { id = "guestbook", label = "Guestbook", w = 82 },
     }
     filterBtns = {}
     local curX = 14
@@ -230,7 +241,7 @@ local function buildFrame(parent)
             PlaymatesUI.SetScopeFilter(fd.id)
         end)
         b:SetPoint("TOPLEFT", f, "TOPLEFT", curX, -10)
-        curX = curX + fd.w + 6
+        curX = curX + fd.w + 5
         filterBtns[fd.id] = b
     end
 
@@ -239,8 +250,14 @@ local function buildFrame(parent)
     countFS:SetJustifyH("RIGHT")
     countFS:SetText("0 Online")
 
+    statsFS = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    statsFS:SetPoint("TOPLEFT", f, "TOPLEFT", 16, -39)
+    statsFS:SetPoint("TOPRIGHT", f, "TOPRIGHT", -16, -39)
+    statsFS:SetJustifyH("LEFT")
+    statsFS:SetText("Visits: 0  •  Playmates: 0  •  RPS Wins: 0  •  Disco: 0  •  Chats: 0")
+
     emptyFS = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    emptyFS:SetPoint("CENTER", f, "CENTER", 0, -16)
+    emptyFS:SetPoint("CENTER", f, "CENTER", 0, -24)
     emptyFS:SetJustifyH("CENTER")
     emptyFS:SetText("|cff9d8c78No online playmates spotted yet.|r")
     emptyFS:Hide()
@@ -254,7 +271,7 @@ local function buildFrame(parent)
     scrollBar, _, updateScrollThumb = ns.ThemeUI.CreateScrollbar(f, {
         width = 12,
         height = SCROLL_TRACK_H,
-        getMaxOffset = function() return math.max(0, #filteredPeers - VISIBLE_ROWS) end,
+        getMaxOffset = function() return math.max(0, #filteredItems - VISIBLE_ROWS) end,
         getOffset = function() return scrollOffset end,
         setOffset = function(v) PlaymatesUI.SetScrollOffset(v) end,
     })
@@ -285,6 +302,7 @@ local function buildFrame(parent)
     f._rows = rows
     f._filterBtns = filterBtns
     f._countFS = countFS
+    f._statsFS = statsFS
     f._emptyFS = emptyFS
     f:Hide()
     return f
@@ -394,6 +412,14 @@ function PlaymatesUI.Init(parent)
                 ns.HubUI.RefreshHeader()
             end
         end)
+        ns.Events.On(EV.ON_PLAYDATE_COMPLETE, function()
+            if PlaymatesUI.IsShown() then
+                PlaymatesUI.Refresh()
+            end
+            if ns.HubUI and ns.HubUI.IsShown and ns.HubUI.IsShown() then
+                ns.HubUI.RefreshHeader()
+            end
+        end)
     end
     if frame then
         return
@@ -413,25 +439,28 @@ function PlaymatesUI.SetPanelVisible(shown)
     end
 end
 
----@param scope "all"|"group"|"guild"
+---@param scope "all"|"friends"|"group"|"guild"|"guestbook"
 function PlaymatesUI.SetScopeFilter(scope)
-    if scope == "group" or scope == "guild" then
+    if scope == "friends" or scope == "group" or scope == "guild" or scope == "guestbook" then
         scopeFilter = scope
     else
         scopeFilter = "all"
     end
     scrollOffset = 0
     PlaymatesUI.Refresh()
+    if ns.HubUI and ns.HubUI.IsShown and ns.HubUI.IsShown() then
+        ns.HubUI.RefreshHeader()
+    end
 end
 
----@return "all"|"group"|"guild"
+---@return "all"|"friends"|"group"|"guild"|"guestbook"
 function PlaymatesUI.GetScopeFilter()
     return scopeFilter
 end
 
 ---@param offset integer
 function PlaymatesUI.SetScrollOffset(offset)
-    local maxOffset = math.max(0, #filteredPeers - VISIBLE_ROWS)
+    local maxOffset = math.max(0, #filteredItems - VISIBLE_ROWS)
     if offset < 0 then
         offset = 0
     elseif offset > maxOffset then
@@ -456,17 +485,57 @@ function PlaymatesUI.Refresh()
         end
     end
 
-    local allPeers = (ns.Comm and ns.Comm.ListPeers and ns.Comm.ListPeers()) or {}
-    filteredPeers = {}
-    for i = 1, #allPeers do
-        if matchesScope(allPeers[i]) then
-            filteredPeers[#filteredPeers + 1] = allPeers[i]
+    if statsFS then
+        local activePet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+        local s = (activePet and activePet.stats) or nil
+        local playdates = (s and s.playdates) or 0
+        local unique = (ns.Store and ns.Store.GetUniquePlaymateCount and ns.Store.GetUniquePlaymateCount()) or 0
+        local rpsWins = (s and s.socialRpsWins) or 0
+        local dances = (s and s.socialDances) or 0
+        local chats = (s and s.socialChats) or 0
+        statsFS:SetText(
+            "|cffd6c8b0Visits:|r |cffffe270" .. tostring(playdates) .. "|r"
+            .. "  |cff7f6e58•|r  |cffd6c8b0Playmates:|r |cffffe270" .. tostring(unique) .. "|r"
+            .. "  |cff7f6e58•|r  |cffd6c8b0RPS Wins:|r |cffffe270" .. tostring(rpsWins) .. "|r"
+            .. "  |cff7f6e58•|r  |cffd6c8b0Disco:|r |cffffe270" .. tostring(dances) .. "|r"
+            .. "  |cff7f6e58•|r  |cffd6c8b0Chats:|r |cffffe270" .. tostring(chats) .. "|r"
+        )
+    end
+
+    filteredItems = {}
+    if scopeFilter == "guestbook" then
+        local gbEntries = (ns.Store and ns.Store.GetGuestbookEntries and ns.Store.GetGuestbookEntries()) or {}
+        for i = 1, #gbEntries do
+            local gb = gbEntries[i]
+            local livePeer = (ns.Comm and ns.Comm.GetPeer and ns.Comm.GetPeer(gb.ownerKey)) or nil
+            filteredItems[#filteredItems + 1] = {
+                peer = livePeer,
+                gbEntry = gb,
+                isGuestbook = true,
+            }
+        end
+    else
+        local allPeers = (ns.Comm and ns.Comm.ListPeers and ns.Comm.ListPeers()) or {}
+        for i = 1, #allPeers do
+            local p = allPeers[i]
+            if matchesScope(p) then
+                local gb = (ns.Store and ns.Store.GetGuestbookEntry and ns.Store.GetGuestbookEntry(p.ownerKey)) or nil
+                filteredItems[#filteredItems + 1] = {
+                    peer = p,
+                    gbEntry = gb,
+                    isGuestbook = false,
+                }
+            end
         end
     end
 
-    local total = #filteredPeers
+    local total = #filteredItems
     if countFS then
-        countFS:SetText("|cffd6c8b0" .. tostring(total) .. " Online|r")
+        if scopeFilter == "guestbook" then
+            countFS:SetText("|cffd6c8b0" .. tostring(total) .. (total == 1 and " Visitor|r" or " Visitors|r"))
+        else
+            countFS:SetText("|cffd6c8b0" .. tostring(total) .. " Online|r")
+        end
     end
 
     local maxOffset = math.max(0, total - VISIBLE_ROWS)
@@ -478,11 +547,15 @@ function PlaymatesUI.Refresh()
 
     if emptyFS then
         if total == 0 then
-            local mode = ns.Comm and ns.Comm.GetSocialMode and ns.Comm.GetSocialMode() or "all"
-            if mode == "off" then
-                emptyFS:SetText("|cff9d8c78Social & Playdates is turned Off in Settings.|r")
+            if scopeFilter == "guestbook" then
+                emptyFS:SetText("|cff9d8c78Your guestbook is empty.\nCompanions who visit your shell will sign in here!|r")
             else
-                emptyFS:SetText("|cff9d8c78No online playmates spotted yet.\nParty & guildmates running Azerotchi appear here automatically!|r")
+                local mode = ns.Comm and ns.Comm.GetSocialMode and ns.Comm.GetSocialMode() or "all"
+                if mode == "off" then
+                    emptyFS:SetText("|cff9d8c78Social & Playdates is turned Off in Settings.|r")
+                else
+                    emptyFS:SetText("|cff9d8c78No online playmates spotted yet.\nFriends, party & guildmates running Azerotchi appear here automatically!|r")
+                end
             end
             emptyFS:Show()
         else
@@ -492,18 +565,48 @@ function PlaymatesUI.Refresh()
 
     for i = 1, VISIBLE_ROWS do
         local entry = rows[i]
-        local peer = filteredPeers[scrollOffset + i]
-        if peer then
+        local item = filteredItems[scrollOffset + i]
+        if item then
+            local peer = item.peer
+            local gb = item.gbEntry
             entry.peer = peer
-            applyPeerIcon(entry, peer)
-            local stageText, spLabel = describePeerCompanion(peer)
-            local campBit = peer.atCampfire and "  |cffffa94d[Campfire]|r" or ""
-            entry.nameFS:SetText("|cffffe270" .. peer.petName .. "|r |cff9d8c78—|r |cffe6dcc8" .. peer.ownerName .. "|r" .. campBit)
-            local detailText = stageText .. " " .. spLabel .. " • " .. formatScopeLabel(peer)
-            if peer.unknownSpecies then
+
+            local petName = (peer and peer.petName) or (gb and gb.petName) or "Companion"
+            local ownerName = (peer and peer.ownerName) or (gb and gb.ownerName) or ""
+            local stage = (peer and peer.stage) or (gb and gb.stage) or STAGE.ADULT
+            local species = (peer and peer.species) or (gb and gb.species) or "mystery"
+            local unknownSpecies = (peer and peer.unknownSpecies) or (gb and gb.unknownSpecies) or false
+
+            applyCompanionIcon(entry, stage, species, unknownSpecies)
+            local stageText, spLabel = describeCompanion(stage, species, unknownSpecies)
+            local tags = ""
+            if item.isGuestbook and peer then
+                tags = tags .. "  |cff6be088[Online]|r"
+            end
+            if peer and peer.atCampfire then
+                tags = tags .. "  |cffffa94d[Campfire]|r"
+            end
+            entry.nameFS:SetText("|cffffe270" .. petName .. "|r |cff9d8c78—|r |cffe6dcc8" .. ownerName .. "|r" .. tags)
+
+            local scopeText = peer and formatScopeLabel(peer) or "Offline"
+            local detailText = stageText .. " " .. spLabel .. " • " .. scopeText
+            if unknownSpecies then
                 detailText = detailText .. " • Update Azerotchi to see species"
             end
             entry.subFS:SetText("|cffb8a484" .. detailText .. "|r")
+
+            if gb then
+                local vc = gb.visitCount or 1
+                entry.rightTopFS:SetText("|cffffd166Visited " .. tostring(vc) .. "x|r")
+                entry.rightSubFS:SetText("|cffb8a484Last: " .. formatLastScene(gb.lastScene, gb.lastOutcome) .. "|r")
+            elseif stage == STAGE.EGG then
+                entry.rightTopFS:SetText("|cff8ab8e6Incubating Egg|r")
+                entry.rightSubFS:SetText("|cff9d8c78Will visit when hatched|r")
+            else
+                entry.rightTopFS:SetText("|cffd6c8b0Nearby Companion|r")
+                entry.rightSubFS:SetText("|cff9d8c78Hatched visits happen passively|r")
+            end
+
             entry.frame:Show()
         else
             entry.peer = nil
@@ -551,5 +654,5 @@ function PlaymatesUI.ResetForTest()
     tooltipHooked = false
     scopeFilter = "all"
     scrollOffset = 0
-    filteredPeers = {}
+    filteredItems = {}
 end

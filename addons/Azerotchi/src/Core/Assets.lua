@@ -383,7 +383,7 @@ Assets.SHELL_BUTTON_CELLS = {
     highlight = 3,
 }
 
--- Cell index (0..49) in overlays.tga (4x16 grid of 32x32).
+-- Cell index (0..67) in overlays_storybook.tga (4x17 grid of 64x64).
 ---@type table<AzerotchiOverlayId, integer>
 Assets.OVERLAY_CELLS = {
     heart = 0,
@@ -449,9 +449,14 @@ Assets.OVERLAY_CELLS = {
     spirit_wisp = 60,
     spooky_mist = 61,
     lock_closed = 62,
+    chat_bubble = 63,
+    rps_rock = 64,
+    rps_paper = 65,
+    rps_scissors = 66,
+    disco_ball = 67,
 }
 
--- Register all 63 Storybook reaction, combat-helm & scene overlays (4x16 of 64x64, 2px gutters, Phase 3 #461).
+-- Register all 68 Storybook reaction, combat-helm & scene overlays (4x17 of 64x64, 2px gutters, Phase 3 #461).
 -- Worn overlays (combat helms, swim snorkel, flight goggles, rowboat hull, Winter Veil hat) are stamped by
 -- art/process_storybook_overlays.ps1 to their socket's canonical contact rim (canonicalRim = true, #469).
 do
@@ -475,7 +480,7 @@ do
             texture = OV_TEX,
             cell = ovCell,
             cols = 4,
-            rows = 16,
+            rows = 17,
             cellWidth = 64,
             cellHeight = 64,
             gutterPx = 2,
@@ -1002,7 +1007,7 @@ function Assets.GetOverlayTexCoords(overlayId, flipX)
     local sb = Assets.STORYBOOK_OVERLAYS[overlayId]
     if sb and sb.texture then
         local cols = sb.cols or 4
-        local rows = sb.rows or 16
+        local rows = sb.rows or 17
         local idx = sb.cell or 0
         local col = idx % cols
         local row = math.floor(idx / cols)

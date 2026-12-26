@@ -14,6 +14,7 @@ Store.SCHEMA_VERSION = 1
 Store.MAX_LOG_ENTRIES = 80
 Store.MAX_NAME_LENGTH = 20
 Store.MAX_PETS_PER_CHAR = 3
+Store.MAX_GUESTBOOK_ENTRIES = 30
 Store.DAYCARE_RECOVERY_PER_HOUR = 25
 Store.POWER_ON_ABSENCE_SECONDS = 4 * 3600
 
@@ -192,6 +193,7 @@ local function defaultDB()
         milestones = {},
         releasedPets = {},
         socialPlaymates = {},
+        socialGuestbook = {},
     }
 end
 
@@ -257,6 +259,19 @@ local function normalizeDB(db)
     end
     if type(db.socialPlaymates) ~= "table" then
         db.socialPlaymates = {}
+    end
+    if type(db.socialGuestbook) ~= "table" then
+        db.socialGuestbook = {}
+    else
+        for i = #db.socialGuestbook, 1, -1 do
+            local entry = db.socialGuestbook[i]
+            if type(entry) ~= "table" or type(entry.ownerKey) ~= "string" or entry.ownerKey == "" then
+                table.remove(db.socialGuestbook, i)
+            end
+        end
+        while #db.socialGuestbook > Store.MAX_GUESTBOOK_ENTRIES do
+            table.remove(db.socialGuestbook)
+        end
     end
     if type(db.releasedPets) ~= "table" then
         db.releasedPets = {}
@@ -1143,6 +1158,19 @@ function Store.UnlockMilestone(milestoneId, pet, now, charKey)
     if type(db.socialPlaymates) ~= "table" then
         db.socialPlaymates = {}
     end
+    if type(db.socialGuestbook) ~= "table" then
+        db.socialGuestbook = {}
+    else
+        for i = #db.socialGuestbook, 1, -1 do
+            local entry = db.socialGuestbook[i]
+            if type(entry) ~= "table" or type(entry.ownerKey) ~= "string" or entry.ownerKey == "" then
+                table.remove(db.socialGuestbook, i)
+            end
+        end
+        while #db.socialGuestbook > Store.MAX_GUESTBOOK_ENTRIES do
+            table.remove(db.socialGuestbook)
+        end
+    end
     local ts = math.floor(now or Store.Now())
     local key = charKey or pet.ownerChar or Store.GetCharKey()
     local rec = db.milestones[milestoneId]
@@ -1391,6 +1419,19 @@ function Store.RecordSocialPlaymate(ownerKey, now)
     if type(db.socialPlaymates) ~= "table" then
         db.socialPlaymates = {}
     end
+    if type(db.socialGuestbook) ~= "table" then
+        db.socialGuestbook = {}
+    else
+        for i = #db.socialGuestbook, 1, -1 do
+            local entry = db.socialGuestbook[i]
+            if type(entry) ~= "table" or type(entry.ownerKey) ~= "string" or entry.ownerKey == "" then
+                table.remove(db.socialGuestbook, i)
+            end
+        end
+        while #db.socialGuestbook > Store.MAX_GUESTBOOK_ENTRIES do
+            table.remove(db.socialGuestbook)
+        end
+    end
     local key = string.lower(ownerKey)
     if db.socialPlaymates[key] then
         return false
@@ -1410,6 +1451,135 @@ function Store.GetUniquePlaymateCount()
         n = n + 1
     end
     return n
+end
+
+---@param entry AzerotchiGuestbookEntry
+---@return AzerotchiGuestbookEntry
+local function copyGuestbookEntry(entry)
+    return {
+        ownerKey = entry.ownerKey,
+        ownerName = entry.ownerName,
+        petName = entry.petName,
+        species = entry.species,
+        unknownSpecies = entry.unknownSpecies,
+        stage = entry.stage,
+        cosmetic = entry.cosmetic,
+        visitCount = entry.visitCount,
+        lastScene = entry.lastScene,
+        lastOutcome = entry.lastOutcome,
+        lastVisitAt = entry.lastVisitAt,
+    }
+end
+
+---Records or updates a visiting companion in the persistent Guestbook (most-recent-first, capped at 30).
+---@param peer? AzerotchiPeerInfo
+---@param scene AzerotchiPlaydateScene
+---@param outcome? AzerotchiRpsOutcome
+---@param now? number
+---@return AzerotchiGuestbookEntry?
+function Store.RecordGuestbookVisit(peer, scene, outcome, now)
+    if type(peer) ~= "table" or isSecret(peer.ownerKey) or type(peer.ownerKey) ~= "string" or peer.ownerKey == "" then
+        return nil
+    end
+    local db = Store.GetDB()
+    if type(db.socialGuestbook) ~= "table" then
+        db.socialGuestbook = {}
+    end
+    local ts = math.floor(now or Store.Now())
+    local lowerKey = string.lower(peer.ownerKey)
+    local existingIdx = nil
+    local existing = nil
+    for i = 1, #db.socialGuestbook do
+        local item = db.socialGuestbook[i]
+        if type(item) == "table" and type(item.ownerKey) == "string" and string.lower(item.ownerKey) == lowerKey then
+            existingIdx = i
+            existing = item
+            break
+        end
+    end
+
+    local safeOwnerName = (not isSecret(peer.ownerName) and type(peer.ownerName) == "string" and peer.ownerName ~= "")
+        and peer.ownerName
+        or (peer.ownerKey:match("^([^%-]+)") or peer.ownerKey)
+    local safePetName = (not isSecret(peer.petName) and type(peer.petName) == "string" and peer.petName ~= "")
+        and peer.petName
+        or "Companion"
+    local safeSpecies = (not isSecret(peer.species) and type(peer.species) == "string" and peer.species ~= "")
+        and peer.species
+        or "mystery"
+    local safeStage = (peer.stage == "baby" or peer.stage == "adult" or peer.stage == "egg")
+        and peer.stage
+        or "adult"
+    local safeCosmetic = (not isSecret(peer.cosmetic) and type(peer.cosmetic) == "string" and peer.cosmetic ~= "")
+        and peer.cosmetic
+        or nil
+    ---@type AzerotchiRpsOutcome?
+    local safeOutcome = (outcome == "win" or outcome == "loss" or outcome == "tie") and outcome or nil
+
+    ---@type AzerotchiGuestbookEntry
+    local entry = {
+        ownerKey = peer.ownerKey,
+        ownerName = safeOwnerName,
+        petName = safePetName,
+        species = safeSpecies,
+        unknownSpecies = (peer.unknownSpecies == true) or nil,
+        stage = safeStage,
+        cosmetic = safeCosmetic,
+        visitCount = (existing and type(existing.visitCount) == "number" and existing.visitCount or 0) + 1,
+        lastScene = scene,
+        lastOutcome = safeOutcome,
+        lastVisitAt = ts,
+    }
+
+    if existingIdx then
+        table.remove(db.socialGuestbook, existingIdx)
+    end
+    table.insert(db.socialGuestbook, 1, entry)
+    while #db.socialGuestbook > Store.MAX_GUESTBOOK_ENTRIES do
+        table.remove(db.socialGuestbook)
+    end
+
+    Store.RecordSocialPlaymate(peer.ownerKey, ts)
+    return copyGuestbookEntry(entry)
+end
+
+---Returns shallow copies of all saved Guestbook entries ordered most-recent-first.
+---@return AzerotchiGuestbookEntry[]
+function Store.GetGuestbookEntries()
+    local db = Store.GetDB()
+    ---@type AzerotchiGuestbookEntry[]
+    local out = {}
+    if type(db.socialGuestbook) ~= "table" then
+        return out
+    end
+    for i = 1, #db.socialGuestbook do
+        local entry = db.socialGuestbook[i]
+        if type(entry) == "table" then
+            out[#out + 1] = copyGuestbookEntry(entry)
+        end
+    end
+    return out
+end
+
+---Looks up a single Guestbook entry case-insensitively by `ownerKey`, returning a shallow copy.
+---@param ownerKey? string
+---@return AzerotchiGuestbookEntry?
+function Store.GetGuestbookEntry(ownerKey)
+    if isSecret(ownerKey) or type(ownerKey) ~= "string" or ownerKey == "" then
+        return nil
+    end
+    local db = Store.GetDB()
+    if type(db.socialGuestbook) ~= "table" then
+        return nil
+    end
+    local lowerKey = string.lower(ownerKey)
+    for i = 1, #db.socialGuestbook do
+        local entry = db.socialGuestbook[i]
+        if type(entry) == "table" and type(entry.ownerKey) == "string" and string.lower(entry.ownerKey) == lowerKey then
+            return copyGuestbookEntry(entry)
+        end
+    end
+    return nil
 end
 
 ---@param now? number
