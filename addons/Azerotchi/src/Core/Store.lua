@@ -1250,6 +1250,52 @@ function Store.IsSpeciesUnlocked(speciesId)
     return true
 end
 
+---@param toyId? AzerotchiToyId
+---@return boolean
+function Store.IsToyUnlocked(toyId)
+    if type(toyId) ~= "string" or not ns.Assets or not ns.Assets.GetToyDef then
+        return false
+    end
+    local toyDef = ns.Assets.GetToyDef(toyId)
+    if not toyDef then
+        return false
+    end
+    local msDef = ns.Milestones and ns.Milestones.GetByToy and ns.Milestones.GetByToy(toyDef.id) or nil
+    if not msDef then
+        return false
+    end
+    return Store.IsMilestoneUnlocked(msDef.id)
+end
+
+---@param opts? { roamOnly?: boolean }
+---@return AzerotchiToyDef[]
+function Store.GetUnlockedToys(opts)
+    local catalog = (ns.Assets and ns.Assets.TOY_CATALOG) or {}
+    local roamOnly = (opts and opts.roamOnly == true) or false
+    ---@type AzerotchiToyDef[]
+    local out = {}
+    for i = 1, #catalog do
+        local toy = catalog[i]
+        if (not roamOnly or toy.roamAllowed == true) and Store.IsToyUnlocked(toy.id) then
+            out[#out + 1] = toy
+        end
+    end
+    return out
+end
+
+---@return integer unlocked
+---@return integer total
+function Store.GetUnlockedToyCount()
+    local catalog = (ns.Assets and ns.Assets.TOY_CATALOG) or {}
+    local unlocked = 0
+    for i = 1, #catalog do
+        if Store.IsToyUnlocked(catalog[i].id) then
+            unlocked = unlocked + 1
+        end
+    end
+    return unlocked, #catalog
+end
+
 ---@return integer unlocked
 ---@return integer total
 function Store.GetUnlockedMilestoneCount()
@@ -1470,6 +1516,7 @@ local function copyGuestbookEntry(entry)
         visitCount = entry.visitCount,
         lastScene = entry.lastScene,
         lastOutcome = entry.lastOutcome,
+        lastToyId = entry.lastToyId,
         lastVisitAt = entry.lastVisitAt,
     }
 end
@@ -1479,8 +1526,9 @@ end
 ---@param scene AzerotchiPlaydateScene
 ---@param outcome? AzerotchiRpsOutcome
 ---@param now? number
+---@param toyId? AzerotchiToyId
 ---@return AzerotchiGuestbookEntry?
-function Store.RecordGuestbookVisit(peer, scene, outcome, now)
+function Store.RecordGuestbookVisit(peer, scene, outcome, now, toyId)
     if type(peer) ~= "table" or isSecret(peer.ownerKey) or type(peer.ownerKey) ~= "string" or peer.ownerKey == "" then
         return nil
     end
@@ -1521,6 +1569,10 @@ function Store.RecordGuestbookVisit(peer, scene, outcome, now)
         or nil
     ---@type AzerotchiRpsOutcome?
     local safeOutcome = (outcome == "win" or outcome == "loss" or outcome == "tie") and outcome or nil
+    ---@type AzerotchiToyId?
+    local safeToyId = (scene == "toy" and not isSecret(toyId) and type(toyId) == "string" and ns.Assets and ns.Assets.GetToyDef and ns.Assets.GetToyDef(toyId) ~= nil)
+        and toyId
+        or nil
 
     ---@type AzerotchiGuestbookEntry
     local entry = {
@@ -1534,6 +1586,7 @@ function Store.RecordGuestbookVisit(peer, scene, outcome, now)
         visitCount = (existing and type(existing.visitCount) == "number" and existing.visitCount or 0) + 1,
         lastScene = scene,
         lastOutcome = safeOutcome,
+        lastToyId = safeToyId,
         lastVisitAt = ts,
     }
 

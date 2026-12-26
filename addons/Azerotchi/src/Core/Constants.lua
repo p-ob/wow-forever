@@ -58,6 +58,7 @@ C.EVENT = {
     ON_SOCIAL_INTERACTION_RECEIVED = "OnSocialInteractionReceived",
     ON_SOCIAL_TREAT_SENT = "OnSocialTreatSent",
     ON_SWIM_START = "OnSwimStart",
+    ON_TOY_PLAY_COMPLETE = "OnToyPlayComplete",
     ON_TRANSPORT_ZONE = "OnTransportZone",
     ON_WEATHER_OBSERVED = "OnWeatherObserved",
 }
@@ -170,6 +171,7 @@ C.MILESTONE_ID = {
     COMBAT_HEAVY_HITTER = "combat_heavy_hitter",
     PLAYDATE_BUDDY = "playdate_buddy",
     FIRELORD_ASCENDANT = "firelord_ascendant",
+    SPARRING_PARTNER = "sparring_partner",
 }
 
 ---Pet Journal log entry categories.
@@ -245,4 +247,6 @@ C.STAT = {
     SOCIAL_DANCES = "socialDances",
     SOCIAL_RPS_PLAYED = "socialRpsPlayed",
     SOCIAL_RPS_WINS = "socialRpsWins",
+    SOCIAL_TOYS = "socialToys",
+    TOY_PLAYS = "toyPlays",
 }

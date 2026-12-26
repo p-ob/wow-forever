@@ -67,6 +67,9 @@ local previewAnimFrame = 1 ---@type integer
 local previewLastPetId = nil ---@type string?
 local casualSlot = nil ---@type any
 local combatSlot = nil ---@type any
+local toyBoxCard = nil ---@type any
+local toyBoxCountFS = nil ---@type any
+local toyBoxSlots = {} ---@type table[]
 
 -- Right-pane Sub-Tab 1: Wellness & Stats
 local wellnessContainer = nil ---@type any
@@ -232,7 +235,7 @@ end
 ---@param onRightClick fun()
 local function createPaperdollSlot(parent, x, y, slotTitle, mode, onRightClick)
     local btn = CreateFrame("Button", nil, parent)
-    btn:SetSize(234, 48)
+    btn:SetSize(234, 46)
     btn:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
     if btn.RegisterForClicks then
         btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -306,6 +309,104 @@ local function createPaperdollSlot(parent, x, y, slotTitle, mode, onRightClick)
         titleFS = titleFS,
         valFS = valFS,
     }
+end
+
+---@param parent any
+---@param x number
+---@param y number
+local function createToyBoxCard(parent, x, y)
+    local card = CreateFrame("Frame", nil, parent)
+    card:SetSize(234, 54)
+    card:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+    ns.ThemeUI.ApplyCardChrome(card, false)
+
+    local hdrFS = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    hdrFS:SetPoint("TOPLEFT", card, "TOPLEFT", 8, -5)
+    hdrFS:SetJustifyH("LEFT")
+    hdrFS:SetText("Toy Box")
+
+    local cntFS = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    cntFS:SetPoint("TOPRIGHT", card, "TOPRIGHT", -8, -5)
+    cntFS:SetJustifyH("RIGHT")
+    cntFS:SetText("0 / 6")
+
+    local catalog = (ns.Assets and ns.Assets.TOY_CATALOG) or {}
+    local slots = {}
+    local sockSize = 28
+    local gap = 10
+    local startX = 8
+    for i = 1, #catalog do
+        local toyDef = catalog[i]
+        local btn = CreateFrame("Button", nil, card)
+        btn:SetSize(sockSize, sockSize)
+        btn:SetPoint("TOPLEFT", card, "TOPLEFT", startX + (i - 1) * (sockSize + gap), -20)
+
+        local sockBorder = btn:CreateTexture(nil, "BORDER")
+        sockBorder:SetAllPoints(btn)
+        sockBorder:SetColorTexture(0.36, 0.28, 0.16, 0.85)
+
+        local sockBg = btn:CreateTexture(nil, "ARTWORK")
+        sockBg:SetPoint("TOPLEFT", btn, "TOPLEFT", 1, -1)
+        sockBg:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
+        sockBg:SetColorTexture(0.07, 0.06, 0.05, 0.96)
+
+        local hl = btn:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints(sockBg)
+        hl:SetColorTexture(0.96, 0.80, 0.38, 0.18)
+
+        local icon = btn:CreateTexture(nil, "OVERLAY")
+        icon:SetSize(22, 22)
+        icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
+
+        local slotEntry = {
+            btn = btn,
+            border = sockBorder,
+            bg = sockBg,
+            icon = icon,
+            toyDef = toyDef,
+        }
+
+        btn:SetScript("OnClick", function()
+            local msDef = ns.Milestones and ns.Milestones.GetByToy and ns.Milestones.GetByToy(toyDef.id) or nil
+            if msDef and ns.MilestonesUI and ns.MilestonesUI.FocusMilestone then
+                if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+                ns.MilestonesUI.FocusMilestone(msDef.id)
+            end
+        end)
+        btn:SetScript("OnEnter", function(self)
+            if not GameTooltip then return end
+            local unlocked = ns.Store and ns.Store.IsToyUnlocked and ns.Store.IsToyUnlocked(toyDef.id) or false
+            local msDef = ns.Milestones and ns.Milestones.GetByToy and ns.Milestones.GetByToy(toyDef.id) or nil
+            local rar = getDefRarity(msDef)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            if unlocked then
+                GameTooltip:SetText(toyDef.name, rar.r, rar.g, rar.b)
+                local where = toyDef.roamAllowed and "Shell & Perches" or "Shell Diorama"
+                GameTooltip:AddLine(rar.name .. " Companion Toy • " .. where, 0.85, 0.78, 0.58, true)
+                GameTooltip:AddLine(toyDef.desc, 0.92, 0.90, 0.86, true)
+                if msDef then
+                    GameTooltip:AddLine("Earned from " .. msDef.name, 0.72, 0.82, 0.96, true)
+                end
+                GameTooltip:AddLine("Your companion plays with unlocked toys on its own and during visits.", 0.48, 0.90, 0.56, true)
+            else
+                GameTooltip:SetText(toyDef.name .. " (Locked)", 0.72, 0.68, 0.64)
+                GameTooltip:AddLine(rar.name .. " Companion Toy", 0.78, 0.72, 0.60, true)
+                GameTooltip:AddLine(toyDef.desc, 0.76, 0.74, 0.70, true)
+                if msDef then
+                    GameTooltip:AddLine("Unlock: " .. msDef.name .. " — " .. (msDef.desc or ""), 0.96, 0.84, 0.52, true)
+                end
+                GameTooltip:AddLine("Click to view in Milestones", 0.40, 0.85, 0.94, true)
+            end
+            GameTooltip:Show()
+        end)
+        btn:SetScript("OnLeave", function()
+            if GameTooltip then GameTooltip:Hide() end
+        end)
+
+        slots[i] = slotEntry
+    end
+
+    return card, cntFS, slots
 end
 
 ---@param parent any
@@ -844,19 +945,23 @@ local function buildFrame(parent)
     f._rotateRightBtn = rotateRightBtn
     f._previewPetTex = previewPetTex
 
-    -- Clickable Paperdoll Equipment Slots (Casual & Combat)
-    casualSlot = createPaperdollSlot(f, 12, -246, "Casual Slot", "casual", function()
+    -- Clickable Paperdoll Equipment Slots (Casual & Combat) + Passive Toy Box Showcase (#324)
+    casualSlot = createPaperdollSlot(f, 12, -244, "Casual Slot", "casual", function()
         local pet = ns.Store.GetActivePet()
         if pet then ns.Store.SetEquippedCosmetic(nil, pet) end
     end)
-    combatSlot = createPaperdollSlot(f, 12, -302, "Combat Slot", "combat", function()
+    combatSlot = createPaperdollSlot(f, 12, -296, "Combat Slot", "combat", function()
         local pet = ns.Store.GetActivePet()
         if pet then ns.Store.SetEquippedCombatCosmetic("auto", pet) end
     end)
+    toyBoxCard, toyBoxCountFS, toyBoxSlots = createToyBoxCard(f, 12, -348)
     f._casualSlot = casualSlot
     f._combatSlot = combatSlot
     f._casualIconBtn = casualSlot.btn
     f._combatIconBtn = combatSlot.btn
+    f._toyBoxCard = toyBoxCard
+    f._toyBoxCountFS = toyBoxCountFS
+    f._toyBoxSlots = toyBoxSlots
 
     -- ===== RIGHT PANE HEADER + ICON SUB-TABS =====
     sectionTitleFS = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -1435,6 +1540,38 @@ function WardrobeUI.Refresh()
     syncPaperdollSlot(casualSlot, isBagTab and isCasual, casualCosDef, "|cff888888Empty|r")
     local combatFallback = (combatChoice == "none") and "|cff888888None|r" or ("|cff6ee87a" .. combatLabel .. "|r")
     syncPaperdollSlot(combatSlot, isBagTab and isCombat, combatCosDef, combatFallback)
+
+    -- Refresh passive Toy Box collection sockets (#324)
+    if toyBoxCountFS and ns.Store and ns.Store.GetUnlockedToyCount then
+        local uToys, tToys = ns.Store.GetUnlockedToyCount()
+        toyBoxCountFS:SetText("|cffd6c8b0" .. tostring(uToys) .. " / " .. tostring(tToys) .. "|r")
+    end
+    for i = 1, #toyBoxSlots do
+        local ts = toyBoxSlots[i]
+        local tDef = ts.toyDef
+        local unlocked = (ns.Store and ns.Store.IsToyUnlocked and ns.Store.IsToyUnlocked(tDef.id)) or false
+        local msDef = (ns.Milestones and ns.Milestones.GetByToy and ns.Milestones.GetByToy(tDef.id)) or nil
+        local rar = getDefRarity(msDef)
+        local tTex, tu1, tu2, tv1, tv2, tFilter = ns.Assets.GetToyTexCoords(tDef.id, false, false)
+        if tTex then
+            ts.icon:SetTexture(tTex, "CLAMP", "CLAMP", tFilter or "LINEAR")
+            ts.icon:SetTexCoord(tu1, tu2, tv1, tv2)
+            ts.icon:Show()
+        else
+            ts.icon:Hide()
+        end
+        if unlocked then
+            ts.border:SetColorTexture(rar.r, rar.g, rar.b, 0.94)
+            if ts.icon.SetDesaturated then ts.icon:SetDesaturated(false) end
+            if ts.icon.SetVertexColor then ts.icon:SetVertexColor(1, 1, 1, 1) end
+            if ts.icon.SetAlpha then ts.icon:SetAlpha(1.0) end
+        else
+            ts.border:SetColorTexture(0.32, 0.25, 0.15, 0.72)
+            if ts.icon.SetDesaturated then ts.icon:SetDesaturated(true) end
+            if ts.icon.SetVertexColor then ts.icon:SetVertexColor(0.42, 0.40, 0.38, 1) end
+            if ts.icon.SetAlpha then ts.icon:SetAlpha(0.50) end
+        end
+    end
 
     -- Sync Right-Pane Sub-Tab Buttons & Visibility
     if wellnessTabBtn and wellnessTabBtn.SetTabActive then

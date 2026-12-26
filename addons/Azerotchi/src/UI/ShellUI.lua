@@ -80,6 +80,10 @@ local visit = {
     ---@type any
     sharedPropTex = nil,
     ---@type any
+    fx1Tex = nil,
+    ---@type any
+    fx2Tex = nil,
+    ---@type any
     discoCordTex = nil,
     ---@type any
     discoBallTex = nil,
@@ -87,8 +91,12 @@ local visit = {
     discoFlecks = {},
     ---@type AzerotchiAnimatorInstance?
     animator = nil,
-    ---@type { cameo: AzerotchiPlaydateCameo, elapsed: number, sceneStarted: boolean, exitStarted: boolean, dismissing: boolean, dismissElapsed: number, lastBeatIdx: integer, rpsPhase: integer }?
+    ---@type { cameo: AzerotchiPlaydateCameo, elapsed: number, sceneStarted: boolean, exitStarted: boolean, dismissing: boolean, dismissElapsed: number, lastBeatIdx: integer, rpsPhase: integer, hostSparHelm?: AzerotchiCosmeticDef, visitorSparHelm?: AzerotchiCosmeticDef }?
     active = nil,
+    ---@type AzerotchiSoloToySession?
+    soloSession = nil,
+    ---@type table?
+    soloCtx = nil,
 }
 
 function visit.hideProps()
@@ -98,6 +106,8 @@ function visit.hideProps()
     if visit.visitorBubbleBg then visit.visitorBubbleBg:Hide() end
     if visit.visitorBubbleIcon then visit.visitorBubbleIcon:Hide() end
     if visit.sharedPropTex then visit.sharedPropTex:Hide() end
+    if visit.fx1Tex then visit.fx1Tex:Hide() end
+    if visit.fx2Tex then visit.fx2Tex:Hide() end
     if visit.discoCordTex then visit.discoCordTex:Hide() end
     if visit.discoBallTex then visit.discoBallTex:Hide() end
     for i = 1, #visit.discoFlecks do
@@ -224,8 +234,9 @@ function visit.step(dt, activePet)
     local cameo = va.cameo
     local scene = cameo.scene
     local isSharedPropScene = (scene == "snack" or scene == "campfire")
-    local baseHostX = isSharedPropScene and -28 or -26
-    local baseVisitorX = isSharedPropScene and 28 or 26
+    local isToyScene = (scene == "toy")
+    local baseHostX = (isSharedPropScene or isToyScene) and -28 or -26
+    local baseVisitorX = (isSharedPropScene or isToyScene) and 28 or 26
     local hostX = 0
     local visitorX = baseVisitorX
     local hostExtraX = 0
@@ -233,6 +244,8 @@ function visit.step(dt, activePet)
     local visExtraX = 0
     local visExtraY = 0
     local visAlpha = 1.0
+    va.hostSparHelm = nil
+    va.visitorSparHelm = nil
 
     -- Hide transient props each frame and re-enable only what the current beat needs.
     visit.hideProps()
@@ -485,6 +498,17 @@ function visit.step(dt, activePet)
                         end
                     end
                 end
+            elseif isToyScene and ns.Toys and ns.Toys.StepVisitToyScene then
+                hostExtraX, hostExtraY, visExtraX, visExtraY = ns.Toys.StepVisitToyScene(
+                    me, midDur, cameo, activePet, animator, vAnim, {
+                        va = va,
+                        screen = screen,
+                        sharedPropTex = visit.sharedPropTex,
+                        fx1Tex = visit.fx1Tex,
+                        fx2Tex = visit.fx2Tex,
+                        reactionPriority = visit.REACTION_PRIORITY,
+                    }
+                )
             elseif isSharedPropScene then
                 if not va.sceneStarted then
                     va.sceneStarted = true
@@ -561,6 +585,12 @@ function visit.step(dt, activePet)
     visit.petTex:Show()
     if visit.petTex.SetAlpha then visit.petTex:SetAlpha(visAlpha) end
     if visit.cosmeticTex and visit.cosmeticTex.SetAlpha then visit.cosmeticTex:SetAlpha(visAlpha) end
+    if va.visitorSparHelm and ns.Toys and ns.Toys.ApplyVisitSparringHelms then
+        ns.Toys.ApplyVisitSparringHelms(
+            va, screen, nil, nil, nil, 0, 0,
+            visit.cosmeticTex, vAnim, visSnap, visBaseX, 4 + visExtraY, visAlpha
+        )
+    end
 
     local hCurId = animator and animator:GetCurrentReactionId() or nil
     local hDef = hCurId and ns.Assets.REACTIONS[hCurId] or nil
@@ -1676,6 +1706,26 @@ local function buildShellFrame()
     visit.sharedPropTex:SetPoint("CENTER", screen, "CENTER", 0, -12)
     visit.sharedPropTex:Hide()
 
+    visit.fx1Tex = screen:CreateTexture(nil, "OVERLAY", nil, 2)
+    visit.fx1Tex:SetSize(18, 18)
+    visit.fx1Tex:SetPoint("CENTER", screen, "CENTER", 0, 12)
+    visit.fx1Tex:Hide()
+
+    visit.fx2Tex = screen:CreateTexture(nil, "OVERLAY", nil, 2)
+    visit.fx2Tex:SetSize(16, 16)
+    visit.fx2Tex:SetPoint("CENTER", screen, "CENTER", 0, 18)
+    visit.fx2Tex:Hide()
+
+    visit.soloCtx = {
+        screen = screen,
+        petTex = petTex,
+        cosmeticTex = cosmeticTex,
+        overlayTex = overlayTex,
+        propTex = visit.sharedPropTex,
+        fx1Tex = visit.fx1Tex,
+        fx2Tex = visit.fx2Tex,
+    }
+
     visit.discoCordTex = screen:CreateTexture(nil, "OVERLAY", nil, 2)
     visit.discoCordTex:SetSize(2, 10)
     visit.discoCordTex:SetPoint("TOP", screen, "TOP", 0, 0)
@@ -1865,6 +1915,9 @@ local function buildShellFrame()
     f._visitorBubbleBgTex = visit.visitorBubbleBg
     f._visitorBubbleIconTex = visit.visitorBubbleIcon
     f._sharedPropTex = visit.sharedPropTex
+    f._toyPropTex = visit.sharedPropTex
+    f._toyFx1Tex = visit.fx1Tex
+    f._toyFx2Tex = visit.fx2Tex
     f._discoCordTex = visit.discoCordTex
     f._discoBallTex = visit.discoBallTex
     f._discoFlecks = discoFleckTexList
@@ -2075,7 +2128,10 @@ local function buildShellFrame()
             return
         end
         local isTeleport = (reactionId == "teleport")
-        local isFestive = (reactionId == "level_up" or reactionId == "dungeon_clear" or reactionId == "boss_kill" or reactionId == "quest_complete" or reactionId == "hatch" or reactionId == "evolve")
+        local isSparklerToy = (visit.soloSession and visit.soloSession.toyId == "arcane_sparkler")
+            or (visit.active and visit.active.cameo and visit.active.cameo.scene == "toy" and visit.active.cameo.toyId == "arcane_sparkler")
+        local isFestive = isSparklerToy
+            or (reactionId == "level_up" or reactionId == "dungeon_clear" or reactionId == "boss_kill" or reactionId == "quest_complete" or reactionId == "hatch" or reactionId == "evolve")
         local isCampfire = false
         if not isFestive and not isTeleport then
             if reactionId == "campfire" then
@@ -2164,6 +2220,9 @@ local function buildShellFrame()
             if ns.Playdate and ns.Playdate.Tick then
                 ns.Playdate.Tick(1.0, now)
             end
+            if not roamHidden and ns.Toys and ns.Toys.Tick then
+                ns.Toys.Tick(1.0, now)
+            end
         end
         if backdropFade and screenBgFadeTex then
             backdropFade.elapsed = backdropFade.elapsed + (dt or 0)
@@ -2194,6 +2253,13 @@ local function buildShellFrame()
                     ns.Playdate.CancelActiveCameo()
                 else
                     ShellUI.StopVisitorCameo()
+                end
+            end
+            if visit.soloSession then
+                if ns.Toys and ns.Toys.CancelSoloPlay then
+                    ns.Toys.CancelSoloPlay()
+                else
+                    ShellUI.StopSoloToyPlay()
                 end
             end
             cancelPowerOnSequence(false)
@@ -2251,6 +2317,13 @@ local function buildShellFrame()
             local handledCeremony, ceremonySnap = ceremony.step(dt or 0, activePet, screen)
             if handledCeremony then
                 snap = ceremonySnap
+            elseif visit.soloSession and ns.Toys and ns.Toys.StepSoloShell and visit.soloCtx then
+                local handledSolo = ns.Toys.StepSoloShell(dt or 0, activePet, animator, visit.soloCtx)
+                if handledSolo then
+                    snap = animator:GetRenderSnapshot()
+                else
+                    snap = animator:ApplyToTextures(petTex, overlayTex, screen, 0, 4, 38, 26, 26, cosmeticTex)
+                end
             else
                 if visit.active then
                     hostX, hostY, suppressHostOverlay = visit.step(dt or 0, activePet)
@@ -2262,6 +2335,12 @@ local function buildShellFrame()
                         hostOv = overlayTex
                     end
                     snap = animator:ApplyToTextures(petTex, hostOv, screen, hostX, hostY, hostX + 38, 26, 26, cosmeticTex)
+                    if visit.active and visit.active.hostSparHelm and ns.Toys and ns.Toys.ApplyVisitSparringHelms then
+                        ns.Toys.ApplyVisitSparringHelms(
+                            visit.active, screen, cosmeticTex, animator, snap, hostX, hostY,
+                            nil, visit.animator, nil, 0, 0, 1
+                        )
+                    end
                 else
                     stepTumbleweed(dt)
                 end
@@ -2371,6 +2450,9 @@ local function buildShellFrame()
     end)
 
     f:SetScript("OnHide", function()
+        if visit.soloSession and ns.Toys and ns.Toys.CancelSoloPlay then
+            ns.Toys.CancelSoloPlay()
+        end
         clearShellPortal()
         clearBackdropFade()
         cancelPowerOnSequence(true)
@@ -2532,6 +2614,9 @@ end
 function ShellUI.OnCombatStart()
     inCombatState = true
     ceremony.cancel(true)
+    if visit.soloSession and ns.Toys and ns.Toys.CancelSoloPlay then
+        ns.Toys.CancelSoloPlay()
+    end
     ShellUI.ApplyCombatState()
 end
 
@@ -2546,6 +2631,9 @@ function ShellUI.SetMinimized(minimized)
     settings.minimized = minimized == true
     if settings.minimized then
         ceremony.cancel(true)
+        if visit.soloSession and ns.Toys and ns.Toys.CancelSoloPlay then
+            ns.Toys.CancelSoloPlay()
+        end
         if visit.active then
             if ns.Playdate and ns.Playdate.CancelActiveCameo then
                 ns.Playdate.CancelActiveCameo()
@@ -2576,6 +2664,9 @@ function ShellUI.Hide()
     userHidden = true
     clearShellPortal()
     ceremony.cancel(true)
+    if visit.soloSession and ns.Toys and ns.Toys.CancelSoloPlay then
+        ns.Toys.CancelSoloPlay()
+    end
     if visit.active then
         if ns.Playdate and ns.Playdate.CancelActiveCameo then
             ns.Playdate.CancelActiveCameo()
@@ -2694,6 +2785,9 @@ function ShellUI.PlayStageCeremony(kind, pet, opts)
     end
 
     cancelPowerOnSequence(false)
+    if visit.soloSession and ns.Toys and ns.Toys.CancelSoloPlay then
+        ns.Toys.CancelSoloPlay()
+    end
     if visit.active then
         if ns.Playdate and ns.Playdate.CancelActiveCameo then
             ns.Playdate.CancelActiveCameo()
@@ -2769,6 +2863,9 @@ function ShellUI.SetRoamHidden(hidden)
     roamHidden = hidden == true
     if roamHidden then
         ceremony.cancel(true)
+        if visit.soloSession and ns.Toys and ns.Toys.CancelSoloPlay then
+            ns.Toys.CancelSoloPlay()
+        end
     end
     if roamHidden and visit.active then
         if ns.Playdate and ns.Playdate.CancelActiveCameo then
@@ -2926,10 +3023,10 @@ function ShellUI.Refresh()
         end
         if not deferStageSwap then
             animator:SyncFromPet(pet)
-            if not roamHidden then
+            if not roamHidden and not visit.soloSession and not visit.active then
                 local snap = animator:ApplyToTextures(petTex, overlayTex, nil, 0, 4, 38, 26, nil, cosmeticTex)
                 syncDisplayedBackdrop(snap)
-            else
+            elseif roamHidden then
                 syncDisplayedBackdrop(nil)
             end
         end
@@ -3059,6 +3156,7 @@ function ShellUI.StartVisitorCameo(cameo)
     if not shellFrame or type(cameo) ~= "table" then
         return
     end
+    ShellUI.StopSoloToyPlay()
     visit.hideProps()
     visit.animator = ns.Animator.Create({
         species = cameo.species,
@@ -3077,7 +3175,7 @@ function ShellUI.StartVisitorCameo(cameo)
         lastBeatIdx = 0,
         rpsPhase = 0,
     }
-    local baseVisitorX = (cameo.scene == "snack" or cameo.scene == "campfire") and 28 or 26
+    local baseVisitorX = (cameo.scene == "snack" or cameo.scene == "campfire" or cameo.scene == "toy") and 28 or 26
     visit.showPortal(0, baseVisitorX, 4, 18, 0.95)
     if visit.petTex then
         if visit.petTex.SetAlpha then visit.petTex:SetAlpha(0.15) end
@@ -3140,4 +3238,41 @@ end
 ---@return boolean
 function ShellUI.IsVisitorCameoActive()
     return visit.active ~= nil
+end
+
+---@param session AzerotchiSoloToySession
+function ShellUI.StartSoloToyPlay(session)
+    if not shellFrame or type(session) ~= "table" or visit.active then
+        return
+    end
+    visit.hideProps()
+    visit.soloSession = session
+end
+
+function ShellUI.StopSoloToyPlay()
+    local hadSolo = visit.soloSession ~= nil
+    visit.soloSession = nil
+    if not visit.active then
+        visit.hideProps()
+    end
+    if hadSolo and animator then
+        animator:SetFacing(1)
+        local soloPrio = (ns.Toys and ns.Toys.SOLO_REACTION_PRIORITY) or 19
+        if animator.activeReaction ~= nil and animator.reactionPriority == soloPrio then
+            animator:ClearReaction()
+        end
+        animator:InvalidateTextureCache()
+        local active = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+        if active then
+            animator:SyncFromPet(active)
+            if not roamHidden and petTex and visit.screen and not visit.active then
+                animator:ApplyToTextures(petTex, overlayTex, visit.screen, 0, 4, 38, 26, 26, cosmeticTex)
+            end
+        end
+    end
+end
+
+---@return boolean
+function ShellUI.IsSoloToyActive()
+    return visit.soloSession ~= nil
 end

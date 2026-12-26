@@ -650,6 +650,7 @@ Milestones.CATALOG = {
         desc = "Hatch your first egg.",
         target = 1,
         iconOverlay = "badge_egg",
+        rewardToyId = "yarn_ball",
         evaluator = function(pet)
             return (pet and pet.stage ~= "egg") and 1 or 0
         end,
@@ -753,6 +754,16 @@ Milestones.CATALOG = {
             end
             return c
         end,
+    },
+    {
+        id = MID.SPARRING_PARTNER,
+        name = "Sparring Partner",
+        category = "Combat",
+        rarity = "uncommon",
+        desc = "Finish 30 combat encounters alongside your companion.",
+        statKey = STAT.COMBATS,
+        target = 30,
+        rewardToyId = "target_dummy",
     },
     -- Rare (1-60 & Account Milestones)
     {
@@ -1107,6 +1118,7 @@ Milestones.CATALOG = {
         statKey = STAT.CRAFTS,
         target = 25,
         iconOverlay = "craft_engineer",
+        rewardToyId = "steam_tonk",
     },
     {
         id = "gather_novice",
@@ -1177,6 +1189,7 @@ Milestones.CATALOG = {
         statKey = STAT.BOOPS,
         target = 50,
         iconOverlay = "heart",
+        rewardToyId = "murloc_plush",
     },
     {
         id = "boop_legend",
@@ -1311,6 +1324,7 @@ Milestones.CATALOG = {
         statKey = STAT.TRANSPORTS,
         target = 10,
         iconOverlay = "lifering",
+        rewardToyId = "paper_zeppelin",
     },
     {
         id = "social_butterfly",
@@ -1321,6 +1335,7 @@ Milestones.CATALOG = {
         statKey = STAT.DANCES,
         target = 15,
         iconOverlay = "music",
+        rewardToyId = "arcane_sparkler",
     },
     {
         id = "roam_explorer",
@@ -1605,10 +1620,15 @@ local BY_COSMETIC_ID = {}
 local COSMETIC_BY_ID = {}
 ---@type table<AzerotchiReactionId, AzerotchiCosmeticDef>
 local COMBAT_BY_REACTION = {}
+---@type table<AzerotchiToyId, AzerotchiMilestoneDef>
+local BY_TOY_ID = {}
 
 for i = 1, #Milestones.CATALOG do
     local entry = Milestones.CATALOG[i]
     BY_ID[entry.id] = entry
+    if entry.rewardToyId then
+        BY_TOY_ID[entry.rewardToyId] = entry
+    end
     if entry.cosmetic then
         entry.cosmetic.slot = entry.cosmetic.slot or "casual"
         BY_COSMETIC_ID[entry.cosmetic.id] = entry
@@ -1658,16 +1678,17 @@ function Milestones.ListForSlot(slot)
     return out
 end
 
----Resolves the display icon texture and UVs for any milestone (cosmetic, shell finish, or overlay icon).
+---Resolves the display icon texture and UVs for any milestone (cosmetic, shell finish, species, toy, or overlay icon).
 ---@param milestoneDef AzerotchiMilestoneDef
 ---@return string? texture
 ---@return number u1
 ---@return number u2
 ---@return number v1
 ---@return number v2
+---@return AzerotchiFilterMode? filter
 function Milestones.GetIconTexCoords(milestoneDef)
     if type(milestoneDef) ~= "table" or not ns.Assets then
-        return nil, 0, 1, 0, 1
+        return nil, 0, 1, 0, 1, nil
     end
     if milestoneDef.cosmetic and ns.Assets.GetCosmeticTexCoords then
         return ns.Assets.GetCosmeticTexCoords(milestoneDef.cosmetic.id)
@@ -1675,16 +1696,19 @@ function Milestones.GetIconTexCoords(milestoneDef)
     if milestoneDef.rewardSpeciesId and ns.Assets.GetEggTexCoords then
         return ns.Assets.GetEggTexCoords(milestoneDef.rewardSpeciesId, 4)
     end
+    if milestoneDef.rewardToyId and ns.Assets.GetToyTexCoords then
+        return ns.Assets.GetToyTexCoords(milestoneDef.rewardToyId)
+    end
     if ns.Assets.GetMilestoneIconTexCoords then
         local mTex, mu1, mu2, mv1, mv2 = ns.Assets.GetMilestoneIconTexCoords(milestoneDef.id)
         if mTex then
-            return mTex, mu1, mu2, mv1, mv2
+            return mTex, mu1, mu2, mv1, mv2, "LINEAR"
         end
     end
     if ns.Assets.GetOverlayTexCoords then
         return ns.Assets.GetOverlayTexCoords(milestoneDef.iconOverlay or "star")
     end
-    return nil, 0, 1, 0, 1
+    return nil, 0, 1, 0, 1, nil
 end
 
 ---@param milestoneId string
@@ -1709,6 +1733,15 @@ function Milestones.GetByCosmetic(cosmeticId)
         return nil
     end
     return BY_COSMETIC_ID[cosmeticId]
+end
+
+---@param toyId? AzerotchiToyId
+---@return AzerotchiMilestoneDef?
+function Milestones.GetByToy(toyId)
+    if type(toyId) ~= "string" then
+        return nil
+    end
+    return BY_TOY_ID[toyId]
 end
 
 ---Computes the active companion's current numeric progress toward a milestone.
@@ -1795,6 +1828,10 @@ function Milestones.ShowChatTooltip(owner, milestoneId)
     local rewardSpecies = def.rewardSpeciesId and ns.Species and ns.Species.Get and ns.Species.Get(def.rewardSpeciesId) or nil
     if rewardSpecies and rewardSpecies.name then
         GameTooltip:AddLine("Reward: |c" .. rar.hex .. rewardSpecies.name .. "|r (Adoption)", 0.9, 0.9, 0.9, true)
+    end
+    local rewardToy = def.rewardToyId and ns.Assets and ns.Assets.GetToyDef and ns.Assets.GetToyDef(def.rewardToyId) or nil
+    if rewardToy and rewardToy.name then
+        GameTooltip:AddLine("Reward: |c" .. rar.hex .. rewardToy.name .. "|r (Toy Box)", 0.9, 0.9, 0.9, true)
     end
 
     local rec = ns.Store and ns.Store.GetMilestoneRecord and ns.Store.GetMilestoneRecord(def.id) or nil
@@ -1910,6 +1947,7 @@ local function tryAward(milestoneDef, pet, now)
     if newlyForChar then
         local rar = Milestones.GetRarityDef(milestoneDef)
         local rewardSpecies = milestoneDef.rewardSpeciesId and ns.Species and ns.Species.Get and ns.Species.Get(milestoneDef.rewardSpeciesId) or nil
+        local rewardToy = milestoneDef.rewardToyId and ns.Assets and ns.Assets.GetToyDef and ns.Assets.GetToyDef(milestoneDef.rewardToyId) or nil
         local coloredName = "|c" .. rar.hex .. milestoneDef.name .. "|r"
         local chatLink = Milestones.FormatChatLink(milestoneDef)
         local rewardParts = {}
@@ -1918,6 +1956,9 @@ local function tryAward(milestoneDef, pet, now)
         end
         if rewardSpecies then
             rewardParts[#rewardParts + 1] = "|c" .. rar.hex .. rewardSpecies.name .. "|r in Adoption"
+        end
+        if rewardToy then
+            rewardParts[#rewardParts + 1] = "|c" .. rar.hex .. rewardToy.name .. "|r in Toy Box"
         end
         local rewardSummary = (#rewardParts > 0) and table.concat(rewardParts, " and ") or nil
         local bang = (milestoneDef.name:sub(-1) == "!") and "" or "!"
@@ -2215,13 +2256,13 @@ function Milestones.RegisterSubscribers()
         bumpAndCheck(pet, loadout, 1, ts)
     end)
 
-    E.On(EV.ON_PLAYDATE_COMPLETE, function(pet, peer, scene, ts, outcome)
+    E.On(EV.ON_PLAYDATE_COMPLETE, function(pet, peer, scene, ts, outcome, toyId)
         if not pet then
             return
         end
         if peer and peer.ownerKey and ns.Store then
             if ns.Store.RecordGuestbookVisit then
-                ns.Store.RecordGuestbookVisit(peer, scene, outcome, ts)
+                ns.Store.RecordGuestbookVisit(peer, scene, outcome, ts, toyId)
             elseif ns.Store.RecordSocialPlaymate then
                 ns.Store.RecordSocialPlaymate(peer.ownerKey, ts)
             end
@@ -2235,6 +2276,8 @@ function Milestones.RegisterSubscribers()
                 ns.Store.IncrementPetStat(pet, STAT.SOCIAL_SNACKS, 1)
             elseif scene == "dance" then
                 ns.Store.IncrementPetStat(pet, STAT.SOCIAL_DANCES, 1)
+            elseif scene == "toy" then
+                ns.Store.IncrementPetStat(pet, STAT.SOCIAL_TOYS, 1)
             elseif scene == "rps" then
                 if outcome ~= nil then
                     ns.Store.IncrementPetStat(pet, STAT.SOCIAL_RPS_PLAYED, 1)

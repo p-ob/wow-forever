@@ -383,7 +383,7 @@ Assets.SHELL_BUTTON_CELLS = {
     highlight = 3,
 }
 
--- Cell index (0..67) in overlays_storybook.tga (4x17 grid of 64x64).
+-- Cell index (0..75) in overlays_storybook.tga (4x19 grid of 64x64).
 ---@type table<AzerotchiOverlayId, integer>
 Assets.OVERLAY_CELLS = {
     heart = 0,
@@ -454,9 +454,17 @@ Assets.OVERLAY_CELLS = {
     rps_paper = 65,
     rps_scissors = 66,
     disco_ball = 67,
+    toy_yarn = 68,
+    toy_dummy = 69,
+    toy_dummy_hit = 70,
+    toy_sparkler = 71,
+    toy_sparkler_2 = 72,
+    toy_tonk = 73,
+    toy_zeppelin = 74,
+    toy_plush = 75,
 }
 
--- Register all 68 Storybook reaction, combat-helm & scene overlays (4x17 of 64x64, 2px gutters, Phase 3 #461).
+-- Register all 76 Storybook reaction, combat-helm, scene & companion-toy overlays (4x19 of 64x64, 2px gutters, Phase 3 #461, #436, #324).
 -- Worn overlays (combat helms, swim snorkel, flight goggles, rowboat hull, Winter Veil hat) are stamped by
 -- art/process_storybook_overlays.ps1 to their socket's canonical contact rim (canonicalRim = true, #469).
 do
@@ -480,7 +488,7 @@ do
             texture = OV_TEX,
             cell = ovCell,
             cols = 4,
-            rows = 17,
+            rows = 19,
             cellWidth = 64,
             cellHeight = 64,
             gutterPx = 2,
@@ -488,6 +496,96 @@ do
             canonicalRim = (wornSz ~= nil) or nil,
         }
     end
+end
+
+-- Unlockable Companion Toys (#324). Hatched companions spontaneously pull out unlocked toys
+-- inside the shell, on UI perches (when roamAllowed = true), and during visiting playdates.
+---@type AzerotchiToyDef[]
+Assets.TOY_CATALOG = {
+    {
+        id = "yarn_ball",
+        name = "Bouncing Yarn Ball",
+        desc = "A plump ball of spun wool for pouncing and batting around.",
+        overlayId = "toy_yarn",
+        roamAllowed = true,
+        visitLabel = "batted a Bouncing Yarn Ball",
+    },
+    {
+        id = "murloc_plush",
+        name = "Stitched Murloc Plush",
+        desc = "A button-eyed cloth Murloc doll for cuddling and playful tosses.",
+        overlayId = "toy_plush",
+        roamAllowed = true,
+        visitLabel = "tossed a Stitched Murloc Plush",
+    },
+    {
+        id = "arcane_sparkler",
+        name = "Arcane Sparkler",
+        desc = "A festive Dalaran sparkler wand for spontaneous dance celebrations.",
+        overlayId = "toy_sparkler",
+        overlayAltId = "toy_sparkler_2",
+        roamAllowed = true,
+        visitLabel = "danced with Arcane Sparklers",
+    },
+    {
+        id = "steam_tonk",
+        name = "Wind-Up Steam Tonk",
+        desc = "A brass clockwork miniature tonk that chugs back and forth.",
+        overlayId = "toy_tonk",
+        roamAllowed = true,
+        visitLabel = "raced a Wind-Up Steam Tonk",
+    },
+    {
+        id = "paper_zeppelin",
+        name = "Paper Zeppelin",
+        desc = "A folded parchment flyer that glides in breezy loops overhead.",
+        overlayId = "toy_zeppelin",
+        roamAllowed = true,
+        visitLabel = "flew a Paper Zeppelin",
+    },
+    {
+        id = "target_dummy",
+        name = "Mini Target Dummy",
+        desc = "A spring-mounted straw training post for pint-sized sparring in battle gear.",
+        overlayId = "toy_dummy",
+        overlayAltId = "toy_dummy_hit",
+        roamAllowed = false,
+        visitLabel = "sparred with a Mini Target Dummy",
+    },
+}
+
+---@type table<string, AzerotchiToyDef>
+local TOY_BY_ID = {}
+for i = 1, #Assets.TOY_CATALOG do
+    local t = Assets.TOY_CATALOG[i]
+    TOY_BY_ID[t.id] = t
+end
+
+---@param toyId? string
+---@return AzerotchiToyDef?
+function Assets.GetToyDef(toyId)
+    if type(toyId) ~= "string" then
+        return nil
+    end
+    return TOY_BY_ID[toyId]
+end
+
+---@param toyId? string
+---@param alt? boolean
+---@param flipX? boolean
+---@return string? texture
+---@return number u1
+---@return number u2
+---@return number v1
+---@return number v2
+---@return AzerotchiFilterMode filter
+function Assets.GetToyTexCoords(toyId, alt, flipX)
+    local def = Assets.GetToyDef(toyId)
+    if not def then
+        return nil, 0, 1, 0, 1, "LINEAR"
+    end
+    local ovId = (alt and def.overlayAltId) and def.overlayAltId or def.overlayId
+    return Assets.GetOverlayTexCoords(ovId, flipX)
 end
 
 -- Cell (col, row) in backdrops.tga (4x4 grid of 128x128).
@@ -622,6 +720,7 @@ Assets.REACTIONS = {
     dance = { anim = "dance", overlay = "music", motion = "dance", fps = 7, duration = 5.0, priority = 30 },
     pet_boop = { anim = "happy", overlay = "heart", motion = "hop", fps = 7, duration = 3.0, priority = 30 },
     jump_mimic = { anim = "happy", overlay = "sparkle", motion = "victory_jump", fps = 8, duration = 2.6, priority = 12 },
+    toy_spar = { anim = "emote", overlay = nil, motion = "bob", fps = 6, duration = 0, priority = 19 },
     fishing = { anim = "idle", overlay = "fish", motion = "bob", fps = 4, duration = 3.5, priority = 15 },
     swimming = {
         anim = "fly_side",
@@ -1007,7 +1106,7 @@ function Assets.GetOverlayTexCoords(overlayId, flipX)
     local sb = Assets.STORYBOOK_OVERLAYS[overlayId]
     if sb and sb.texture then
         local cols = sb.cols or 4
-        local rows = sb.rows or 17
+        local rows = sb.rows or 19
         local idx = sb.cell or 0
         local col = idx % cols
         local row = math.floor(idx / cols)

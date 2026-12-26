@@ -144,6 +144,12 @@ local function showRowTooltip(entry)
             GameTooltip:AddLine("Companion Reward: |c" .. rar.hex .. sp.name .. "|r", 0.96, 0.86, 0.58, true)
         end
     end
+    if def.rewardToyId and ns.Assets and ns.Assets.GetToyDef then
+        local toy = ns.Assets.GetToyDef(def.rewardToyId)
+        if toy then
+            GameTooltip:AddLine("Toy Reward: |c" .. rar.hex .. toy.name .. "|r", 0.96, 0.86, 0.58, true)
+        end
+    end
     if unlocked then
         GameTooltip:AddLine("|cff6ee87aEarned account-wide!|r", 1, 1, 1, true)
         local record = ns.Store.GetMilestoneRecord(def.id)
@@ -337,7 +343,7 @@ local function createDetailPane(parent)
     local rewardActionTarget = nil
     local rewardBtn = ns.ThemeUI.CreateButton(rewardCard, DETAIL_W - 44, 22, "Open in Wardrobe", "default", function()
         if ns.Sound then ns.Sound.Play("button", { manual = true }) end
-        if rewardActionTarget == "wardrobe" then
+        if rewardActionTarget == "wardrobe" or rewardActionTarget == "toybox" then
             if ns.HubUI and ns.HubUI.Show then
                 ns.HubUI.Show("wardrobe")
             elseif ns.WardrobeUI and ns.WardrobeUI.Show then
@@ -564,6 +570,16 @@ local function refreshDetailPane(def, pet)
             if unlocked and not actionTarget then
                 actionTarget = "adoption"
                 actionLabel = "Open in Adoption"
+            end
+        end
+    end
+    if def.rewardToyId and ns.Assets and ns.Assets.GetToyDef then
+        local toy = ns.Assets.GetToyDef(def.rewardToyId)
+        if toy then
+            rewardLines[#rewardLines + 1] = "Toy: |c" .. rar.hex .. toy.name .. "|r"
+            if unlocked and not actionTarget then
+                actionTarget = "toybox"
+                actionLabel = "View in Toy Box"
             end
         end
     end
@@ -922,6 +938,12 @@ function MilestonesUI.Refresh()
                 local sp = ns.Species.Get(def.rewardSpeciesId)
                 if sp then
                     rewardBits[#rewardBits + 1] = "|cffffd166Companion: " .. sp.name .. "|r"
+                end
+            end
+            if def.rewardToyId and ns.Assets and ns.Assets.GetToyDef then
+                local toy = ns.Assets.GetToyDef(def.rewardToyId)
+                if toy then
+                    rewardBits[#rewardBits + 1] = "|cffffd166Toy: " .. toy.name .. "|r"
                 end
             end
             local rewardTag = (#rewardBits > 0) and (" • " .. table.concat(rewardBits, " • ")) or ""

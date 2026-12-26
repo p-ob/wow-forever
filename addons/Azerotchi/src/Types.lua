@@ -7,7 +7,8 @@
 ---@alias AzerotchiEggChoice AzerotchiSpeciesId|"mystery"
 ---@alias AzerotchiMoodState "grumpy"|"sleepy"|"hungry"|"happy"|"content"
 ---@alias AzerotchiAnimRow "idle"|"happy"|"eat"|"sleep"|"scared"|"grumpy"|"walk"|"emote"|"work_side"|"walk_side"|"sit_side"|"fly_side"|"idle_back"|"dance"|"death"|"spirit"|"idle_look"|"idle_stretch"|"idle_fidget"|"idle_groom"
----@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"|"campfire"|"wind"|"lifering"|"bubbles"|"stealth"|"hearth"|"mail"|"coin"|"gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"|"food_bowl"|"water_bowl"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"craft_smith_2"|"craft_tailor_2"|"craft_alchemy_2"|"craft_cooking_2"|"craft_engineer_2"|"craft_enchant_2"|"gather_mining"|"gather_herb"|"gather_skinning"|"gather_mining_2"|"gather_herb_2"|"gather_skinning_2"|"holiday_winter_hat"|"holiday_gingerbread"|"tumbleweed"|"tumbleseaweed"|"tumblesnowball"|"tumbleember"|"portal_1"|"portal_2"|"rotate_arrow"|"hearth_flame"|"spirit_wisp"|"spooky_mist"|"lock_closed"|"chat_bubble"|"rps_rock"|"rps_paper"|"rps_scissors"|"disco_ball"
+---@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"|"campfire"|"wind"|"lifering"|"bubbles"|"stealth"|"hearth"|"mail"|"coin"|"gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"|"food_bowl"|"water_bowl"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"craft_smith_2"|"craft_tailor_2"|"craft_alchemy_2"|"craft_cooking_2"|"craft_engineer_2"|"craft_enchant_2"|"gather_mining"|"gather_herb"|"gather_skinning"|"gather_mining_2"|"gather_herb_2"|"gather_skinning_2"|"holiday_winter_hat"|"holiday_gingerbread"|"tumbleweed"|"tumbleseaweed"|"tumblesnowball"|"tumbleember"|"portal_1"|"portal_2"|"rotate_arrow"|"hearth_flame"|"spirit_wisp"|"spooky_mist"|"lock_closed"|"chat_bubble"|"rps_rock"|"rps_paper"|"rps_scissors"|"disco_ball"|"toy_yarn"|"toy_dummy"|"toy_dummy_hit"|"toy_sparkler"|"toy_sparkler_2"|"toy_tonk"|"toy_zeppelin"|"toy_plush"
+---@alias AzerotchiToyId "yarn_ball"|"murloc_plush"|"arcane_sparkler"|"steam_tonk"|"paper_zeppelin"|"target_dummy"
 ---@alias AzerotchiBackdropId "forest"|"inn"|"snow"|"dungeon"|"sky"|"ocean"|"underwater"|"camp"|"desert"|"jungle"|"spooky"|"volcanic"|"coastal"|"graveyard"
 ---@alias AzerotchiRoamPerchMode "multi"|"actionbar"|"bottom"
 ---@alias AzerotchiCombatShellMode "stay"|"fade"|"minimize"|"hide"
@@ -15,7 +16,7 @@
 ---@alias AzerotchiHolidayMode "auto"|"winter_veil"|"off"
 ---@alias AzerotchiSocialMode "all"|"party"|"off"
 ---@alias AzerotchiRpsOutcome "win"|"loss"|"tie"
----@alias AzerotchiPlaydateScene "chat"|"rps"|"dance"|"snack"|"campfire"
+---@alias AzerotchiPlaydateScene "chat"|"rps"|"dance"|"snack"|"campfire"|"toy"
 ---@alias AzerotchiSoundCue "button"|"nap"|"celebrate"|"fanfare"|"evolve"|"voice_egg"|"campfire"|"winter_veil"|"portal_out"|"portal_in"|"power_on"
 ---@alias AzerotchiVoiceMood "happy"|"sad"|"grumpy"|"annoyed"|"sick"|"eat"|"drink"|"hop"
 ---@alias AzerotchiSoundChannel "SFX"|"Dialog"|"Master"
@@ -56,7 +57,7 @@
 ---@alias AzerotchiStarterCombatId "gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"
 ---@alias AzerotchiCosmeticId "winter_hat"|"laurel_wreath"|"champion_halo"|"explorer_goggles"|"adventurer_cap"|"dungeon_crown"|"angler_hat"|"artisan_loupe"|"kobold_candle"|"tavern_scarf"|"elder_starlight"|"legend_solar_crown"|"paper_partyhat"|"brewfest_hat"|"firelord_helm"|"shell_stormwind"|"shell_orgrimmar"|"shell_dalaran"|"shell_emerald"|AzerotchiStarterCombatId
 ---@alias AzerotchiCombatCosmeticChoice "auto"|"none"|AzerotchiCosmeticId
----@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnHearthstone"|"OnCrafting"|"OnCraftComplete"|"OnGathering"|"OnGatherComplete"|"OnFishCaught"|"OnQuestComplete"|"OnPetHatched"|"OnPetEvolved"|"OnActivePetChanged"|"OnHolidayActive"|"OnMilestoneUnlocked"|"OnCosmeticChanged"|"OnBackdropDiscovered"|"OnPetReleased"|"OnPlaydateComplete"|"OnSocialBoopSent"|"OnSocialInteractionReceived"|"OnSocialTreatSent"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnCareBlocked"|"OnRoamStart"|"OnWeatherObserved"|"OnAnnoyed"|"OnDance"|"OnSleep"|"OnSwimStart"|"OnPeerPresence"|"OnPeerMessage"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
+---@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnHearthstone"|"OnCrafting"|"OnCraftComplete"|"OnGathering"|"OnGatherComplete"|"OnFishCaught"|"OnQuestComplete"|"OnPetHatched"|"OnPetEvolved"|"OnActivePetChanged"|"OnHolidayActive"|"OnMilestoneUnlocked"|"OnCosmeticChanged"|"OnBackdropDiscovered"|"OnPetReleased"|"OnPlaydateComplete"|"OnToyPlayComplete"|"OnSocialBoopSent"|"OnSocialInteractionReceived"|"OnSocialTreatSent"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnCareBlocked"|"OnRoamStart"|"OnWeatherObserved"|"OnAnnoyed"|"OnDance"|"OnSleep"|"OnSwimStart"|"OnPeerPresence"|"OnPeerMessage"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
 
 ---@class AzerotchiEventsModule
 ---@field On fun(eventName: AzerotchiEventName, handler: fun(...: any)): fun()
@@ -70,7 +71,7 @@
 ---@field kind AzerotchiLogKind
 ---@field text string
 ---@field reason? string
----@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"sleep_mirror"|"afk_wait"|"afk_nap"|"grumpy"|"annoyed"|"walk"|"eat"|"drink"|"death_faint"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"jump_mimic"|"fishing"|"swimming"|"boat"|"flight"|"landing"|"campfire"|"stealth"|"hearthstone"|"teleport"|"mail"|"shopping"|"combat_tank"|"combat_healer"|"combat_caster"|"combat_hunter"|"combat_dualwield"|"combat_twohand"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"gather_mining"|"gather_herb"|"gather_skinning"|"holiday_winter_veil"|"hatch"|"evolve"
+---@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"sleep_mirror"|"afk_wait"|"afk_nap"|"grumpy"|"annoyed"|"walk"|"eat"|"drink"|"death_faint"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"jump_mimic"|"toy_spar"|"fishing"|"swimming"|"boat"|"flight"|"landing"|"campfire"|"stealth"|"hearthstone"|"teleport"|"mail"|"shopping"|"combat_tank"|"combat_healer"|"combat_caster"|"combat_hunter"|"combat_dualwield"|"combat_twohand"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"gather_mining"|"gather_herb"|"gather_skinning"|"holiday_winter_veil"|"hatch"|"evolve"
 
 ---@class AzerotchiSpecies
 ---@field id AzerotchiSpeciesId
@@ -144,6 +145,8 @@
 ---@field socialDances? integer
 ---@field socialRpsPlayed? integer
 ---@field socialRpsWins? integer
+---@field socialToys? integer
+---@field toyPlays? integer
 
 ---@class AzerotchiPet
 ---@field id string
@@ -251,6 +254,7 @@
 ---@field visitCount integer
 ---@field lastScene AzerotchiPlaydateScene
 ---@field lastOutcome? AzerotchiRpsOutcome
+---@field lastToyId? AzerotchiToyId
 ---@field lastVisitAt number
 
 ---@class AzerotchiDB
@@ -383,6 +387,9 @@ AzerotchiDB = nil
 ---@field IsMilestoneUnlocked fun(milestoneId: string): boolean
 ---@field IsCosmeticUnlocked fun(cosmeticId?: AzerotchiCosmeticId): boolean
 ---@field IsSpeciesUnlocked fun(speciesId?: AzerotchiEggChoice): boolean
+---@field IsToyUnlocked fun(toyId?: AzerotchiToyId): boolean
+---@field GetUnlockedToys fun(opts?: { roamOnly?: boolean }): AzerotchiToyDef[]
+---@field GetUnlockedToyCount fun(): integer, integer
 ---@field GetUnlockedMilestoneCount fun(): integer, integer
 ---@field GetEquippedCosmetic fun(pet?: AzerotchiPet): AzerotchiCosmeticId?
 ---@field SetEquippedCosmetic fun(cosmeticId?: AzerotchiCosmeticId, pet?: AzerotchiPet): boolean
@@ -393,7 +400,7 @@ AzerotchiDB = nil
 ---@field SetEquippedShellFinish fun(finishId?: AzerotchiShellFinishId, pet?: AzerotchiPet): boolean
 ---@field RecordSocialPlaymate fun(ownerKey?: string, now?: number): boolean
 ---@field GetUniquePlaymateCount fun(): integer
----@field RecordGuestbookVisit fun(peer?: AzerotchiPeerInfo, scene: AzerotchiPlaydateScene, outcome?: AzerotchiRpsOutcome, now?: number): AzerotchiGuestbookEntry?
+---@field RecordGuestbookVisit fun(peer?: AzerotchiPeerInfo, scene: AzerotchiPlaydateScene, outcome?: AzerotchiRpsOutcome, now?: number, toyId?: AzerotchiToyId): AzerotchiGuestbookEntry?
 ---@field GetGuestbookEntries fun(): AzerotchiGuestbookEntry[]
 ---@field GetGuestbookEntry fun(ownerKey?: string): AzerotchiGuestbookEntry?
 ---@field PruneSelfGuestbookEntries fun(isSelfFn: fun(ownerKey?: string): boolean): integer
@@ -629,6 +636,15 @@ AzerotchiDB = nil
 ---@field overlaySize? number
 ---@field canonicalRim? boolean
 
+---@class AzerotchiToyDef
+---@field id AzerotchiToyId
+---@field name string
+---@field desc string
+---@field overlayId AzerotchiOverlayId
+---@field overlayAltId? AzerotchiOverlayId
+---@field roamAllowed boolean
+---@field visitLabel string
+
 ---@class AzerotchiAssetsModule
 ---@field TEXTURES { shell: string, shellRunes: string, shellButtons: string, backdrops: string, overlays: string, cosmetics: string, milestoneIcons: string, eggs: string, pets: table<AzerotchiSpeciesId, string> }
 ---@field STORYBOOK_PETS table<AzerotchiSpeciesId, AzerotchiStorybookPetEntry>
@@ -654,6 +670,9 @@ AzerotchiDB = nil
 ---@field FIREFLY_BACKDROPS table<AzerotchiBackdropId, boolean>
 ---@field DIEL_TRANSITION_SECONDS number
 ---@field HOLIDAYS AzerotchiHolidayDef[]
+---@field TOY_CATALOG AzerotchiToyDef[]
+---@field GetToyDef fun(toyId?: string): AzerotchiToyDef?
+---@field GetToyTexCoords fun(toyId?: string, alt?: boolean, flipX?: boolean): string?, number, number, number, number, AzerotchiFilterMode
 ---@field REACTIONS table<AzerotchiReactionId, AzerotchiReactionDef>
 ---@field GetEggTexCoords fun(species: AzerotchiEggChoice, frameIndex: integer): string, number, number, number, number, AzerotchiFilterMode
 ---@field GetPetTexCoords fun(species: AzerotchiSpeciesId, stage: "baby"|"adult", animRow: AzerotchiAnimRow, frameIndex: integer, flipX?: boolean): string, number, number, number, number, AzerotchiFilterMode
@@ -761,6 +780,9 @@ AzerotchiDB = nil
 ---@field DismissVisitorCameo fun()
 ---@field CanHostVisit fun(): boolean
 ---@field IsVisitorCameoActive fun(): boolean
+---@field StartSoloToyPlay fun(session: AzerotchiSoloToySession)
+---@field StopSoloToyPlay fun()
+---@field IsSoloToyActive fun(): boolean
 ---@field SetRoamHidden fun(hidden: boolean)
 ---@field PlayPortalEffect fun(direction: "out"|"in")
 ---@field IsPortalActive fun(): boolean
@@ -811,6 +833,10 @@ AzerotchiDB = nil
 ---@field Refresh fun()
 ---@field GetAnimator fun(): AzerotchiAnimatorInstance?
 ---@field IsPortalActive fun(): boolean
+---@field StartSoloToyPlay fun(session: AzerotchiSoloToySession)
+---@field StopSoloToyPlay fun()
+---@field IsSoloToyActive fun(): boolean
+---@field IsHopping fun(): boolean
 ---@field GetPosX fun(): number
 
 ---@class AzerotchiAdoptionUIModule
@@ -962,6 +988,7 @@ AzerotchiDB = nil
 ---@field hidden? boolean
 ---@field iconOverlay? AzerotchiOverlayId
 ---@field rewardSpeciesId? AzerotchiSpeciesId
+---@field rewardToyId? AzerotchiToyId
 ---@field cosmetic? AzerotchiCosmeticDef
 ---@field evaluator? fun(pet?: AzerotchiPet): integer
 
@@ -975,6 +1002,7 @@ AzerotchiDB = nil
 ---@field Get fun(milestoneId: string): AzerotchiMilestoneDef?
 ---@field GetCosmeticDef fun(cosmeticId?: AzerotchiCosmeticId): AzerotchiCosmeticDef?
 ---@field GetByCosmetic fun(cosmeticId?: AzerotchiCosmeticId): AzerotchiMilestoneDef?
+---@field GetByToy fun(toyId?: AzerotchiToyId): AzerotchiMilestoneDef?
 ---@field GetCombatByReaction fun(reactionId?: AzerotchiReactionId): AzerotchiCosmeticDef?
 ---@field ListForSlot fun(slot: "casual"|"combat"|"shell"): AzerotchiMilestoneDef[]
 ---@field GetProgress fun(milestoneDef: AzerotchiMilestoneDef, pet?: AzerotchiPet): integer, integer
@@ -1176,6 +1204,7 @@ AzerotchiDB = nil
 ---@field resumeRoamAfter boolean
 ---@field dismissedEarly? boolean
 ---@field rpsRevealed? boolean
+---@field toyId? AzerotchiToyId
 ---@field chatBeats? AzerotchiChatBeat[]
 ---@field rpsPlan? AzerotchiRpsPlan
 
@@ -1195,11 +1224,11 @@ AzerotchiDB = nil
 ---@field IsBusyReaction fun(reactionId?: string): boolean
 ---@field GetEligiblePeers fun(now?: number): AzerotchiPeerInfo[]
 ---@field CanStartPlaydate fun(): boolean
----@field BuildCameoPlan fun(scene: AzerotchiPlaydateScene, seed: number, isInboundSync?: boolean): { seed: integer, chatBeats?: AzerotchiChatBeat[], rpsPlan?: AzerotchiRpsPlan }
+---@field BuildCameoPlan fun(scene: AzerotchiPlaydateScene, seed: number, isInboundSync?: boolean, toyOverride?: AzerotchiToyId): { seed: integer, toyId?: AzerotchiToyId, chatBeats?: AzerotchiChatBeat[], rpsPlan?: AzerotchiRpsPlan }
 ---@field GetActiveCameo fun(): AzerotchiPlaydateCameo?
 ---@field CancelActiveCameo fun()
----@field StartVisit fun(peer: AzerotchiPeerInfo, opts?: { scene?: AzerotchiPlaydateScene, seed?: integer, now?: number, syncPeer?: boolean, isInboundSync?: boolean }): boolean
----@field StartLocalCameo fun(peer: AzerotchiPeerInfo, scene?: AzerotchiPlaydateScene, now?: number): boolean
+---@field StartVisit fun(peer: AzerotchiPeerInfo, opts?: { scene?: AzerotchiPlaydateScene, toyId?: AzerotchiToyId, seed?: integer, now?: number, syncPeer?: boolean, isInboundSync?: boolean }): boolean
+---@field StartLocalCameo fun(peer: AzerotchiPeerInfo, scene?: AzerotchiPlaydateScene, now?: number, toyId?: AzerotchiToyId): boolean
 ---@field SendVisitorHome fun(now?: number): boolean
 ---@field TriggerRandomVisit fun(now?: number, seedOverride?: number): boolean
 ---@field Tick fun(dt?: number, now?: number)
@@ -1223,6 +1252,44 @@ AzerotchiDB = nil
 ---@field Hide fun()
 ---@field IsShown fun(): boolean
 ---@field ResetForTest fun()
+
+---@class AzerotchiSoloToySession
+---@field petId string
+---@field toyId AzerotchiToyId
+---@field target "shell"|"roam"
+---@field seed integer
+---@field duration number
+---@field startedAt number
+---@field elapsed number
+
+---@class AzerotchiToysModule
+---@field SOLO_MIN_INTERVAL_SECONDS number
+---@field SOLO_MAX_INTERVAL_SECONDS number
+---@field RETRY_DELAY_SECONDS number
+---@field POST_PLAY_COOLDOWN_SECONDS number
+---@field SOLO_DURATION_SECONDS number
+---@field TOY_MOOD_GAIN number
+---@field JOURNAL_DEDUPE_SECONDS number
+---@field SOLO_REACTION_PRIORITY integer
+---@field IsValid fun(toyId?: any): boolean
+---@field GetVisitReaction fun(toyId?: AzerotchiToyId): AzerotchiReactionId
+---@field ResolveCombatHelmCosmetic fun(pet?: AzerotchiPet): AzerotchiCosmeticDef?
+---@field ResolveVisitorCombatHelm fun(seed?: number, cosmeticId?: string): AzerotchiCosmeticDef?
+---@field CanStartSoloPlay fun(): boolean
+---@field GetActiveSoloSession fun(): AzerotchiSoloToySession?
+---@field StartSoloPlay fun(toyIdOverride?: AzerotchiToyId, now?: number, seedOverride?: number): boolean
+---@field CancelSoloPlay fun()
+---@field OnSoloPlayFinished fun(now?: number)
+---@field TriggerRandomSoloPlay fun(now?: number, seedOverride?: number): boolean
+---@field Tick fun(dt?: number, now?: number)
+---@field GetNextPlayAt fun(): number?
+---@field SetNextPlayAtForTest fun(ts?: number)
+---@field StepSoloShell fun(dt: number, pet: AzerotchiPet, anim: AzerotchiAnimatorInstance, ctx: table): boolean, number, number, boolean
+---@field StepSoloRoam fun(dt: number, pet: AzerotchiPet, anim: AzerotchiAnimatorInstance, ctx: table): boolean
+---@field StepVisitToyScene fun(me: number, midDur: number, cameo: AzerotchiPlaydateCameo, activePet: AzerotchiPet, hostAnim: AzerotchiAnimatorInstance?, visitorAnim: AzerotchiAnimatorInstance, ctx: table): number, number, number, number
+---@field ApplyVisitSparringHelms fun(va: table, screen: any, hostCosmeticTex: any, hostAnim: AzerotchiAnimatorInstance?, hostSnap: AzerotchiRenderSnapshot?, hostBaseX: number, hostBaseY: number, visCosmeticTex: any, visAnim: AzerotchiAnimatorInstance, visSnap: AzerotchiRenderSnapshot?, visBaseX: number, visBaseY: number, visAlpha: number)
+---@field Init fun()
+---@field ResetStateForTest fun()
 
 ---@class AzerotchiNS
 ---@field C AzerotchiConstants
@@ -1257,6 +1324,7 @@ AzerotchiDB = nil
 ---@field Hooks AzerotchiHooksModule
 ---@field Comm AzerotchiCommModule
 ---@field Playdate AzerotchiPlaydateModule
+---@field Toys AzerotchiToysModule
 ---@field Commands AzerotchiCommandsModule
 ---@field Print fun(msg: string)
 ---@field RecordTickJournal fun(pet?: AzerotchiPet, result?: AzerotchiTickResult, now?: number)

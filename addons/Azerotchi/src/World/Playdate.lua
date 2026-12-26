@@ -55,6 +55,12 @@ Playdate.SCENES = {
         visitorReaction = "campfire",
         label = "relaxed by the campfire",
     },
+    toy = {
+        duration = 7.8,
+        hostReaction = "happy",
+        visitorReaction = "happy",
+        label = "played with toys",
+    },
 }
 
 ---@type AzerotchiOverlayId[]
@@ -83,6 +89,7 @@ local STANDARD_SCENES = {
     "rps",
     "dance",
     "snack",
+    "toy",
 }
 
 local BUSY_REACTIONS = {
@@ -240,14 +247,34 @@ function Playdate.CanStartPlaydate()
     return true
 end
 
----Builds deterministic, symmetric cameo choreography so both peers agree on chat icons and RPS outcome.
+---Builds deterministic, symmetric cameo choreography so both peers agree on chat icons, RPS outcome, and shared toy.
 ---@param scene AzerotchiPlaydateScene
 ---@param seed number
 ---@param isInboundSync? boolean
----@return { seed: integer, chatBeats?: AzerotchiChatBeat[], rpsPlan?: AzerotchiRpsPlan }
-function Playdate.BuildCameoPlan(scene, seed, isInboundSync)
+---@param toyOverride? AzerotchiToyId
+---@return { seed: integer, toyId?: AzerotchiToyId, chatBeats?: AzerotchiChatBeat[], rpsPlan?: AzerotchiRpsPlan }
+function Playdate.BuildCameoPlan(scene, seed, isInboundSync, toyOverride)
     local nextInt, clamped = makeSeededRng(seed)
     local inbound = (isInboundSync == true)
+
+    if scene == "toy" then
+        ---@type AzerotchiToyId
+        local chosenToy = "yarn_ball"
+        if toyOverride and ns.Toys and ns.Toys.IsValid and ns.Toys.IsValid(toyOverride) then
+            chosenToy = toyOverride
+        else
+            local unlocked = (ns.Store and ns.Store.GetUnlockedToys and ns.Store.GetUnlockedToys()) or {}
+            if #unlocked > 0 then
+                chosenToy = unlocked[nextInt(#unlocked)].id
+            else
+                local catalog = (ns.Assets and ns.Assets.TOY_CATALOG) or {}
+                if #catalog > 0 then
+                    chosenToy = catalog[nextInt(#catalog)].id
+                end
+            end
+        end
+        return { seed = clamped, toyId = chosenToy }
+    end
 
     if scene == "chat" then
         local idx1 = nextInt(#CHAT_ICONS)
@@ -376,7 +403,7 @@ function Playdate.CancelActiveCameo()
 end
 
 ---@param peer AzerotchiPeerInfo
----@param opts? { scene?: AzerotchiPlaydateScene, seed?: integer, now?: number, syncPeer?: boolean, isInboundSync?: boolean }
+---@param opts? { scene?: AzerotchiPlaydateScene, toyId?: AzerotchiToyId, seed?: integer, now?: number, syncPeer?: boolean, isInboundSync?: boolean }
 ---@return boolean started
 function Playdate.StartVisit(peer, opts)
     if type(peer) ~= "table" or not Playdate.IsStageEligible(peer.stage) then
@@ -388,6 +415,9 @@ function Playdate.StartVisit(peer, opts)
     local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
     if not pet then
         return false
+    end
+    if ns.Toys and ns.Toys.CancelSoloPlay then
+        ns.Toys.CancelSoloPlay()
     end
 
     local ts = (opts and opts.now) or (ns.Store and ns.Store.Now and ns.Store.Now()) or 0
@@ -409,11 +439,19 @@ function Playdate.StartVisit(peer, opts)
     end
 
     local cfg = Playdate.SCENES[chosenScene] or Playdate.SCENES.chat
-    local plan = Playdate.BuildCameoPlan(chosenScene, clampedSeed, isInboundSync)
+    local plan = Playdate.BuildCameoPlan(chosenScene, clampedSeed, isInboundSync, opts and opts.toyId or nil)
 
     local wasRoaming = (ns.RoamUI and ns.RoamUI.IsUncontained and ns.RoamUI.IsUncontained()) == true
     if wasRoaming and ns.RoamUI and ns.RoamUI.Contain then
         ns.RoamUI.Contain(C.CONTAIN_REASON.VISIT, ts)
+    end
+
+    local hostReaction = cfg.hostReaction
+    local visitorReaction = cfg.visitorReaction
+    if chosenScene == "toy" and ns.Toys and ns.Toys.GetVisitReaction then
+        local toyReaction = ns.Toys.GetVisitReaction(plan.toyId)
+        hostReaction = toyReaction
+        visitorReaction = toyReaction
     end
 
     ---@type AzerotchiPlaydateCameo
@@ -427,9 +465,10 @@ function Playdate.StartVisit(peer, opts)
         cosmetic = peer.cosmetic,
         scene = chosenScene,
         seed = plan.seed,
+        toyId = plan.toyId,
         duration = cfg.duration,
-        hostReaction = cfg.hostReaction,
-        visitorReaction = cfg.visitorReaction,
+        hostReaction = hostReaction,
+        visitorReaction = visitorReaction,
         startedAt = ts,
         resumeRoamAfter = wasRoaming,
         chatBeats = plan.chatBeats,
@@ -448,7 +487,10 @@ function Playdate.StartVisit(peer, opts)
 
     local shouldSync = (opts == nil) or (opts.syncPeer ~= false and not isInboundSync)
     if shouldSync and ns.Comm and ns.Comm.SendPeerPacket then
-        ns.Comm.SendPeerPacket(peer.ownerKey, "VISIT_SYNC", { chosenScene, tostring(plan.seed) }, ts)
+        local syncFields = plan.toyId
+            and { chosenScene, tostring(plan.seed), plan.toyId }
+            or { chosenScene, tostring(plan.seed) }
+        ns.Comm.SendPeerPacket(peer.ownerKey, "VISIT_SYNC", syncFields, ts)
     end
     return true
 end
@@ -456,10 +498,12 @@ end
 ---@param peer AzerotchiPeerInfo
 ---@param scene? AzerotchiPlaydateScene
 ---@param now? number
+---@param toyId? AzerotchiToyId
 ---@return boolean started
-function Playdate.StartLocalCameo(peer, scene, now)
+function Playdate.StartLocalCameo(peer, scene, now, toyId)
     return Playdate.StartVisit(peer, {
         scene = scene,
+        toyId = toyId,
         now = now,
         syncPeer = false,
     })
@@ -561,7 +605,8 @@ local function onVisitSyncMessage(ownerKey, fields, _, ts)
 
     local rawScene = fields and fields[1] or nil
     local rawSeed = fields and fields[2] or nil
-    if Safe.IsSecret(rawScene) or Safe.IsSecret(rawSeed) then
+    local rawToyId = fields and fields[3] or nil
+    if Safe.IsSecret(rawScene) or Safe.IsSecret(rawSeed) or Safe.IsSecret(rawToyId) then
         return
     end
     if type(rawScene) ~= "string" or not Playdate.SCENES[rawScene] then
@@ -571,9 +616,15 @@ local function onVisitSyncMessage(ownerKey, fields, _, ts)
     if not seedNum or seedNum ~= seedNum or seedNum == math.huge or seedNum == -math.huge then
         return
     end
+    ---@type AzerotchiToyId?
+    local syncedToyId = nil
+    if rawScene == "toy" and type(rawToyId) == "string" and ns.Toys and ns.Toys.IsValid and ns.Toys.IsValid(rawToyId) then
+        syncedToyId = rawToyId
+    end
 
     local started = Playdate.StartVisit(peer, {
         scene = rawScene,
+        toyId = syncedToyId,
         seed = math.floor(seedNum),
         now = ts,
         syncPeer = false,
@@ -668,10 +719,15 @@ function Playdate.OnCameoFinished(now)
     local rpsCompleted = (cameo.scene == "rps") and (cameo.rpsRevealed == true or cameo.dismissedEarly ~= true)
     local rpsOutcome = (rpsCompleted and cameo.rpsPlan and cameo.rpsPlan.outcome) or nil
     local cfg = Playdate.SCENES[cameo.scene] or Playdate.SCENES.chat
+    local toyDef = (cameo.scene == "toy" and cameo.toyId and ns.Assets and ns.Assets.GetToyDef)
+        and ns.Assets.GetToyDef(cameo.toyId)
+        or nil
     if ns.Store and ns.Store.AddLog then
         local peerDesc = formatPeerDesc(peer)
         local title = "Visit from " .. peer.petName .. "!"
-        local baseLabel = (cameo.scene == "rps" and not rpsCompleted) and "visited briefly" or cfg.label
+        local baseLabel = (cameo.scene == "rps" and not rpsCompleted)
+            and "visited briefly"
+            or ((toyDef and toyDef.visitLabel) or cfg.label)
         local detail = (baseLabel:sub(1, 1):upper() .. baseLabel:sub(2)) .. " with " .. peerDesc
         if cameo.scene == "rps" and rpsOutcome then
             if rpsOutcome == "win" then
@@ -686,7 +742,7 @@ function Playdate.OnCameoFinished(now)
     end
 
     if ns.Events then
-        ns.Events.Emit(EV.ON_PLAYDATE_COMPLETE, hostPet, peer, cameo.scene, ts, rpsOutcome)
+        ns.Events.Emit(EV.ON_PLAYDATE_COMPLETE, hostPet, peer, cameo.scene, ts, rpsOutcome, cameo.toyId)
     end
 
     scheduleNextVisit(ts)
