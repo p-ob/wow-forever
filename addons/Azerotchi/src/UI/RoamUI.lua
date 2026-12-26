@@ -1128,7 +1128,10 @@ function RoamUI.StopSoloToyPlay()
         if state.toyCtx.fx2Tex then state.toyCtx.fx2Tex:Hide() end
     end
     if hadSolo and animator then
-        animator:ClearReaction()
+        local soloPrio = (ns.Toys and ns.Toys.SOLO_REACTION_PRIORITY) or 19
+        if animator.activeReaction ~= nil and animator.reactionPriority == soloPrio then
+            animator:ClearReaction()
+        end
         animator:SetFacing(state.facing)
         animator:InvalidateTextureCache()
         local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil

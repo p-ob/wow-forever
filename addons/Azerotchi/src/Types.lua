@@ -1270,7 +1270,9 @@ AzerotchiDB = nil
 ---@field SOLO_DURATION_SECONDS number
 ---@field TOY_MOOD_GAIN number
 ---@field JOURNAL_DEDUPE_SECONDS number
+---@field SOLO_REACTION_PRIORITY integer
 ---@field IsValid fun(toyId?: any): boolean
+---@field GetVisitReaction fun(toyId?: AzerotchiToyId): AzerotchiReactionId
 ---@field ResolveCombatHelmCosmetic fun(pet?: AzerotchiPet): AzerotchiCosmeticDef?
 ---@field ResolveVisitorCombatHelm fun(seed?: number, cosmeticId?: string): AzerotchiCosmeticDef?
 ---@field CanStartSoloPlay fun(): boolean

@@ -3257,7 +3257,10 @@ function ShellUI.StopSoloToyPlay()
     end
     if hadSolo and animator then
         animator:SetFacing(1)
-        animator:ClearReaction()
+        local soloPrio = (ns.Toys and ns.Toys.SOLO_REACTION_PRIORITY) or 19
+        if animator.activeReaction ~= nil and animator.reactionPriority == soloPrio then
+            animator:ClearReaction()
+        end
         animator:InvalidateTextureCache()
         local active = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
         if active then

@@ -6782,6 +6782,44 @@ return function(T)
                     T.assertEqual(ns.Playdate.GetActiveCameo().toyId, "steam_tonk", "inbound VISIT_SYNC preserves peer's steam_tonk")
                     ns.Playdate.CancelActiveCameo()
 
+                    -- 8. Regression checks (PR #496 review):
+                    -- (a) Sleepy companion (energy <= 25) cannot start solo toy play
+                    local savedEnergy = pet.energy
+                    pet.energy = 20
+                    T.assertEqual(ns.Sim.GetMoodState(pet), "sleepy", "energy 20 puts companion in sleepy mood")
+                    T.assertFalse(ns.Toys.CanStartSoloPlay(), "sleepy companion will not interrupt nap for solo toy play")
+                    pet.energy = savedEnergy
+
+                    -- (b) Interrupting solo toy play with a higher-priority reaction preserves the interrupting reaction
+                    T.assertTrue(ns.Toys.StartSoloPlay("yarn_ball", 950800, 12), "starts solo yarn_ball play")
+                    shell.scripts.OnUpdate(shell, 0.2)
+                    local sAnim = ns.ShellUI.GetAnimator()
+                    T.assertEqual(sAnim.reactionPriority, ns.Toys.SOLO_REACTION_PRIORITY, "solo toy play uses toy reaction priority")
+                    -- Simulate Init.lua installing a quest_complete reaction before Toys cancels solo play
+                    sAnim:TriggerReaction("quest_complete", 4.0)
+                    ns.Toys.CancelSoloPlay()
+                    T.assertEqual(sAnim.activeReaction, "quest_complete", "stopping solo toy play preserves interrupting quest_complete reaction")
+                    sAnim:ClearReaction()
+
+                    -- (c) Target Dummy & Arcane Sparkler visits record toy-specific hostReaction so dismiss clears them
+                    ns.Playdate.ResetStateForTest()
+                    T.assertTrue(ns.Playdate.StartVisit(thrallPeer, { scene = "toy", toyId = "target_dummy", seed = 77, now = 950900, syncPeer = false }), "starts target_dummy visit")
+                    T.assertEqual(ns.Playdate.GetActiveCameo().hostReaction, "toy_spar", "target_dummy cameo records hostReaction = toy_spar")
+                    shell.scripts.OnUpdate(shell, 1.1)
+                    T.assertEqual(sAnim:GetCurrentReactionId(), "toy_spar", "host enters toy_spar during target_dummy visit")
+                    ns.ShellUI.DismissVisitorCameo()
+                    T.assertNil(sAnim.activeReaction, "dismissing target_dummy visit clears host toy_spar reaction")
+                    ns.Playdate.CancelActiveCameo()
+
+                    ns.Playdate.ResetStateForTest()
+                    T.assertTrue(ns.Playdate.StartVisit(thrallPeer, { scene = "toy", toyId = "arcane_sparkler", seed = 79, now = 951000, syncPeer = false }), "starts arcane_sparkler visit")
+                    T.assertEqual(ns.Playdate.GetActiveCameo().hostReaction, "dance", "arcane_sparkler cameo records hostReaction = dance")
+                    shell.scripts.OnUpdate(shell, 1.1)
+                    T.assertEqual(sAnim:GetCurrentReactionId(), "dance", "host dances during arcane_sparkler visit")
+                    ns.ShellUI.DismissVisitorCameo()
+                    T.assertNil(sAnim.activeReaction, "dismissing arcane_sparkler visit clears host dance reaction")
+                    ns.Playdate.CancelActiveCameo()
+
                     ns.Comm.SendPeerPacket = origSendPeer
                 end)
 

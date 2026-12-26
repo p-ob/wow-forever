@@ -19,9 +19,10 @@ Toys.POST_PLAY_COOLDOWN_SECONDS = 45
 Toys.SOLO_DURATION_SECONDS = 6.4
 Toys.TOY_MOOD_GAIN = 2
 Toys.JOURNAL_DEDUPE_SECONDS = 900
+Toys.SOLO_REACTION_PRIORITY = 19
 
 local PI = math.pi
-local SOLO_REACTION_PRIORITY = 19
+local SOLO_REACTION_PRIORITY = Toys.SOLO_REACTION_PRIORITY
 
 ---@type AzerotchiStarterCombatId[]
 local COMBAT_HELM_IDS = {
@@ -110,6 +111,18 @@ function Toys.IsValid(toyId)
         return false
     end
     return ns.Assets.GetToyDef(toyId) ~= nil
+end
+
+---Returns the companion reaction played during a 2-companion `"toy"` visit for `toyId`.
+---@param toyId? AzerotchiToyId
+---@return AzerotchiReactionId
+function Toys.GetVisitReaction(toyId)
+    if toyId == "target_dummy" then
+        return "toy_spar"
+    elseif toyId == "arcane_sparkler" then
+        return "dance"
+    end
+    return "happy"
 end
 
 ---Resolves the combat helm cosmetic a companion should wear while sparring with the Mini Target Dummy.
@@ -278,6 +291,9 @@ function Toys.CanStartSoloPlay()
     end
     local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
     if not pet or (pet.stage ~= STAGE.BABY and pet.stage ~= STAGE.ADULT) then
+        return false
+    end
+    if ns.Sim and ns.Sim.GetMoodState and ns.Sim.GetMoodState(pet) == "sleepy" then
         return false
     end
     if ns.Playdate and ns.Playdate.GetActiveCameo and ns.Playdate.GetActiveCameo() ~= nil then
@@ -698,9 +714,7 @@ function Toys.StepSoloShell(dt, pet, anim, ctx)
 
     session.elapsed = session.elapsed + (dt or 0)
     if session.elapsed >= session.duration then
-        if anim:GetCurrentReactionId() == "toy_spar" or anim:GetCurrentReactionId() == "dance"
-            or anim:GetCurrentReactionId() == "happy" or anim:GetCurrentReactionId() == "walk"
-        then
+        if anim.activeReaction ~= nil and anim.reactionPriority == SOLO_REACTION_PRIORITY then
             anim:ClearReaction()
         end
         Toys.OnSoloPlayFinished()
@@ -748,7 +762,9 @@ function Toys.StepSoloRoam(dt, pet, anim, ctx)
 
     session.elapsed = session.elapsed + (dt or 0)
     if session.elapsed >= session.duration then
-        anim:ClearReaction()
+        if anim.activeReaction ~= nil and anim.reactionPriority == SOLO_REACTION_PRIORITY then
+            anim:ClearReaction()
+        end
         Toys.OnSoloPlayFinished()
         return false
     end

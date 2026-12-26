@@ -446,6 +446,14 @@ function Playdate.StartVisit(peer, opts)
         ns.RoamUI.Contain(C.CONTAIN_REASON.VISIT, ts)
     end
 
+    local hostReaction = cfg.hostReaction
+    local visitorReaction = cfg.visitorReaction
+    if chosenScene == "toy" and ns.Toys and ns.Toys.GetVisitReaction then
+        local toyReaction = ns.Toys.GetVisitReaction(plan.toyId)
+        hostReaction = toyReaction
+        visitorReaction = toyReaction
+    end
+
     ---@type AzerotchiPlaydateCameo
     local cameo = {
         ownerKey = peer.ownerKey,
@@ -459,8 +467,8 @@ function Playdate.StartVisit(peer, opts)
         seed = plan.seed,
         toyId = plan.toyId,
         duration = cfg.duration,
-        hostReaction = cfg.hostReaction,
-        visitorReaction = cfg.visitorReaction,
+        hostReaction = hostReaction,
+        visitorReaction = visitorReaction,
         startedAt = ts,
         resumeRoamAfter = wasRoaming,
         chatBeats = plan.chatBeats,
