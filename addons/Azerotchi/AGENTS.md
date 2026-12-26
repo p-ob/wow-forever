@@ -16,15 +16,11 @@ Use these checklists whenever adding new content or features to **Azerotchi** (i
 
 ## 1. Adding a New Companion Species
 
-- **Art (`art/generate_assets.mjs`):**
-  - [ ] Add an egg row in `buildEggs()` (`Textures/eggs.tga`, `128×512` = 16 rows max; expand sheet height + update `Assets.GetEggTexCoords` if exceeding 16).
-  - [ ] Add palette entry to `SPECIES_PALETTES`.
-  - [ ] Add **front-facing** head, body, legs/base, and unique details in `drawPetFrame` (do not skip the head branch!).
-  - [ ] Add **side-profile** head/tail handling in `drawSideHead` and `drawPetSideWalkFrame` / `drawPetSideWorkFrame` / `drawPetSideSitFrame` / `drawPetSideFlyFrame`.
-  - [ ] Add **back-view** handling in `drawPetBackFrame` (`idle_back`, row `12`) so the rotatable Wardrobe preview displays all 4 angles cleanly (#365).
-  - [ ] Add a unique **dance** choreography in `drawPetDanceFrame` (`dance`, row `13`) and per-species `danceMotion` / `danceFps` in `Species.LIST` (#368).
-  - [ ] Verify all **varied idle animations** (minimum **3** distinct idle behaviors: `idle_look` row `16`, `idle_stretch` row `17`, `idle_fidget` row `18`, `idle_groom` row `19` in `drawPetFrame`) render cleanly for both Baby and Adult, and that every idle variant starts (frame 0) and ends (frame 3) on the neutral `idle` pose for smooth, non-jarring transitions (#395).
-  - [ ] Run `node addons/Azerotchi/art/generate_assets.mjs` and visually inspect both Baby and Adult frames (front + side + back + dance + idle variants) on a dark backdrop.
+- **Art (Storybook Cutout Rig & Egg Pipeline, #461):**
+  - [ ] Add an egg row in `art/eggs/` and `art/process_storybook_eggs.ps1` (`Textures/eggs_storybook.tga`, `4×17+` of `128×128` with `2px` gutters; update `Assets.EGG_ROWS`, `Assets.EGG_ROW_COUNT`, and `Assets.STORYBOOK_EGGS`).
+  - [ ] Author Baby & Adult modular `#FF00FF` chroma-key parts under `art/rigs/<id>/` and a rig config at `art/rigs/<id>.json` covering front, side (`walk_side`, `work_side`, `sit_side`, `fly_side`), back (`idle_back`), dance (`dance`), and all 4 varied idle rows (`idle_look`, `idle_stretch`, `idle_fidget`, `idle_groom` starting and ending on neutral `idle` frame 0/3).
+  - [ ] Bake `src/Species/<id>/sprite_storybook.tga` (`8×20` of `128×128`, `2px` gutters) and `src/Species/<id>/StorybookRig.lua` with `.\addons\Azerotchi\art\bake_storybook_sheet.ps1 -Config .\addons\Azerotchi\art\rigs\<id>.json -Verify`, then pass the full 3-stage Storybook QA Gate (Section 7).
+  - [ ] Register `danceMotion` / `danceFps` in `Species.LIST` (#368).
 - **Bespoke Voice SFX (`.agents/skills/elevenlabs-sfx/SKILL.md`):**
   - [ ] Add all **8 mood prompts** (`happy`, `sad`, `grumpy`, `annoyed`, `sick`, `eat`, `drink`, `hop`) to `art/sound_prompts.json` — do **not** fall back to another species' voice.
   - [ ] Keep beast/elemental prompts strictly non-human: avoid `sneeze`, `cough`, `giggle`, `chuckle`, `sigh`, `slurp`, `groan`, `wheezy`, `pathetic`; append `"pure animal vocalization, no human voice"` (beasts) or `"pure elemental sound effect, no voice, no speech, no music"` (elementals).
@@ -43,11 +39,10 @@ Use these checklists whenever adding new content or features to **Azerotchi** (i
 
 ## 2. Adding a New Wearable Cosmetic (Casual or Combat)
 
-- **Art (`art/generate_assets.mjs`):**
-  - [ ] Draw the **front-facing** 32×32 sprite in `buildCosmetics()` (`Textures/cosmetics.tga`, cells `0..31`).
-  - [ ] Draw the matching **right-facing side-profile** 32×32 sprite (`sideCell`, default `cell + 32` in cells `32..43`) so roaming companions walking left/right (`walk_side`) display the proper profile and mirror cleanly on `facing == -1` (#356).
-  - [ ] Draw the matching **back-view** 32×32 sprite (`backCell`, default `cell + 44` in cells `44..55`) so the rotatable Wardrobe preview renders worn gear cleanly from behind (#365).
-  - [ ] Run `node addons/Azerotchi/art/generate_assets.mjs` and visually inspect front (`idle`), side (`walk_side` facing right & left), and back (`idle_back`) placement.
+- **Art (`art/cosmetics/` & `art/process_storybook_cosmetics.ps1`):**
+  - [ ] Paint front, right-side, and back views on the 0-degree eye-level mannequin template (`art/make_mannequin_template.ps1`) and register the row in `art/process_storybook_cosmetics.ps1` (`Textures/cosmetics_storybook.tga`, `4×N` of `64×64` stamped to `Paperdoll.CANONICAL_RIM`).
+  - [ ] Register the row in `Assets.STORYBOOK_COSMETICS` (`src/Core/Assets.lua`) with `overlaySize`, `sideOverlaySize`, and `canonicalRim = true`.
+  - [ ] Run `.\addons\Azerotchi\art\process_storybook_cosmetics.ps1` and `.\addons\Azerotchi\art\verify_storybook_qa.ps1 -StrictWarnings`.
 - **Code & Data:**
   - [ ] Add cosmetic ID to `AzerotchiCosmeticId` in `src/Types.lua`.
   - [ ] Register the milestone + `cosmetic = { id, name, slot, cell, sideCell?, overlayX, overlayY, sideOverlayX?, sideOverlayY?, overlaySize }` in `src/Core/Milestones.lua`.
@@ -76,8 +71,8 @@ Use these checklists whenever adding new content or features to **Azerotchi** (i
 
 ## 4. Adding a New Zone Backdrop / Biome
 
-- **Art (`art/generate_assets.mjs`):**
-  - [ ] Add a `128×128` tile in `buildBackdrops()` (`Textures/backdrops.tga`).
+- **Art (`art/backdrops/` & `art/process_storybook_backdrops.ps1`):**
+  - [ ] Paint a Vibrant Lineless Cozy Gouache master under `art/backdrops/<id>_master.png` and pack it into `Textures/backdrops_storybook.tga` (`256×256` tiles with `2px` edge-clamped gutters) via `art/process_storybook_backdrops.ps1`.
 - **Code & Data:**
   - [ ] Add backdrop ID to `AzerotchiBackdropId` in `src/Types.lua`.
   - [ ] Register in `Assets.BACKDROP_CELLS` and `Assets.BACKDROP_CATALOG` (`src/Core/Assets.lua`).

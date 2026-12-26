@@ -188,15 +188,10 @@ local function applyDisplayedBackdrop(wantBg, animate)
     applyDayNightLighting(wantBg)
 end
 
-local displayedBackdropArtStyle = nil
-
 local function syncDisplayedBackdrop(snap)
     local wantBg = resolveDisplayedBackdrop(snap)
-    local curStyle = (ns.Assets and ns.Assets.GetArtStyle) and ns.Assets.GetArtStyle() or "pixel"
-    if screenBgTex and (wantBg ~= displayedBackdrop or curStyle ~= displayedBackdropArtStyle or (backdropFade and backdropFade.pendingBg ~= nil)) then
-        local styleChanged = (curStyle ~= displayedBackdropArtStyle)
-        displayedBackdropArtStyle = curStyle
-        applyDisplayedBackdrop(wantBg, not styleChanged)
+    if screenBgTex and (wantBg ~= displayedBackdrop or (backdropFade and backdropFade.pendingBg ~= nil)) then
+        applyDisplayedBackdrop(wantBg, true)
     end
 end
 
@@ -1412,9 +1407,8 @@ local function buildShellFrame()
                     end
                     visitorAnimator:Advance(dt or 0)
                     visitorPetTex:Show()
-                    -- 56px visitor sprite: project worn gear linearly in Storybook mode while preserving Classic Pixel placement (#469)
-                    local visSize = ns.Assets.IsStorybookEnabled() and 56 or nil
-                    visitorAnimator:ApplyToTextures(visitorPetTex, visitorOverlayTex, screen, visitorX, 4, visitorX + 14, 24, 22, visitorCosmeticTex, visSize)
+                    -- 56px visitor sprite: project worn gear linearly via Paperdoll (#469)
+                    visitorAnimator:ApplyToTextures(visitorPetTex, visitorOverlayTex, screen, visitorX, 4, visitorX + 14, 24, 22, visitorCosmeticTex, 56)
                 end
             end
             snap = animator:ApplyToTextures(petTex, overlayTex, screen, hostX, 4, hostX + 38, 26, 26, cosmeticTex)

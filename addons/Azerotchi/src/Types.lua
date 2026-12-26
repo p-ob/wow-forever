@@ -1,7 +1,6 @@
 ---@meta
 -- LuaLS type definitions for Azerotchi (not loaded by WoW at runtime).
 
----@alias AzerotchiArtStyle "pixel"|"storybook"
 ---@alias AzerotchiFilterMode "NEAREST"|"LINEAR"
 ---@alias AzerotchiStage "egg"|"baby"|"adult"
 ---@alias AzerotchiSpeciesId "gryphon"|"wyvern"|"moonkin"|"whelpling"|"murloc"|"ram"|"clockwork"|"wolf"|"raptor"|"duskbat"|"galestrider"|"gnoll"|"corehound"|"onyxian"|"firelord"|"pug"
@@ -209,7 +208,6 @@
 ---@field showMinimapButton boolean
 ---@field minimapAngle number
 ---@field shellScale number
----@field artStyle AzerotchiArtStyle
 ---@field point? string
 ---@field relPoint? string
 ---@field x? number
@@ -353,8 +351,6 @@ AzerotchiDB = nil
 ---@field GetDiscoveredBackdropCount fun(): integer, integer
 ---@field GetBackdropMode fun(): "auto"|AzerotchiBackdropId
 ---@field SetBackdropMode fun(mode: "auto"|AzerotchiBackdropId): boolean
----@field GetArtStyle fun(): AzerotchiArtStyle
----@field SetArtStyle fun(style: AzerotchiArtStyle): boolean
 ---@field EnsurePetStats fun(pet?: AzerotchiPet): AzerotchiPetStats?
 ---@field IncrementPetStat fun(pet?: AzerotchiPet, statKey: string, delta?: integer): integer
 ---@field UnlockMilestone fun(milestoneId: string, pet?: AzerotchiPet, now?: number, charKey?: string): boolean, boolean
@@ -613,8 +609,6 @@ AzerotchiDB = nil
 ---@field STORYBOOK_EGGS table<AzerotchiEggChoice, AzerotchiStorybookEggEntry>
 ---@field STORYBOOK_OVERLAYS table<AzerotchiOverlayId, AzerotchiStorybookOverlayEntry>
 ---@field STORYBOOK_DAYCARE_PLAYPEN? AzerotchiStorybookBackdropEntry
----@field GetArtStyle fun(): AzerotchiArtStyle
----@field IsStorybookEnabled fun(): boolean
 ---@field ClearAnchorCache fun()
 ---@field EGG_ROW_COUNT integer
 ---@field EGG_ROWS table<AzerotchiEggChoice, integer>

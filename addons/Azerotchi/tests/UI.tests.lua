@@ -182,29 +182,38 @@ return function(T)
                 babyActor.animAccum = 0
                 ns.MenagerieUI.StepPlaypen(0.01)
 
+                local hatDef = ns.Milestones.GetCosmeticDef("winter_hat")
+                local expectedAdultSleep = ns.Paperdoll.PlaceCosmetic(hatDef, "galestrider", "adult", "sleep", 1, false, false, {})
+                local expectedBabySleep = ns.Paperdoll.PlaceCosmetic(hatDef, "galestrider", "baby", "sleep", 1, false, false, {})
                 T.assertTrue(adultActor.cosTex.shown, "sleeping adult shows equipped winter_hat")
                 T.assertTrue(babyActor.cosTex.shown, "sleeping baby shows equipped winter_hat")
-                T.assertEqual(adultActor.cosTex.width, 19, "adult playpen hat scales to 19px (32 * 38/64)")
-                T.assertEqual(babyActor.cosTex.width, 16, "baby playpen hat scales to 16px (32 * 0.85 * 38/64)")
-                T.assertEqual(adultActor.cosTex.point[5], 1, "sleeping adult hat lowers to oy=1px on curled head")
-                T.assertEqual(babyActor.cosTex.point[5], 1, "sleeping baby hat lowers to oy=1px on curled head")
+                T.assertEqual(adultActor.cosTex.width, ns.Paperdoll.Project(expectedAdultSleep.size, 38), "adult playpen hat projects linearly to 38px")
+                T.assertEqual(babyActor.cosTex.width, ns.Paperdoll.Project(expectedBabySleep.size, 38), "baby playpen hat projects linearly to 38px")
+                T.assertTrue(babyActor.cosTex.width < adultActor.cosTex.width, "baby playpen hat scales smaller than adult")
+                local sleepAdultY = adultActor.cosTex.point[5]
+                T.assertEqual(sleepAdultY, ns.Paperdoll.Project(expectedAdultSleep.y, 38), "sleeping adult hat tracks sleep crown socket")
+                T.assertEqual(babyActor.cosTex.point[5], ns.Paperdoll.Project(expectedBabySleep.y, 38), "sleeping baby hat tracks sleep crown socket")
 
-                -- Hopping (happy pose) tracks baked vertical bounce across successive frames 1 -> 2 -> 3
+                -- Hopping (happy pose) tracks rig socket bounce across successive frames 1 -> 2 -> 3
                 adultActor.behavior = "hop"
                 adultActor.behaviorTimer = 10
                 adultActor.animFrame = 1
                 adultActor.animAccum = 0
                 ns.MenagerieUI.StepPlaypen(0.01)
-                local hopY1 = adultActor.cosTex.point[5] -- frame 1 (bobY = 0 -> oy = 12)
+                local hopY1 = adultActor.cosTex.point[5]
                 ns.MenagerieUI.StepPlaypen(0.25)
-                ns.MenagerieUI.StepPlaypen(0.20) -- > 0.42s advances to frame 2 (bobY = +4 -> oy = 14)
+                ns.MenagerieUI.StepPlaypen(0.20) -- > 0.42s advances to frame 2
                 local hopY2 = adultActor.cosTex.point[5]
                 ns.MenagerieUI.StepPlaypen(0.25)
-                ns.MenagerieUI.StepPlaypen(0.20) -- > 0.42s advances to frame 3 (bobY = +6 -> oy = 15)
+                ns.MenagerieUI.StepPlaypen(0.20) -- > 0.42s advances to frame 3
                 local hopY3 = adultActor.cosTex.point[5]
-                T.assertEqual(hopY1, 12, "hopping adult frame 1 hat anchors at oy=12px")
-                T.assertEqual(hopY2, 14, "hopping adult frame 2 raises hat with head bounce to oy=14px")
-                T.assertEqual(hopY3, 15, "hopping adult frame 3 raises hat to peak bounce oy=15px")
+                T.assertTrue(sleepAdultY < hopY1, "sleeping adult hat sits lower than upright hopping hat")
+                local expectedHop1 = ns.Paperdoll.PlaceCosmetic(hatDef, "galestrider", "adult", "happy", 1, false, false, {})
+                local expectedHop2 = ns.Paperdoll.PlaceCosmetic(hatDef, "galestrider", "adult", "happy", 2, false, false, {})
+                local expectedHop3 = ns.Paperdoll.PlaceCosmetic(hatDef, "galestrider", "adult", "happy", 3, false, false, {})
+                T.assertEqual(hopY1, ns.Paperdoll.Project(expectedHop1.y, 38), "hopping adult frame 1 hat matches happy f1 socket")
+                T.assertEqual(hopY2, ns.Paperdoll.Project(expectedHop2.y, 38), "hopping adult frame 2 hat matches happy f2 socket")
+                T.assertEqual(hopY3, ns.Paperdoll.Project(expectedHop3.y, 38), "hopping adult frame 3 hat matches happy f3 socket")
 
                 -- Wandering uses walk_side + side-profile hat sprites
                 adultActor.behavior = "wander"
@@ -624,6 +633,62 @@ return function(T)
                         T.assertEqual(hl.vertexColor[1], fin.buttonHighlight[1], fin.id .. " button " .. i .. " highlight tint R")
                     end
                 end
+            end,
+        },
+        {
+            name = "minimap button ring is concentric and crops Egg/Baby/Adult portraits centered inside cell bounds (#477)",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 810000 })
+                local prevMinimap = _G.Minimap
+                local mockMinimap = _G.CreateFrame("Frame", "Minimap", _G.UIParent)
+                mockMinimap:SetSize(140, 140)
+                mockMinimap.GetWidth = function(self) return self.width or 140 end
+                _G.Minimap = mockMinimap
+                local ok, err = pcall(function()
+                    ns.Store.Init(810000)
+                    ns.MinimapButton.Init()
+
+                    local mb = env.frames.AzerotchiMinimapButton
+                    T.assertNotNil(mb, "minimap button created")
+                    T.assertEqual(mb._border.point[1], "TOPLEFT", "tracking border anchored TOPLEFT")
+                    T.assertEqual(mb._border.point[4], -1, "tracking border shifted -1px X to center gold ring on 31x31 button")
+                    T.assertEqual(mb._border.point[5], 1, "tracking border shifted +1px Y to center gold ring on 31x31 button")
+                    T.assertEqual(mb._bg.width, 21, "masked background fills inner gold bezel cleanly")
+                    T.assertEqual(mb._iconTex.width, 21, "portrait icon matches masked background size")
+
+                    -- Egg stage crops cleanly inside egg cell bounds
+                    local pet = ns.Store.AdoptEgg("gryphon", "Pipsqueak", 810000)
+                    ns.MinimapButton.Refresh()
+                    local _, eu1, eu2, ev1, ev2 = ns.Assets.GetEggTexCoords("gryphon", 1)
+                    local eggTC = mb._iconTex.uv
+                    T.assertEqual(mb._iconTex.filterMode, "LINEAR", "minimap egg uses LINEAR filtering")
+                    T.assertTrue(eggTC[1] > eu1 and eggTC[2] < eu2, "egg portrait trims outer horizontal padding")
+                    T.assertTrue(eggTC[3] > ev1 and eggTC[4] <= ev2, "egg portrait stays inside bleed-free cell V bounds")
+
+                    -- Baby stage zooms & centers on the lower-seated Baby Gryphon silhouette (trimming empty upper headroom)
+                    pet.stage = "baby"
+                    ns.MinimapButton.Refresh()
+                    local _, bu1, bu2, bv1, bv2 = ns.Assets.GetPetTexCoords("gryphon", "baby", "idle", 1, false)
+                    local babyTC = mb._iconTex.uv
+                    T.assertEqual(mb._iconTex.filterMode, "LINEAR", "minimap baby uses LINEAR filtering")
+                    T.assertTrue(babyTC[1] > bu1 and babyTC[2] < bu2, "baby portrait trims horizontal whitespace")
+                    T.assertTrue(babyTC[3] > bv1 + 0.30 * (bv2 - bv1), "baby portrait trims empty upper headroom so sprite sits centered")
+                    T.assertTrue(babyTC[4] <= bv2, "baby portrait never bleeds past bottom cell gutter")
+                    local babyUFrac = (babyTC[2] - babyTC[1]) / (bu2 - bu1)
+                    local babyVFrac = (babyTC[4] - babyTC[3]) / (bv2 - bv1)
+                    T.assertTrue(math.abs(babyUFrac - babyVFrac) < 1e-6, "baby portrait crop preserves exact 1:1 square aspect ratio")
+
+                    -- Adult stage uses a wider crop than Baby while still trimming empty headroom
+                    pet.stage = "adult"
+                    ns.MinimapButton.Refresh()
+                    local _, au1, au2, av1, av2 = ns.Assets.GetPetTexCoords("gryphon", "adult", "idle", 1, false)
+                    local adultTC = mb._iconTex.uv
+                    local adultVFrac = (adultTC[4] - adultTC[3]) / (av2 - av1)
+                    T.assertTrue(adultTC[3] > av1 and adultTC[4] <= av2, "adult portrait stays inside bleed-free cell V bounds")
+                    T.assertTrue(adultVFrac > babyVFrac, "adult portrait crop accommodates taller Adult silhouette than Baby")
+                end)
+                _G.Minimap = prevMinimap
+                if not ok then error(err, 0) end
             end,
         },
     })

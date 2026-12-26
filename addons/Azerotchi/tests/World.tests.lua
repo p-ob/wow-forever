@@ -1335,7 +1335,7 @@ return function(T)
                     T.assertEqual(snap1.overlayId, cid, cid .. " wind-up uses base workshop prop")
                     T.assertEqual(snap1.overlayMode, "scene", cid .. " uses scene overlay mode")
                     T.assertEqual(snap1.overlayOffsetY, 0, cid .. " workshop prop stays grounded")
-                    T.assertEqual(snap1.v1, 8 / ns.Assets.ANIM_ROW_COUNT, cid .. " pet renders side-profile work_side row 8")
+                    T.assertTrue(math.abs(snap1.v1 - (8 / ns.Assets.ANIM_ROW_COUNT + 2 / (20 * 128))) < 1e-6, cid .. " pet renders side-profile work_side row 8")
                     local snapStrike = anim:Step(0.40) -- frame 3 (strike at 5 fps -> elapsed 0.45)
                     T.assertEqual(snapStrike.overlayId, cid .. "_2", cid .. " strike frame switches to impact prop " .. cid .. "_2")
                 end
@@ -1526,33 +1526,34 @@ return function(T)
                 ns.ShellUI.Show()
 
                 -- 1. Side-profile rows (walk_side=9, sit_side=10, fly_side=11) & facing semantics
+                local petPadV = 2 / (20 * 128)
                 local anim = ns.Animator.Create({ species = "whelpling", stage = "baby", facing = -1 })
                 anim:SetBaseState("walk")
                 local walkSnap = anim:Step(0.05)
-                T.assertEqual(walkSnap.v1, 9 / ns.Assets.ANIM_ROW_COUNT, "walk uses walk_side row 9")
+                T.assertTrue(math.abs(walkSnap.v1 - (9 / ns.Assets.ANIM_ROW_COUNT + petPadV)) < 1e-6, "walk uses walk_side row 9")
                 T.assertTrue(walkSnap.u1 > walkSnap.u2, "walk_side flips horizontally when facing == -1")
 
                 anim:TriggerReaction("campfire", 0)
                 local campSnap = anim:Step(0.05)
-                T.assertEqual(campSnap.v1, 10 / ns.Assets.ANIM_ROW_COUNT, "campfire uses sit_side row 10")
+                T.assertTrue(math.abs(campSnap.v1 - (10 / ns.Assets.ANIM_ROW_COUNT + petPadV)) < 1e-6, "campfire uses sit_side row 10")
                 T.assertTrue(campSnap.u2 > campSnap.u1, "sit_side forces right-facing UVs toward campfire")
                 T.assertEqual(anim.facing, -1, "saved roaming facing preserved")
                 anim:ClearReaction()
 
                 anim:TriggerReaction("flight", 0)
                 local flySnap = anim:Step(0.05)
-                T.assertEqual(flySnap.v1, 11 / ns.Assets.ANIM_ROW_COUNT, "flight uses fly_side row 11")
+                T.assertTrue(math.abs(flySnap.v1 - (11 / ns.Assets.ANIM_ROW_COUNT + petPadV)) < 1e-6, "flight uses fly_side row 11")
                 T.assertTrue(flySnap.u2 > flySnap.u1, "fly_side forces right-facing UVs to match aviator goggles")
                 anim:ClearReaction()
 
                 anim:TriggerReaction("swimming", 0)
                 local swimSnap = anim:Step(0.05)
-                T.assertEqual(swimSnap.v1, 11 / ns.Assets.ANIM_ROW_COUNT, "swimming uses fly_side row 11")
+                T.assertTrue(math.abs(swimSnap.v1 - (11 / ns.Assets.ANIM_ROW_COUNT + petPadV)) < 1e-6, "swimming uses fly_side row 11")
                 anim:ClearReaction()
 
                 anim:TriggerReaction("eat")
                 local eatSnap = anim:Step(0.05)
-                T.assertEqual(eatSnap.v1, 8 / ns.Assets.ANIM_ROW_COUNT, "eat dining scene uses side-profile work_side row 8")
+                T.assertTrue(math.abs(eatSnap.v1 - (8 / ns.Assets.ANIM_ROW_COUNT + petPadV)) < 1e-6, "eat dining scene uses side-profile work_side row 8")
                 anim:ClearReaction()
 
                 -- 2. All 3 gathering props & strike-frame overlayAlt
@@ -1564,7 +1565,7 @@ return function(T)
                     anim:TriggerReaction(gid, 0)
                     local s1 = anim:Step(0.05)
                     T.assertEqual(s1.overlayId, gid, gid .. " poise frame uses base prop")
-                    T.assertEqual(s1.v1, 8 / ns.Assets.ANIM_ROW_COUNT, gid .. " uses side-profile work_side row 8")
+                    T.assertTrue(math.abs(s1.v1 - (8 / ns.Assets.ANIM_ROW_COUNT + petPadV)) < 1e-6, gid .. " uses side-profile work_side row 8")
                     local s2 = anim:Step(0.40)
                     T.assertEqual(s2.overlayId, gid .. "_2", gid .. " strike frame uses " .. gid .. "_2")
                     anim:ClearReaction()
@@ -2020,7 +2021,7 @@ return function(T)
                     local expectedTex
                     if def.cosmetic then
                         expectedTex = def.cosmetic.shellFinishId and ns.Assets.GetShellFinishDef(def.cosmetic.shellFinishId).texture
-                            or (def.cosmetic.overlayId and ns.Assets.TEXTURES.overlays or ns.Assets.TEXTURES.cosmetics)
+                            or ns.Assets.TEXTURES.cosmetics
                     elseif def.rewardSpeciesId then
                         expectedTex = ns.Assets.TEXTURES.eggs
                     else
@@ -3502,15 +3503,18 @@ return function(T)
                 T.assertFalse(wf._previewCosTex.shown, "Combat preview hides cosmetic when Combat is None (no fallback to Casual)")
 
                 -- Rotatable Wardrobe preview (#365): cycles front -> right -> back -> left, resets on reopen/pet switch, hides for eggs
+                local eps = 1e-6
+                local petPadV = 2 / (20 * 128)
+                local cosPadU, cosPadV = 2 / (4 * 64), 2 / (21 * 64)
                 T.assertEqual(ns.Assets.ANIM_ROWS.idle_back, 12, "idle_back occupies row 12 in species sprite sheets")
                 local _, _, _, bv1, bv2 = ns.Assets.GetPetTexCoords("galestrider", "adult", "idle_back", 1, false)
-                T.assertEqual(bv1, 12 / ns.Assets.ANIM_ROW_COUNT, "idle_back v1 matches row 12")
-                T.assertEqual(bv2, 13 / ns.Assets.ANIM_ROW_COUNT, "idle_back v2 matches row 12")
+                T.assertTrue(math.abs(bv1 - (12 / ns.Assets.ANIM_ROW_COUNT + petPadV)) < eps, "idle_back v1 matches row 12")
+                T.assertTrue(math.abs(bv2 - (13 / ns.Assets.ANIM_ROW_COUNT - petPadV)) < eps, "idle_back v2 matches row 12")
                 local _, cu1, cu2, cv1, cv2 = ns.Assets.GetCosmeticTexCoords("dungeon_crown", "back", false)
-                T.assertEqual(cu1, (49 % 4) / 4, "back-view cosmetic resolves cell 49 (5 + 44) u1")
-                T.assertEqual(cu2, ((49 % 4) + 1) / 4, "back-view cosmetic resolves cell 49 u2")
-                T.assertEqual(cv1, math.floor(49 / 4) / 16, "back-view cosmetic resolves cell 49 v1")
-                T.assertEqual(cv2, (math.floor(49 / 4) + 1) / 16, "back-view cosmetic resolves cell 49 v2")
+                T.assertTrue(math.abs(cu1 - (2 / 4 + cosPadU)) < eps, "back-view dungeon_crown resolves col 2 u1")
+                T.assertTrue(math.abs(cu2 - (3 / 4 - cosPadU)) < eps, "back-view dungeon_crown resolves col 2 u2")
+                T.assertTrue(math.abs(cv1 - (0 / 21 + cosPadV)) < eps, "back-view dungeon_crown resolves row 0 v1")
+                T.assertTrue(math.abs(cv2 - (1 / 21 - cosPadV)) < eps, "back-view dungeon_crown resolves row 0 v2")
 
                 ns.WardrobeUI.SetMode("casual")
                 T.assertEqual(ns.WardrobeUI.GetPreviewAngle(), "front", "preview starts facing front")
@@ -3548,6 +3552,8 @@ return function(T)
                 T.assertEqual(ns.Assets.REACTIONS.dance.anim, "dance", "dance reaction uses dedicated dance row")
 
                 -- Verify all 16 species have valid row 13 UVs (Baby & Adult) and danceMotion/danceFps metadata
+                local eps = 1e-6
+                local petPadU, petPadV = 2 / (8 * 128), 2 / (20 * 128)
                 T.assertEqual(#ns.Species.ORDER, 16, "all 16 species present")
                 for i = 1, #ns.Species.ORDER do
                     local spId = ns.Species.ORDER[i]
@@ -3558,14 +3564,14 @@ return function(T)
                     local aTex, au1, au2, av1, av2 = ns.Assets.GetPetTexCoords(spId, "adult", "dance", 4, false)
                     T.assertNotNil(bTex, spId .. " baby dance texture exists")
                     T.assertNotNil(aTex, spId .. " adult dance texture exists")
-                    T.assertEqual(bu1, 0 / 8, spId .. " baby dance frame 1 u1")
-                    T.assertEqual(bu2, 1 / 8, spId .. " baby dance frame 1 u2")
-                    T.assertEqual(bv1, 13 / ns.Assets.ANIM_ROW_COUNT, spId .. " baby dance v1 matches row 13")
-                    T.assertEqual(bv2, 14 / ns.Assets.ANIM_ROW_COUNT, spId .. " baby dance v2 matches row 13")
-                    T.assertEqual(au1, 7 / 8, spId .. " adult dance frame 4 u1")
-                    T.assertEqual(au2, 8 / 8, spId .. " adult dance frame 4 u2")
-                    T.assertEqual(av1, 13 / ns.Assets.ANIM_ROW_COUNT, spId .. " adult dance v1 matches row 13")
-                    T.assertEqual(av2, 14 / ns.Assets.ANIM_ROW_COUNT, spId .. " adult dance v2 matches row 13")
+                    T.assertTrue(math.abs(bu1 - (0 / 8 + petPadU)) < eps, spId .. " baby dance frame 1 u1")
+                    T.assertTrue(math.abs(bu2 - (1 / 8 - petPadU)) < eps, spId .. " baby dance frame 1 u2")
+                    T.assertTrue(math.abs(bv1 - (13 / ns.Assets.ANIM_ROW_COUNT + petPadV)) < eps, spId .. " baby dance v1 matches row 13")
+                    T.assertTrue(math.abs(bv2 - (14 / ns.Assets.ANIM_ROW_COUNT - petPadV)) < eps, spId .. " baby dance v2 matches row 13")
+                    T.assertTrue(math.abs(au1 - (7 / 8 + petPadU)) < eps, spId .. " adult dance frame 4 u1")
+                    T.assertTrue(math.abs(au2 - (8 / 8 - petPadU)) < eps, spId .. " adult dance frame 4 u2")
+                    T.assertTrue(math.abs(av1 - (13 / ns.Assets.ANIM_ROW_COUNT + petPadV)) < eps, spId .. " adult dance v1 matches row 13")
+                    T.assertTrue(math.abs(av2 - (14 / ns.Assets.ANIM_ROW_COUNT - petPadV)) < eps, spId .. " adult dance v2 matches row 13")
                 end
 
                 -- Animator applies species dance row & per-species tempo/motion
@@ -3573,7 +3579,7 @@ return function(T)
                 anim:TriggerReaction("dance", 5.0)
                 local snap = anim:Step(0.15)
                 T.assertEqual(snap.reactionId, "dance", "animator enters dance reaction")
-                T.assertEqual(snap.v1, 13 / ns.Assets.ANIM_ROW_COUNT, "animator renders dance row 13")
+                T.assertTrue(math.abs(snap.v1 - (13 / ns.Assets.ANIM_ROW_COUNT + petPadV)) < eps, "animator renders dance row 13")
                 T.assertEqual(snap.overlayId, "music", "dance keeps music notes overlay")
 
                 -- Continuous dancing while player dances (/dance -> persistent until moving, jumping, casting, combat, or another emote)
@@ -3659,36 +3665,38 @@ return function(T)
                 T.assertTrue(bSnap.overlayY < aSnap.overlayY, "baby combat helm sits lower than adult")
                 T.assertTrue(bSnap.overlaySize < aSnap.overlaySize, "baby combat helm scales smaller than adult")
 
-                -- Swimming & Flight side-profile overlays scale for Baby and track fly_side frame bob
+                -- Swimming & Flight side-profile overlays scale for Baby and track fly_side eye socket
                 adultAnim:TriggerReaction("swimming", 0)
                 babyAnim:TriggerReaction("swimming", 0)
                 local aSwim1 = adultAnim:GetRenderSnapshot()
                 local bSwim1 = babyAnim:GetRenderSnapshot()
-                T.assertEqual(aSwim1.overlaySize, 30, "adult swim mask uses 30px size (#382)")
-                T.assertEqual(aSwim1.overlayY, 13, "adult swim mask seats lens directly over fly_side eye (#456)")
+                local _, eyeY1 = ns.Paperdoll.GetSocketPoint("gryphon", "adult", "fly_side", 1, "eyes")
+                local _, eyeY2 = ns.Paperdoll.GetSocketPoint("gryphon", "adult", "fly_side", 2, "eyes")
+                T.assertEqual(aSwim1.overlaySize, 23, "adult Storybook swim mask uses 23px size")
+                T.assertTrue(math.abs(aSwim1.overlayY - eyeY1) < 1e-6, "adult swim mask seats lens directly on fly_side eye socket")
                 T.assertTrue(bSwim1.overlaySize < aSwim1.overlaySize, "baby swim mask scales down cleanly")
                 local aSwim2 = adultAnim:Step(0.26) -- frame 2 (4 fps)
-                T.assertEqual(aSwim2.overlayY, aSwim1.overlayY + 4, "swim mask tracks +4px fly_side frame 2 head bob")
+                T.assertTrue(math.abs(aSwim2.overlayY - eyeY2) < 1e-6, "swim mask tracks fly_side frame 2 eye socket")
 
-                -- Boat hull is NOT headwear and remains full-size on Baby
+                -- Boat hull attaches to the hull socket below the companion
                 adultAnim:TriggerReaction("boat", 0)
                 babyAnim:TriggerReaction("boat", 0)
                 local aBoat = adultAnim:GetRenderSnapshot()
                 local bBoat = babyAnim:GetRenderSnapshot()
-                T.assertEqual(bBoat.overlaySize, aBoat.overlaySize, "boat hull is not shrunk as headwear")
-                T.assertEqual(bBoat.overlayY, aBoat.overlayY, "boat hull Y is not shifted as headwear")
+                T.assertTrue(aBoat.overlayY < aSnap.overlayY, "boat hull sits well below crown headwear")
+                T.assertTrue(bBoat.overlayY < bSnap.overlayY, "baby boat hull sits well below crown headwear")
 
-                -- Shell uses exact 2x (64x64) sprite scaling, NEAREST filtering (#374), and clean centered nameplate (#373)
+                -- Shell uses 64x64 sprite sizing, LINEAR Storybook filtering, and clean centered nameplate (#373, #461)
                 ns.ShellUI.Init()
                 local pet = ns.Store.AdoptEgg("galestrider", "Buckbeak", 70000)
                 pet.stage = "baby"
                 ns.ShellUI.Refresh()
                 local sf = _G.AzerotchiShellFrame
-                T.assertEqual(sf._petTex.width, 64, "shell pet sprite uses exact 2x 64px width")
-                T.assertEqual(sf._petTex.height, 64, "shell pet sprite uses exact 2x 64px height")
-                T.assertEqual(sf._petTex.filterMode, "NEAREST", "shell pet sprite uses NEAREST pixel filtering")
+                T.assertEqual(sf._petTex.width, 64, "shell pet sprite uses 64px width")
+                T.assertEqual(sf._petTex.height, 64, "shell pet sprite uses 64px height")
+                T.assertEqual(sf._petTex.filterMode, "LINEAR", "shell pet sprite uses LINEAR Storybook filtering")
                 T.assertEqual(sf._shellTex.filterMode, "LINEAR", "sculpted 3D shell casing uses LINEAR filtering (#423)")
-                T.assertEqual(sf._screenBgTex.filterMode, "NEAREST", "shell backdrop uses NEAREST pixel filtering")
+                T.assertEqual(sf._screenBgTex.filterMode, "LINEAR", "shell backdrop uses LINEAR Storybook filtering")
                 T.assertEqual(sf._nameText.text, "Buckbeak", "shell nameplate displays companion name")
 
                 -- Walk on Air buff triggers gliding/soaring while falling instead of falling panic (#369)
@@ -3878,18 +3886,21 @@ return function(T)
                 T.assertFalse(ns.Sound.PlayReaction("level_up", { now = 90010.2 }), "coalesces simultaneous level_up fanfare while evolve.mp3 plays")
                 T.assertTrue(ns.Sound.PlayReaction("level_up", { now = 90014.0 }), "level_up fanfare plays again after evolve cooldown")
 
-                -- Sleep & Dance head anchoring (#380 review): hat lowers onto curled sleeping head and tracks species dance bob/shift
+                -- Sleep & Dance head anchoring (#380, #469): hat lowers onto curled sleeping head and tracks rig socket in dance
                 local sleepAnim = ns.Animator.Create({ species = "galestrider", stage = "adult", baseState = "idle" })
                 local idleCosY = sleepAnim:GetRenderSnapshot().cosmeticY
                 sleepAnim:SetBaseState("sleep")
                 local sleepCosY = sleepAnim:GetRenderSnapshot().cosmeticY
-                T.assertEqual(sleepCosY, idleCosY - 18, "sleeping adult drops worn hat 18px onto curled head")
+                T.assertTrue(sleepCosY < idleCosY - 4, "sleeping adult lowers worn hat onto curled head")
 
                 sleepAnim:TriggerReaction("dance", 5.0, 30)
                 local danceF1 = sleepAnim:GetRenderSnapshot()
-                local danceF2 = sleepAnim:Step(0.18) -- frame 2 of galestrider dance (dy=+6, dx=+4)
-                T.assertTrue(danceF2.cosmeticY > danceF1.cosmeticY, "dance frame tracks species-specific vertical head bob")
-                T.assertEqual(math.abs(danceF2.cosmeticX), 4, "dance frame tracks species-specific horizontal head shift")
+                local danceF2 = sleepAnim:Step(0.18) -- frame 2 of galestrider dance
+                local d2x, d2y = ns.Paperdoll.GetSocketPoint("galestrider", "adult", "dance", danceF2.frameIndex, "crown")
+                local expectedD2Y = d2y + (ns.Paperdoll.CANONICAL_RIM.crown - 0.5) * danceF2.cosmeticSize
+                T.assertTrue(math.abs(danceF2.cosmeticY - expectedD2Y) < 1e-6, "dance frame tracks rig crown socket Y")
+                T.assertTrue(math.abs(math.abs(danceF2.cosmeticX) - math.abs(d2x)) < 1e-6, "dance frame tracks rig crown socket X")
+                T.assertTrue(danceF2.cosmeticY ~= danceF1.cosmeticY or danceF2.cosmeticX ~= danceF1.cosmeticX, "dance frame animates crown socket")
 
                 -- Portal fade opacity on cosmeticTex is preserved by ApplyToTextures (not reset to 1.0)
                 local portalCosAlpha = 0.4
@@ -5526,15 +5537,20 @@ return function(T)
                 T.assertTrue(ns.Store.IsMilestoneUnlocked("friendly_circle"), "5 unique playmates unlock Friendly Circle")
                 T.assertTrue(ns.Store.IsCosmeticUnlocked("brewfest_hat"), "Friendly Circle unlocks Brewfest Tavern Hat")
 
-                -- Verify front, side, and back UVs for both new social cosmetics
-                local cTex, _, _, cv1, cv2 = ns.Assets.GetCosmeticTexCoords("paper_partyhat", "front")
+                -- Verify front, side, and back UVs for both new social cosmetics in 4x21 cosmetics_storybook.tga
+                local eps = 1e-6
+                local cosPadU, cosPadV = 2 / (4 * 64), 2 / (21 * 64)
+                local cTex, cu1, _, cv1, cv2 = ns.Assets.GetCosmeticTexCoords("paper_partyhat", "front")
                 T.assertNotNil(cTex, "Blue Paper Partyhat front texture resolves")
-                T.assertEqual(cv1, 3 / 16, "Blue Paper Partyhat cell 12 is row 3")
-                T.assertEqual(cv2, 4 / 16, "Blue Paper Partyhat cell 12 v2")
-                local _, _, _, sv1, _ = ns.Assets.GetCosmeticTexCoords("paper_partyhat", "side")
-                T.assertEqual(sv1, 14 / 16, "Blue Paper Partyhat sideCell 56 is row 14")
-                local _, _, _, bv1, _ = ns.Assets.GetCosmeticTexCoords("brewfest_hat", "back")
-                T.assertEqual(bv1, 14 / 16, "Brewfest Tavern Hat backCell 59 is row 14")
+                T.assertTrue(math.abs(cu1 - (0 / 4 + cosPadU)) < eps, "Blue Paper Partyhat front is col 0")
+                T.assertTrue(math.abs(cv1 - (12 / 21 + cosPadV)) < eps, "Blue Paper Partyhat is row 12")
+                T.assertTrue(math.abs(cv2 - (13 / 21 - cosPadV)) < eps, "Blue Paper Partyhat row 12 v2")
+                local _, su1, _, sv1, _ = ns.Assets.GetCosmeticTexCoords("paper_partyhat", "side")
+                T.assertTrue(math.abs(su1 - (1 / 4 + cosPadU)) < eps, "Blue Paper Partyhat side is col 1")
+                T.assertTrue(math.abs(sv1 - (12 / 21 + cosPadV)) < eps, "Blue Paper Partyhat side is row 12")
+                local _, bu1, _, bv1, _ = ns.Assets.GetCosmeticTexCoords("brewfest_hat", "back")
+                T.assertTrue(math.abs(bu1 - (2 / 4 + cosPadU)) < eps, "Brewfest Tavern Hat back is col 2")
+                T.assertTrue(math.abs(bv1 - (13 / 21 + cosPadV)) < eps, "Brewfest Tavern Hat back is row 13")
 
                 -- Remaining boops (already 1 from BoopPeer + 4 above = 5) & treats (already 1 from TreatPeer)
                 for i = 1, 5 do

@@ -74,7 +74,7 @@ function Paperdoll.GetSocket(def)
     return Paperdoll.NormalizeSocket(def and def.socket or nil)
 end
 
----Returns the baked Storybook rig for a species when Storybook art is active for it.
+---Returns the baked Storybook rig for a species.
 ---@param speciesId? AzerotchiEggChoice
 ---@return AzerotchiStorybookRig?
 function Paperdoll.GetRig(speciesId)
@@ -82,7 +82,7 @@ function Paperdoll.GetRig(speciesId)
         return nil
     end
     local Assets = ns.Assets
-    if not (Assets and Assets.IsStorybookEnabled and Assets.IsStorybookEnabled()) then
+    if not Assets then
         return nil
     end
     ---@cast speciesId AzerotchiSpeciesId
@@ -287,7 +287,7 @@ function Paperdoll.ResolveCosmetic(cosDef, isSide)
         bs = cosDef.overlaySize
     end
     local canonical = false
-    if Assets and Assets.IsStorybookEnabled and Assets.IsStorybookEnabled() and cosDef.id then
+    if Assets and cosDef.id then
         canonical = isCanonicalEntry(Assets.STORYBOOK_COSMETICS and Assets.STORYBOOK_COSMETICS[cosDef.id] or nil)
     end
     return bx, by, bs, Paperdoll.GetSocket(cosDef), canonical
@@ -306,7 +306,7 @@ function Paperdoll.ResolveWornOverlay(def, overlayId)
     local Assets = ns.Assets
     local canonical = false
     local size = def.overlaySize
-    if overlayId and Assets and Assets.IsStorybookEnabled and Assets.IsStorybookEnabled() then
+    if overlayId and Assets then
         ---@cast overlayId AzerotchiOverlayId
         local sb = Assets.STORYBOOK_OVERLAYS and Assets.STORYBOOK_OVERLAYS[overlayId] or nil
         canonical = isCanonicalEntry(sb)

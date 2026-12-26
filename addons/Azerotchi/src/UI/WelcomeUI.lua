@@ -71,7 +71,7 @@ local function buildWelcomeFrame()
     local icon = f:CreateTexture(nil, "ARTWORK")
     icon:SetSize(52, 52)
     icon:SetPoint("TOPLEFT", f, "TOPLEFT", 18, -46)
-    icon:SetTexture(ICON_TEXTURE, "CLAMP", "CLAMP", "NEAREST")
+    icon:SetTexture(ICON_TEXTURE, "CLAMP", "CLAMP", "LINEAR")
 
     local introTitle = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     introTitle:SetPoint("TOPLEFT", icon, "TOPRIGHT", 12, -2)
