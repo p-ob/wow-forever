@@ -932,13 +932,17 @@ function Render-CutoutCell(
         $bipedHipX = [float](Get-PropOrDefault $geom "bipedHipOffsetX" -3.0)
         if ($kit.ContainsKey("SideLeg")) {
             if ($seated) {
-                $sitHipY = $hipY - 3.0 * $s
+                # Draw all seated legs cleanly behind SideBody so upper hip/shoulder seams tuck
+                # seamlessly behind the fur/body silhouette while cozy grounded paws peek out below.
+                $sitHipY = $hipY - 4.0 * $s
                 if ($locomotion -eq "quadruped") {
-                    # Cozy seated far legs: hind haunch tucked forward, front paw extended slightly forward
-                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx - 14.0 * $s, $sitHipY, $legW, $legH * 0.88, 0.48, 0.20, -56.0, 1.0, 1.0, $false)
-                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx + 14.0 * $s, $sitHipY, $legW, $legH * 0.88, 0.48, 0.20, -34.0, 1.0, 1.0, $false)
+                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx - 17.0 * $s, $sitHipY, $legW, $legH * 0.86, 0.48, 0.20,  10.0, 1.0, 1.0, $false)
+                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx + 15.0 * $s, $sitHipY, $legW, $legH * 0.86, 0.48, 0.20, -18.0, 1.0, 1.0, $false)
+                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"],    $cx - 21.0 * $s, $sitHipY + 1.0 * $s, $legW, $legH * 0.86, 0.48, 0.20,   6.0, 1.0, 1.0, $false)
+                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"],    $cx + 11.0 * $s, $sitHipY + 1.0 * $s, $legW, $legH * 0.86, 0.48, 0.20, -14.0, 1.0, 1.0, $false)
                 } elseif ($locomotion -eq "biped") {
-                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx + ($bipedHipX + 2.0) * $s, $sitHipY, $legW, $legH * 0.88, 0.48, 0.20, -54.0, 1.0, 1.0, $false)
+                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLegFar"], $cx + ($bipedHipX + 2.0) * $s, $sitHipY, $legW, $legH * 0.86, 0.48, 0.20, -24.0, 1.0, 1.0, $false)
+                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"],    $cx + ($bipedHipX - 1.0) * $s, $sitHipY + 1.0 * $s, $legW, $legH * 0.86, 0.48, 0.20, -20.0, 1.0, 1.0, $false)
                 }
             } else {
                 if ($locomotion -eq "quadruped") {
@@ -957,23 +961,12 @@ function Render-CutoutCell(
             [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideBody"], $cx + $sideBodyX * $s, $bodyY, $sideBW, $sideBH, 0.50, 0.56, $pitchDeg, 1.0, 1.0, $false)
         }
 
-        if ($kit.ContainsKey("SideLeg")) {
-            if ($seated) {
-                $sitHipY = $hipY - 3.0 * $s
-                if ($locomotion -eq "quadruped") {
-                    # Cozy seated near legs resting on the ground toward the campfire
-                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx - 18.0 * $s, $sitHipY, $legW, $legH * 0.88, 0.48, 0.20, -52.0, 1.0, 1.0, $false)
-                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx + 10.0 * $s, $sitHipY, $legW, $legH * 0.88, 0.48, 0.20, -30.0, 1.0, 1.0, $false)
-                } elseif ($locomotion -eq "biped") {
-                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx + ($bipedHipX - 1.0) * $s, $sitHipY, $legW, $legH * 0.88, 0.48, 0.20, -48.0, 1.0, 1.0, $false)
-                }
-            } else {
-                if ($locomotion -eq "quadruped") {
-                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx - 22.0 * $s, $hipY - $nearRearLift * $s, $legW, $legH, 0.48, 0.20, -$nearRearAng, 1.0, 1.0, $false)
-                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx + 8.0 * $s,  $hipY - $nearFrntLift * $s, $legW, $legH, 0.48, 0.20, -$nearFrntAng, 1.0, 1.0, $false)
-                } elseif ($locomotion -eq "biped") {
-                    [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx + ($bipedHipX - 1.0) * $s, $hipY - $lift2 * $s, $legW, $legH, 0.48, 0.20, -$legAng2, 1.0, 1.0, $false)
-                }
+        if ($kit.ContainsKey("SideLeg") -and -not $seated) {
+            if ($locomotion -eq "quadruped") {
+                [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx - 22.0 * $s, $hipY - $nearRearLift * $s, $legW, $legH, 0.48, 0.20, -$nearRearAng, 1.0, 1.0, $false)
+                [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx + 8.0 * $s,  $hipY - $nearFrntLift * $s, $legW, $legH, 0.48, 0.20, -$nearFrntAng, 1.0, 1.0, $false)
+            } elseif ($locomotion -eq "biped") {
+                [StorybookCutoutBaker]::DrawCutoutPart($g, $kit["SideLeg"], $cx + ($bipedHipX - 1.0) * $s, $hipY - $lift2 * $s, $legW, $legH, 0.48, 0.20, -$legAng2, 1.0, 1.0, $false)
             }
         }
 
@@ -1099,8 +1092,8 @@ function Render-CutoutCell(
             $pt = & $drawSide $bob $pch $a1 $a2 $l1 $l2 $wf $false $false 0.0 1.0 $legs4
         }
         "sit_side" {
-            $by = @(10.0, 10.5, 11.5, 10.5)[$f]
-            $pt = & $drawSide $by -2.0 0.0 0.0 0.0 0.0 6.0 $true
+            $by = @(6.0, 6.5, 7.2, 6.5)[$f]
+            $pt = & $drawSide $by -1.5 0.0 0.0 0.0 0.0 6.0 $true
         }
         "fly_side" {
             # Expressive 4-frame soaring wingbeat: dual wings sweeping high -> downstroke -> low -> recovery,
