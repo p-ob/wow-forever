@@ -2,23 +2,27 @@
 
 A cozy 2D pocket companion for **World of Warcraft: Forever** that grows from Egg to Adult as you quest, craft, dance, and explore Azeroth.
 
-![Azerotchi Species Roster & Heirloom Shell](art/gallery/01-species-roster.png)
+![Azerotchi Sculpted Heirloom Shells](art/gallery/01-hero-shells.png)
 
 ## Gallery
 
-| Living-World Adventures | Role-Matched Combat Outfits |
+**16 Storybook Companion Species & Eggs**
+
+![Azerotchi Species Roster](art/gallery/02-species-roster.png)
+
+| Living-World Adventures | Wardrobe & Wearable Gear |
 | :---: | :---: |
-| ![Adventure Scenes](art/gallery/02-adventure-scenes.gif) | ![Combat Outfits](art/gallery/03-combat-outfits.gif) |
-| *Crafting, dining, campfires & soaring flight* | *Equips role & weapon-matched gear on pull* |
+| ![Living-World Adventures](art/gallery/03-living-world-adventures.gif) | ![Wardrobe & Wearable Gear](art/gallery/04-wardrobe-and-cosmetics.png) |
+| *Campfire warmth, soaring flight, workshops & dining* | *Wellness stats, unlockable hats & combat outfits* |
 
-| Professions & Gathering | Discoverable Azeroth Scenery |
+| Shell Finishes & Azeroth Scenery | 109 Tiered & Hidden Milestones |
 | :---: | :---: |
-| ![Professions & Gathering](art/gallery/04-professions-and-gathering.gif) | ![Travel Backdrops](art/gallery/05-travel-backdrops.png) |
-| *Side-profile workshops & gathering* | *Iconic biomes unlocked as you explore* |
+| ![Shell Finishes & Azeroth Scenery](art/gallery/05-shell-and-scenery.png) | ![Milestones Browser](art/gallery/06-milestones-browser.png) |
+| *5 sculpted 3D shells & 9 discoverable biomes* | *Two-pane browser with bespoke Warcraft icons* |
 
-**Seasonal Themes & Empty Shell**
+**Companion Daycare & Shared Playpen**
 
-![Feast of Winter Veil & Empty Shell](art/gallery/06-seasonal-and-empty.gif)
+![Companion Daycare & Shared Playpen](art/gallery/07-companion-daycare.png)
 
 ## What You Can Do
 
