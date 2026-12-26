@@ -160,88 +160,10 @@ local function normalizeOwnerKey(raw)
     return trimmed
 end
 
----@param keys string[]
----@param seen table<string, boolean>
----@param name any
----@param realm any
----@param fallbackRealm? string
-local function addUnitIdentityKeys(keys, seen, name, realm, fallbackRealm)
-    if isSecret(name) or type(name) ~= "string" then
-        return
-    end
-    local cleanName = name:match("^%s*(.-)%s*$") or ""
-    if cleanName == "" then
-        return
-    end
-
-    local function push(k)
-        local lk = string.lower(k)
-        if not seen[lk] then
-            seen[lk] = true
-            keys[#keys + 1] = lk
-        end
-    end
-
-    local function pushWithRealm(r)
-        if isSecret(r) or type(r) ~= "string" then
-            return
-        end
-        local cleanRealm = r:match("^%s*(.-)%s*$") or ""
-        if cleanRealm == "" then
-            return
-        end
-        push(cleanName .. "-" .. cleanRealm)
-        local compactRealm = cleanRealm:gsub("%s+", "")
-        if compactRealm ~= "" and compactRealm ~= cleanRealm then
-            push(cleanName .. "-" .. compactRealm)
-        end
-    end
-
-    pushWithRealm(realm)
-    if fallbackRealm and fallbackRealm ~= "" then
-        pushWithRealm(fallbackRealm)
-    end
-    push(cleanName)
-end
-
----Normalizes a unit's full chat identity from non-secret unit/GUID APIs,
----preserving WoW: Forever multi-word surnames (e.g. `"Longbottom Pipeweed-RealmName"`)
----via `GetPlayerInfoByGUID` and `UnitFullName` in addition to `UnitName`.
 ---@param unit string
 ---@return string[]
 local function getUnitChatKeys(unit)
-    local keys = {}
-    local seen = {}
-    local ownRealm = (type(GetRealmName) == "function") and Safe.TryString(GetRealmName) or nil
-
-    -- 1. Prefer GetPlayerInfoByGUID so WoW: Forever surnames ("First Last") are preserved
-    if type(UnitGUID) == "function" and type(GetPlayerInfoByGUID) == "function" then
-        local guid = Safe.TryString(UnitGUID, unit)
-        if guid and guid ~= "" then
-            local ok, _, _, _, _, _, infoName, infoRealm = Safe.TryCall(GetPlayerInfoByGUID, guid)
-            if ok then
-                addUnitIdentityKeys(keys, seen, infoName, infoRealm, ownRealm)
-            end
-        end
-    end
-
-    -- 2. UnitFullName (name + realm)
-    if type(UnitFullName) == "function" then
-        local ok, fullName, fullRealm = Safe.TryCall(UnitFullName, unit)
-        if ok then
-            addUnitIdentityKeys(keys, seen, fullName, fullRealm, ownRealm)
-        end
-    end
-
-    -- 3. UnitName fallback (first name on WoW: Forever, or single-word names)
-    if type(UnitName) == "function" then
-        local ok, n, r = Safe.TryCall(UnitName, unit)
-        if ok then
-            addUnitIdentityKeys(keys, seen, n, r, ownRealm)
-        end
-    end
-
-    return keys
+    return POBCore.Identity.GetUnitChatKeys(unit)
 end
 
 ---@param ownerKey? string
@@ -254,32 +176,15 @@ local function isSelfSender(ownerKey)
     if trimmed == "" then
         return true
     end
-    local lowerOwner = string.lower(trimmed)
-    local compactOwner = nil
-    local dashIdx = string.find(lowerOwner, "-", 1, true)
-    if dashIdx then
-        local namePart = string.sub(lowerOwner, 1, dashIdx - 1)
-        local realmPart = string.sub(lowerOwner, dashIdx + 1):gsub("%s+", "")
-        if realmPart ~= "" then
-            compactOwner = namePart .. "-" .. realmPart
-        end
-    end
-    local selfKeys = getUnitChatKeys("player")
-    for i = 1, #selfKeys do
-        local sk = selfKeys[i]
-        if lowerOwner == sk or (compactOwner ~= nil and compactOwner == sk) then
-            return true
-        end
-    end
-    return false
+    return POBCore.Identity.IsSelfOwnerKey(trimmed)
 end
 
----Returns true if `ownerKey` (or bare owner name) identifies the local player character,
+---Returns true if `ownerKey` identifies the local player character,
 ---including WoW: Forever full first+last names and spaced/compact realm suffixes.
 ---@param ownerKey? string
 ---@return boolean
 function Comm.IsSelfOwnerKey(ownerKey)
-    return isSelfSender(ownerKey)
+    return POBCore.Identity.IsSelfOwnerKey(ownerKey)
 end
 
 ---Builds a set of lowercase normalized chat keys for all current party/raid members (excluding self).

@@ -159,27 +159,11 @@ function Util.GetSelfIdentity()
         return selfFullNameCache, guid
     end
 
-    -- Prefer GetPlayerInfoByGUID so WoW: Forever surnames (e.g. "Aria Thornfield") are preserved
-    if guid then
-        local ok, _, _, _, _, _, infoName, infoRealm = Safe.TryCall(GetPlayerInfoByGUID, guid)
-        if ok and type(infoName) == "string" and infoName ~= "" then
-            local realm = (type(infoRealm) == "string" and infoRealm ~= "") and infoRealm or getOwnRealmCompact()
-            selfFullNameCache = (realm ~= "") and (infoName .. "-" .. realm:gsub("%s+", "")) or infoName
-            return selfFullNameCache, guid
-        end
-    end
-
-    local okFull, fullName, fullRealm = Safe.TryCall(UnitFullName, "player")
-    if okFull and type(fullName) == "string" and fullName ~= "" then
-        local cleanRealm = (type(fullRealm) == "string" and fullRealm ~= "") and fullRealm:gsub("%s+", "") or getOwnRealmCompact()
-        selfFullNameCache = (cleanRealm ~= "") and (fullName .. "-" .. cleanRealm) or fullName
-        return selfFullNameCache, guid
-    end
-
-    local okName, name, realm = Safe.TryCall(UnitName, "player")
-    if okName and type(name) == "string" and name ~= "" then
-        local cleanRealm = (type(realm) == "string" and realm ~= "") and realm:gsub("%s+", "") or getOwnRealmCompact()
-        selfFullNameCache = (cleanRealm ~= "") and (name .. "-" .. cleanRealm) or name
+    local fullName, fullRealm, resolvedGuid = POBCore.Identity.GetUnitFullName("player")
+    guid = guid or resolvedGuid
+    if fullName then
+        local cleanRealm = POBCore.Identity.CompactRealm(fullRealm) or getOwnRealmCompact()
+        selfFullNameCache = (cleanRealm and cleanRealm ~= "") and (fullName .. "-" .. cleanRealm) or fullName
         return selfFullNameCache, guid
     end
 

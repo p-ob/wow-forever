@@ -1484,13 +1484,8 @@ function Store.RecordGuestbookVisit(peer, scene, outcome, now)
     if type(peer) ~= "table" or isSecret(peer.ownerKey) or type(peer.ownerKey) ~= "string" or peer.ownerKey == "" then
         return nil
     end
-    if ns.Comm and ns.Comm.IsSelfOwnerKey then
-        if ns.Comm.IsSelfOwnerKey(peer.ownerKey) then
-            return nil
-        end
-        if not isSecret(peer.ownerName) and type(peer.ownerName) == "string" and peer.ownerName ~= "" and ns.Comm.IsSelfOwnerKey(peer.ownerName) then
-            return nil
-        end
+    if ns.Comm and ns.Comm.IsSelfOwnerKey and ns.Comm.IsSelfOwnerKey(peer.ownerKey) then
+        return nil
     end
     local db = Store.GetDB()
     if type(db.socialGuestbook) ~= "table" then
@@ -1567,14 +1562,9 @@ function Store.GetGuestbookEntries()
     for i = 1, #db.socialGuestbook do
         local entry = db.socialGuestbook[i]
         if type(entry) == "table" then
-            local skipSelf = false
-            if isSelfFn then
-                if (type(entry.ownerKey) == "string" and isSelfFn(entry.ownerKey))
-                    or (type(entry.ownerName) == "string" and entry.ownerName ~= "" and isSelfFn(entry.ownerName))
-                then
-                    skipSelf = true
-                end
-            end
+            local skipSelf = isSelfFn ~= nil
+                and type(entry.ownerKey) == "string"
+                and isSelfFn(entry.ownerKey)
             if not skipSelf then
                 out[#out + 1] = copyGuestbookEntry(entry)
             end
@@ -1596,10 +1586,7 @@ function Store.PruneSelfGuestbookEntries(isSelfFn)
     if type(db.socialGuestbook) == "table" then
         for i = #db.socialGuestbook, 1, -1 do
             local entry = db.socialGuestbook[i]
-            if type(entry) == "table" and (
-                (type(entry.ownerKey) == "string" and isSelfFn(entry.ownerKey))
-                or (type(entry.ownerName) == "string" and entry.ownerName ~= "" and isSelfFn(entry.ownerName))
-            ) then
+            if type(entry) == "table" and type(entry.ownerKey) == "string" and isSelfFn(entry.ownerKey) then
                 table.remove(db.socialGuestbook, i)
                 removed = removed + 1
             end

@@ -6552,18 +6552,30 @@ return function(T)
                             lastScene = "rps",
                             lastVisitAt = 919500,
                         },
+                        {
+                            ownerKey = "Longbottom Pipeweed-OtherRealm",
+                            ownerName = "Longbottom Pipeweed",
+                            petName = "Pebble",
+                            species = "ram",
+                            stage = "adult",
+                            visitCount = 1,
+                            lastScene = "chat",
+                            lastVisitAt = 919200,
+                        },
                     }
                     db.socialPlaymates["longbottom pipeweed-doomhammerkeep"] = 919000
                     db.socialPlaymates["longbottom baggins-doomhammerkeep"] = 919500
+                    db.socialPlaymates["longbottom pipeweed-otherrealm"] = 919200
 
                     local visible = ns.Store.GetGuestbookEntries()
-                    T.assertEqual(#visible, 1, "GetGuestbookEntries hides stale self-entry")
-                    T.assertEqual(visible[1].petName, "Biscuit", "real peer remains visible in Guestbook")
+                    T.assertEqual(#visible, 2, "GetGuestbookEntries hides stale self-entry but preserves cross-realm namesake")
+                    T.assertEqual(visible[1].petName, "Biscuit", "same-realm peer remains visible in Guestbook")
+                    T.assertEqual(visible[2].petName, "Pebble", "cross-realm namesake visitor remains visible in Guestbook")
 
                     local pruned = ns.Store.PruneSelfGuestbookEntries(ns.Comm.IsSelfOwnerKey)
                     T.assertEqual(pruned, 2, "PruneSelfGuestbookEntries removes stale self from both guestbook and playmates")
-                    T.assertEqual(#db.socialGuestbook, 1, "DB guestbook retains only real peer")
-                    T.assertEqual(ns.Store.GetUniquePlaymateCount(), 1, "Unique playmate count reflects only real peers")
+                    T.assertEqual(#db.socialGuestbook, 2, "DB guestbook retains real peers including cross-realm namesake")
+                    T.assertEqual(ns.Store.GetUniquePlaymateCount(), 2, "Unique playmate count reflects only real peers")
                 end)
 
                 _G.UnitName = origUnitName
