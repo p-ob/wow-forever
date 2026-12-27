@@ -253,6 +253,23 @@ local function buildFrame()
     if f.SetToplevel then f:SetToplevel(true) end
     f:SetMovable(true)
     f:EnableMouse(true)
+    f:SetScript("OnShow", function()
+        local mod = getTabModule(activeTab)
+        if mod then
+            if mod.SetPanelVisible then
+                mod.SetPanelVisible(true)
+            end
+            if mod.Refresh then
+                mod.Refresh()
+            end
+        end
+    end)
+    f:SetScript("OnHide", function()
+        local mod = getTabModule(activeTab)
+        if mod and mod.SetPanelVisible then
+            mod.SetPanelVisible(false)
+        end
+    end)
     f:SetClampedToScreen(true)
     f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", function(self)

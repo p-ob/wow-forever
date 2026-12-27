@@ -339,26 +339,44 @@ local function updatePlaypenActorVisual(actor)
             flipX = (actor.dir < 0)
         end
     end
-    applyPetSprite(actor.tex, pet, state, actor.animFrame, flipX)
-
-    -- Render worn casual cosmetic if equipped and unlocked through the same unified paperdoll layout
-    -- as the 64px shell, projected linearly onto the 38px playpen sprite (#469).
     local eqId = (not isEgg) and pet.equippedCosmetic or nil
-    if eqId and ns.Store.IsCosmeticUnlocked(eqId) and ns.Milestones and ns.Milestones.GetCosmeticDef then
-        local cDef = ns.Milestones.GetCosmeticDef(eqId)
-        local isSide = (state == "walk_side" or state == "work_side")
-        local cTex, u1, u2, v1, v2, cFilter = ns.Assets.GetCosmeticTexCoords(eqId, isSide, flipX)
-        if cDef and cTex then
-            local placed = ns.Paperdoll.PlaceCosmetic(cDef, pet.species, pet.stage, state, actor.animFrame, flipX, isSide, playpenPlacement)
-            ns.Paperdoll.Apply(actor.cosTex, actor.tex, PLAYPEN_SPRITE_PX, placed, 0, 0, 30)
-            actor.cosTex:SetTexture(cTex, "CLAMP", "CLAMP", cFilter or "NEAREST")
-            actor.cosTex:SetTexCoord(u1, u2, v1, v2)
-            actor.cosTex:Show()
+    local spriteDirty = (actor._visPetId ~= pet.id)
+        or (actor._visStage ~= pet.stage)
+        or (actor._visSpecies ~= pet.species)
+        or (actor._visState ~= state)
+        or (actor._visFrame ~= actor.animFrame)
+        or (actor._visFlip ~= flipX)
+        or (actor._visCosmetic ~= eqId)
+
+    if spriteDirty then
+        actor._visPetId = pet.id
+        actor._visStage = pet.stage
+        actor._visSpecies = pet.species
+        actor._visState = state
+        actor._visFrame = actor.animFrame
+        actor._visFlip = flipX
+        actor._visCosmetic = eqId
+
+        applyPetSprite(actor.tex, pet, state, actor.animFrame, flipX)
+
+        -- Render worn casual cosmetic if equipped and unlocked through the same unified paperdoll layout
+        -- as the 64px shell, projected linearly onto the 38px playpen sprite (#469).
+        if eqId and ns.Store.IsCosmeticUnlocked(eqId) and ns.Milestones and ns.Milestones.GetCosmeticDef then
+            local cDef = ns.Milestones.GetCosmeticDef(eqId)
+            local isSide = (state == "walk_side" or state == "work_side")
+            local cTex, u1, u2, v1, v2, cFilter = ns.Assets.GetCosmeticTexCoords(eqId, isSide, flipX)
+            if cDef and cTex then
+                local placed = ns.Paperdoll.PlaceCosmetic(cDef, pet.species, pet.stage, state, actor.animFrame, flipX, isSide, playpenPlacement)
+                ns.Paperdoll.Apply(actor.cosTex, actor.tex, PLAYPEN_SPRITE_PX, placed, 0, 0, 30)
+                actor.cosTex:SetTexture(cTex, "CLAMP", "CLAMP", cFilter or "NEAREST")
+                actor.cosTex:SetTexCoord(u1, u2, v1, v2)
+                actor.cosTex:Show()
+            else
+                actor.cosTex:Hide()
+            end
         else
             actor.cosTex:Hide()
         end
-    else
-        actor.cosTex:Hide()
     end
 
     -- Render floating non-verbal icon bubble during peer-to-peer greeting (#503)
@@ -431,8 +449,14 @@ local function updatePlaypenActorVisual(actor)
         end
     end
 
-    actor.btn:ClearAllPoints()
-    actor.btn:SetPoint("BOTTOMLEFT", playpenFrame, "BOTTOMLEFT", math.floor(actor.x + 0.5), math.floor(actor.baseY + actor.hopY + 0.5))
+    local px = math.floor(actor.x + 0.5)
+    local py = math.floor(actor.baseY + actor.hopY + 0.5)
+    if actor._visX ~= px or actor._visY ~= py then
+        actor._visX = px
+        actor._visY = py
+        actor.btn:ClearAllPoints()
+        actor.btn:SetPoint("BOTTOMLEFT", playpenFrame, "BOTTOMLEFT", px, py)
+    end
 end
 
 ---@param a table

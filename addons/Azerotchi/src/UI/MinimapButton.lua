@@ -302,6 +302,12 @@ function MinimapButton.Init()
         isDragging = false
         self:SetScript("OnUpdate", nil)
     end)
+    buttonFrame:SetScript("OnHide", function(self)
+        if isDragging then
+            isDragging = false
+            self:SetScript("OnUpdate", nil)
+        end
+    end)
     buttonFrame:SetScript("OnClick", function(self, mouseButton)
         if GameTooltip then
             GameTooltip:Hide()

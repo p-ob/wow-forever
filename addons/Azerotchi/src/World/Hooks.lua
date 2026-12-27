@@ -972,6 +972,10 @@ function Hooks.IsInCombat()
     return false
 end
 
+---@type table<number, string>
+local ignoredAuraNameBySpellId = {}
+local ignoredAuraCacheCount = 0
+
 ---Scans player buffs & debuffs out of combat (secret-safe) to mirror eating, drinking, and sickness.
 ---@param now? number
 ---@param monoNow? number
@@ -1048,29 +1052,46 @@ function Hooks.CheckPlayerAuras(now, monoNow)
                 if not matchedById then
                     local name = aura.name
                     if not isSecret(name) and type(name) == "string" then
-                        local lower = string.lower(name)
-                        if (string.find(lower, "cozy fire", 1, true)
-                            or string.find(lower, "campfire", 1, true)
-                            or string.find(lower, "bonfire", 1, true))
-                            and not string.find(lower, "campfire nearby", 1, true)
-                        then
-                            local dur = (not isSecret(aura.duration) and type(aura.duration) == "number") and aura.duration or 0
-                            local exp = (not isSecret(aura.expirationTime) and type(aura.expirationTime) == "number") and aura.expirationTime or 0
-                            local isSittingCountdown = string.find(lower, "welcoming campfire", 1, true) ~= nil and (dur == 0 or dur <= 90)
-                            if (not isSittingCountdown) and (dur > 0 or exp > 0) then
-                                campfireKind = "timed"
-                            else
-                                campfireKind = "proximity"
+                        if not (safeSpellId and ignoredAuraNameBySpellId[safeSpellId] == name) then
+                            local matchedByName = false
+                            local lower = string.lower(name)
+                            if (string.find(lower, "cozy fire", 1, true)
+                                or string.find(lower, "campfire", 1, true)
+                                or string.find(lower, "bonfire", 1, true))
+                                and not string.find(lower, "campfire nearby", 1, true)
+                            then
+                                matchedByName = true
+                                local dur = (not isSecret(aura.duration) and type(aura.duration) == "number") and aura.duration or 0
+                                local exp = (not isSecret(aura.expirationTime) and type(aura.expirationTime) == "number") and aura.expirationTime or 0
+                                local isSittingCountdown = string.find(lower, "welcoming campfire", 1, true) ~= nil and (dur == 0 or dur <= 90)
+                                if (not isSittingCountdown) and (dur > 0 or exp > 0) then
+                                    campfireKind = "timed"
+                                else
+                                    campfireKind = "proximity"
+                                end
+                            elseif isSlowFallFallbackName(lower) then
+                                matchedByName = true
+                                sawSlowFall = true
+                            elseif string.find(lower, "food", 1, true)
+                                or string.find(lower, "eating", 1, true)
+                                or string.find(lower, "refreshment", 1, true)
+                            then
+                                matchedByName = true
+                                sawFood = true
+                            elseif string.find(lower, "drink", 1, true) then
+                                matchedByName = true
+                                sawDrink = true
                             end
-                        elseif isSlowFallFallbackName(lower) then
-                            sawSlowFall = true
-                        elseif string.find(lower, "food", 1, true)
-                            or string.find(lower, "eating", 1, true)
-                            or string.find(lower, "refreshment", 1, true)
-                        then
-                            sawFood = true
-                        elseif string.find(lower, "drink", 1, true) then
-                            sawDrink = true
+                            if (not matchedByName) and safeSpellId then
+                                if ignoredAuraCacheCount >= 512 then
+                                    ignoredAuraNameBySpellId = {}
+                                    ignoredAuraCacheCount = 0
+                                end
+                                if ignoredAuraNameBySpellId[safeSpellId] == nil then
+                                    ignoredAuraCacheCount = ignoredAuraCacheCount + 1
+                                end
+                                ignoredAuraNameBySpellId[safeSpellId] = name
+                            end
                         end
                     end
                 end
@@ -1519,16 +1540,25 @@ local ENGLISH_SELF_LOOT_PREFIXES = {
     "^You create:",
 }
 
+---@type table<string, string>
+local compiledLootPatterns = {}
+
 ---@param fmt string
 ---@return string
 local function globalFmtToPattern(fmt)
+    local cached = compiledLootPatterns[fmt]
+    if cached then
+        return cached
+    end
     local escaped = fmt:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
     -- Replace escaped %s / %d / %1$s / %2$d tokens with Lua captures
     escaped = escaped:gsub("%%%%%d+%$s", ".+")
     escaped = escaped:gsub("%%%%%d+%$d", "%%d+")
     escaped = escaped:gsub("%%%%s", ".+")
     escaped = escaped:gsub("%%%%d", "%%d+")
-    return "^" .. escaped .. "$"
+    local pattern = "^" .. escaped .. "$"
+    compiledLootPatterns[fmt] = pattern
+    return pattern
 end
 
 ---@param text string
@@ -1758,12 +1788,18 @@ function Hooks.PollMovement(now, fallNow)
         state.isDancing = false
         stoppedDance = true
     end
+    local stoppedSleep = false
+    if state.isSleeping and (isMoving or isFalling or rawSwimming or onTaxi or isGliding or isFlying or isMounted) then
+        state.isSleeping = false
+        stoppedSleep = true
+    end
 
     local persistentChanged = (onTaxi ~= state.onTaxi)
         or (isGliding ~= state.isGliding)
         or (isSwimming ~= state.isSwimming)
         or (isStealthed ~= state.isStealthed)
         or stoppedDance
+        or stoppedSleep
 
     local glideChanged = (isGliding ~= state.isGliding)
     state.onTaxi = onTaxi
@@ -2297,7 +2333,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5, ...)
         local encounterID = arg1
         local encounterName = _arg2
         local success = arg5
-        if success == 1 then
+        if (not isSecret(success)) and success == 1 then
             local safeEncounterId = (not isSecret(encounterID) and type(encounterID) == "number") and encounterID or nil
             local safeBossName = (not isSecret(encounterName) and type(encounterName) == "string" and encounterName ~= "")
                 and encounterName
@@ -2306,7 +2342,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5, ...)
             if pet and ns.Events then
                 ns.Events.Emit(EV.ON_BOSS_KILL, pet, safeBossName, now, safeEncounterId)
             end
-            if type(encounterID) == "number" and Hooks.FINAL_BOSS_ENCOUNTERS[encounterID] then
+            if safeEncounterId and Hooks.FINAL_BOSS_ENCOUNTERS[safeEncounterId] then
                 Hooks.TriggerDungeonClear(now)
             else
                 adjustMood(12)

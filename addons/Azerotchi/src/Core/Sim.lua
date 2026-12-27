@@ -424,6 +424,9 @@ function Sim.TickPet(pet, now, opts)
         pet.growthXP = pet.growthXP + (PASSIVE_GROWTH_XP_PER_HOUR * growthScale * affinityMult * effectiveHours)
     end
 
+    pet.lastTickAt = now
+    local becameGrumpy, recoveredGrumpy, grumpyReason = updateGrumpyState(pet)
+    local hatched, evolved, hatchedWhileToasty = evaluateStage(pet, now)
     if type(pet.warmedUntil) == "number" and now >= pet.warmedUntil then
         pet.warmedUntil = nil
     end
@@ -433,10 +436,6 @@ function Sim.TickPet(pet, now, opts)
     if type(pet.annoyedUntil) == "number" and now >= pet.annoyedUntil then
         pet.annoyedUntil = nil
     end
-
-    pet.lastTickAt = now
-    local becameGrumpy, recoveredGrumpy, grumpyReason = updateGrumpyState(pet)
-    local hatched, evolved, hatchedWhileToasty = evaluateStage(pet, now)
     local toMood = Sim.GetMoodState(pet)
 
     ---@type AzerotchiTickResult
@@ -701,9 +700,6 @@ function Sim.Feed(pet, amount, now)
         pet.growthXP = pet.growthXP + xpGain
         pet.lastFeedAt = ts
     end
-    if now then
-        pet.lastTickAt = now
-    end
     updateGrumpyState(pet)
     return true
 end
@@ -730,15 +726,12 @@ end
 
 ---@param pet AzerotchiPet
 ---@param amount? number
----@param now? number
+---@param _now? number
 ---@return boolean
-function Sim.Nap(pet, amount, now)
+function Sim.Nap(pet, amount, _now)
     local delta = amount or 30
     pet.energy = Sim.Clamp(pet.energy + delta, 0, 100)
     pet.mood = Sim.Clamp(pet.mood + 5, 0, 100)
-    if now then
-        pet.lastTickAt = now
-    end
     updateGrumpyState(pet)
     return true
 end

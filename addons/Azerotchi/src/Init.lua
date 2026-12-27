@@ -34,12 +34,13 @@ function ns.RecordTickJournal(pet, result, now)
         local label = (info and info.name) or tostring(pet.species)
         local hatchReason = pet.hatchedFromMystery
             and "Hatched from a Mystery Egg"
-            or "Reached 1,500 growth XP"
+            or "Reached 3,000 growth XP"
         ns.Store.AddLog(pet, LOG_CAT.MILESTONE, "Hatched into a baby " .. label .. "!", hatchReason, ts)
-    elseif result.evolved then
+    end
+    if result.evolved then
         local info = ns.Species.Get(pet.species)
         local label = (info and info.name) or tostring(pet.species)
-        ns.Store.AddLog(pet, LOG_CAT.MILESTONE, "Evolved into an adult " .. label .. "!", "Reached 15,000 growth XP", ts)
+        ns.Store.AddLog(pet, LOG_CAT.MILESTONE, "Evolved into an adult " .. label .. "!", "Reached 30,000 growth XP", ts)
     end
 
     if result.becameGrumpy then
@@ -122,6 +123,12 @@ function ns.PerformCareAction(pet, action, now, monoNow)
             ns.Events.Emit(EV.ON_CARE, pet, action, ts)
         end
         ns.RecordMoodTransition(pet, fromMood, wasGrumpy, ts)
+        if pet.stage == STAGE.BABY and pet.growthXP >= ns.Sim.STAGE_ADULT_XP then
+            local tickRes = ns.Store.TickActivePet(ts)
+            if tickRes then
+                ns.OnPetUpdated(pet, tickRes)
+            end
+        end
     elseif res.justAnnoyed then
         if ns.Events then
             ns.Events.Emit(EV.ON_ANNOYED, pet, res.annoyedReason or "Too many pokes", ts)
@@ -162,7 +169,8 @@ function ns.OnPetUpdated(pet, result)
             local info = ns.Species.Get(pet.species)
             local label = (info and info.name) or tostring(pet.species)
             ns.Print(pet.name .. " hatched into a baby " .. label .. "!")
-        elseif result.evolved then
+        end
+        if result.evolved then
             didEvolve = true
             local info = ns.Species.Get(pet.species)
             local label = (info and info.name) or tostring(pet.species)
@@ -197,7 +205,8 @@ function ns.OnPetUpdated(pet, result)
             local wasToasty = (result and result.hatchedWhileToasty == true)
             ns.Events.Emit(EV.ON_PET_HATCHED, pet, wasToasty, ts)
         end
-    elseif didEvolve then
+    end
+    if didEvolve then
         local startedCeremony = false
         if pet and ns.RoamUI and ns.RoamUI.IsUncontained and ns.RoamUI.IsUncontained() then
             if ns.RoamUI.PlayEvolutionCeremony then
@@ -212,7 +221,7 @@ function ns.OnPetUpdated(pet, result)
             if ns.Sound then ns.Sound.PlayReaction("evolve", { milestone = true }) end
         end
         if pet and ns.Events then ns.Events.Emit(EV.ON_PET_EVOLVED, pet, ns.Store.Now()) end
-    elseif pet and result and result.becameGrumpy then
+    elseif (not didHatch) and pet and result and result.becameGrumpy then
         if ns.Sound then ns.Sound.PlayReaction("grumpy") end
     end
     if pet and ns.Milestones and ns.Milestones.EvaluateAll then
@@ -459,9 +468,6 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
                 if calendarHolidayId and ns.Events then
                     ns.Events.Emit(EV.ON_HOLIDAY_ACTIVE, pet, calendarHolidayId, loginNow)
                 end
-            end
-            if ns.Milestones and ns.Milestones.EvaluateAll then
-                ns.Milestones.EvaluateAll(pet)
             end
             if ns.ShellUI then ns.ShellUI.Show() end
             local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil

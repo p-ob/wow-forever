@@ -220,6 +220,7 @@
 ---@field shellScale number
 ---@field point? string
 ---@field relPoint? string
+---@field positionNormalized? boolean
 ---@field x? number
 ---@field y? number
 
@@ -360,6 +361,7 @@ AzerotchiDB = nil
 ---@field GetPet fun(petId?: string): AzerotchiPet?
 ---@field IsOwnedBy fun(pet?: AzerotchiPet, charKey?: string): boolean
 ---@field ListPets fun(charKey?: string): AzerotchiPet[]
+---@field ForEachAccountPet fun(fn: fun(pet: AzerotchiPet): boolean?)
 ---@field ListAccountPets fun(): AzerotchiPet[]
 ---@field GetActivePetId fun(charKey?: string): string?
 ---@field GetActivePet fun(charKey?: string): AzerotchiPet?

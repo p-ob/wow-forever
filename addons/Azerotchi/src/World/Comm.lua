@@ -453,11 +453,17 @@ end
 ---@param ownerKey string
 ---@return boolean
 local function isCurrentGroupMember(ownerKey)
-    if not getCurrentGroupChannel() then
+    local curChan = getCurrentGroupChannel()
+    if not curChan then
         return false
     end
     local lowerOwner = string.lower(ownerKey)
+    if state.groupChannel == curChan and type(state.groupRoster) == "table" and state.groupRoster[lowerOwner] then
+        return true
+    end
     local roster = buildCurrentGroupRoster()
+    state.groupChannel = curChan
+    state.groupRoster = roster
     if roster[lowerOwner] then
         return true
     end
@@ -1581,9 +1587,14 @@ function Comm.HandleEvent(event, ...)
     elseif event == "FRIENDLIST_UPDATE"
         or event == "BN_FRIEND_ACCOUNT_ONLINE"
         or event == "BN_FRIEND_ACCOUNT_OFFLINE"
-        or event == "BN_FRIEND_INFO_CHANGED"
     then
         Comm.RefreshFriendsPresence()
+    elseif event == "BN_FRIEND_INFO_CHANGED" then
+        local mono = getMonoNow()
+        if not state.lastBNetInfoRefreshAt or (mono - state.lastBNetInfoRefreshAt) >= 2.0 then
+            state.lastBNetInfoRefreshAt = mono
+            Comm.RefreshFriendsPresence()
+        end
     end
 end
 
