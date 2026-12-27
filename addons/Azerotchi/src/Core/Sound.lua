@@ -32,6 +32,8 @@ Sound.CUE_COOLDOWNS = {
     teleport = 8,
     portal_out = 5,
     portal_in = 5,
+    epic_loot = 8,
+    legendary_loot = 8,
 }
 
 Sound.FILES = {
@@ -74,7 +76,7 @@ local function getClockNow()
 end
 
 ---@param path string
----@param opts? { manual?: boolean, milestone?: boolean, silent?: boolean, cooldownKey?: string, cooldownSec?: number, now?: number }
+---@param opts? { manual?: boolean, milestone?: boolean, paired?: boolean, silent?: boolean, cooldownKey?: string, cooldownSec?: number, now?: number }
 ---@return boolean played
 local function playPath(path, opts)
     if opts and opts.silent == true then
@@ -107,7 +109,7 @@ local function playPath(path, opts)
                 return false
             end
         else
-            if (now - lastAutoPlayAt) < Sound.THROTTLE_SECONDS then
+            if not (opts and opts.paired == true) and (now - lastAutoPlayAt) < Sound.THROTTLE_SECONDS then
                 return false
             end
             if cooldownKey then

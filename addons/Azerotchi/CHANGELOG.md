@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Epic & Legendary Loot Celebration Reactions (#502):** Hatched companions now celebrate when you loot an **Epic** (`epic_loot`, twinkling sparkle/star hop + happy voice) or **Legendary** (`legendary_loot`, golden glow + confetti/star hop + celebration chime) item across `CHAT_MSG_LOOT`, `LOOT_ITEM_ROLL_WON`, and `SHOW_LOOT_TOAST_LEGENDARY_LOOTED` (purely atmospheric, 0 XP, 12.0 secret-value safe, works in both shell and roaming perches, suppressed during combat/death/egg states).
 - **Daycare Playpen Ambient Interactions (#503):** Resting companions and offline alts' pets in the **Shared Daycare Playpen** now occasionally stop to face each other with floating non-verbal icon bubbles (`heart`, `music`, `sparkle`, `wave`, `star`) when wandering nearby, and hatched companions spontaneously pull out your account-unlocked **Companion Toys** for short animated play sessions (purely atmospheric, 0 XP, egg-safe, with hover tooltip callouts).
 - **Zephras Isle Sky-Islands Backdrop (#501):** Added a dedicated WoW: Forever **Zephras Isle** (`zephras`) Storybook gouache backdrop featuring sunlit floating sky-islands, waterfalls, drifting ambient clouds & breeze motes, outdoor day/night lighting, night fireflies, and live weather. Visiting Zephras Isle (`uiMapID` `2521` / `2665`) now resolves and unlocks **Zephras Isle** in **Shell & Scenery** (bringing collectible travel scenery to 10 while keeping **World Explorer** at 9 travel backdrops).
 
