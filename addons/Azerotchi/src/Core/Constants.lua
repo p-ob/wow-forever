@@ -96,6 +96,7 @@ C.CARE_BLOCK = {
     ANNOYED = "annoyed",
     COOLDOWN = "cooldown",
     STUFFED = "stuffed",
+    BUSY = "busy",
 }
 
 ---Reasons shell care buttons are disabled.
@@ -103,6 +104,14 @@ C.CARE_BLOCK = {
 C.CARE_DISABLED_REASON = {
     EGG = "egg",
     ROAMING = "roaming",
+    DEAD = "dead",
+    COMBAT = "combat",
+    FLIGHT = "flight",
+    BOAT = "boat",
+    SWIMMING = "swimming",
+    FALLING = "falling",
+    TELEPORT = "teleport",
+    CEREMONY = "ceremony",
 }
 
 ---Reasons a roaming companion is returned to the shell.

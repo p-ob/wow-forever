@@ -386,6 +386,7 @@ local state = {
     hasSlowFallBuff = false,
     hasFallSafeBuff = false,
     fallingSince = nil,
+    isFalling = false,
     isSwimming = false,
     isSubmerged = false,
     swimPendingSince = nil,
@@ -743,6 +744,38 @@ function Hooks.GetPersistentReaction()
     end
     if state.isAFK and not isEgg and not state.inCombat then
         return (state.afkStage == "nap") and "afk_nap" or "afk_wait"
+    end
+    return nil
+end
+
+---@return AzerotchiCareDisabledReasonConst?
+function Hooks.GetCareDisabledReason()
+    local DR = C.CARE_DISABLED_REASON
+    if state.isDead or isPlayerDeadOrGhost() then
+        return DR.DEAD
+    end
+    if state.inCombat or (type(InCombatLockdown) == "function" and InCombatLockdown() == true) then
+        return DR.COMBAT
+    end
+    if state.onTaxi
+        or state.onZeppelin
+        or state.isGliding
+        or (type(UnitOnTaxi) == "function" and UnitOnTaxi("player") == true)
+        or (type(IsFlying) == "function" and IsFlying() == true)
+    then
+        return DR.FLIGHT
+    end
+    if state.onBoat then
+        return DR.BOAT
+    end
+    if state.isSwimming then
+        return DR.SWIMMING
+    end
+    if state.isFalling then
+        return DR.FALLING
+    end
+    if state.isHearthing or state.isTeleporting then
+        return DR.TELEPORT
     end
     return nil
 end
@@ -1319,6 +1352,7 @@ function Hooks.CheckPlayerAuras(now, monoNow)
         state.hasFallSafeBuff = sawFallSafe
         if sawFallSafe then
             state.fallingSince = nil
+            state.isFalling = false
             clearVisualIf("falling")
         end
     end
@@ -1330,6 +1364,7 @@ function Hooks.CheckPlayerAuras(now, monoNow)
             state.isGliding = nextGliding
             if nextGliding then
                 state.fallingSince = nil
+                state.isFalling = false
                 clearVisualIf("falling")
             end
             if ns.Events then
@@ -1820,6 +1855,7 @@ function Hooks.PollMovement(now, fallNow)
     if persistentChanged then
         if isGliding then
             state.fallingSince = nil
+            state.isFalling = false
             clearVisualIf("falling")
         end
         syncPersistentVisual()
@@ -1835,18 +1871,22 @@ function Hooks.PollMovement(now, fallNow)
         if not state.fallingSince then
             state.fallingSince = fallTs
         end
-        if (fallTs - state.fallingSince) >= Hooks.FALL_PANIC_MIN_SECONDS and (fallTs - state.lastFallAt) >= 4 then
-            state.lastFallAt = fallTs
-            if Hooks.RollChance(Hooks.TRIGGER_CHANCE.falling) then
-                triggerVisual("falling", 2.0)
-                if ns.Events then
-                    ns.Events.Emit(EV.ON_FALLING, pet, ts)
+        if (fallTs - state.fallingSince) >= Hooks.FALL_PANIC_MIN_SECONDS then
+            state.isFalling = true
+            if (fallTs - state.lastFallAt) >= 4 then
+                state.lastFallAt = fallTs
+                if Hooks.RollChance(Hooks.TRIGGER_CHANCE.falling) then
+                    triggerVisual("falling", 2.0)
+                    if ns.Events then
+                        ns.Events.Emit(EV.ON_FALLING, pet, ts)
+                    end
                 end
             end
         end
         return
     else
         state.fallingSince = nil
+        state.isFalling = false
     end
 
     if ns.RoamUI then
@@ -2663,6 +2703,7 @@ function Hooks.ResetStateForTest()
     state.hasSlowFallBuff = false
     state.hasFallSafeBuff = false
     state.fallingSince = nil
+    state.isFalling = false
     state.jumpTimestamps = {}
     state.lastJumpMimicAt = -999
     state.isSwimming = false
