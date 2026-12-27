@@ -75,17 +75,37 @@ function Get-RepoSlug([string]$explicitRepo) {
     throw "Could not determine GitHub repository. Pass -Repo owner/name explicitly."
 }
 
-function Resolve-PrNumber([int]$explicitPr, [string]$repoSlug) {
+function Invoke-Gh([string[]]$ghArgs) {
+    $prevPref = $ErrorActionPreference
+    $errFile = Join-Path ([System.IO.Path]::GetTempPath()) ("pr-threads-err-" + [Guid]::NewGuid().ToString("N") + ".txt")
+    try {
+        $ErrorActionPreference = "Continue"
+        $stdout = & gh @ghArgs 2> $errFile
+        $exitCode = $LASTEXITCODE
+        $stderr = if (Test-Path -LiteralPath $errFile) { [System.IO.File]::ReadAllText($errFile).Trim() } else { "" }
+    } finally {
+        $ErrorActionPreference = $prevPref
+        if (Test-Path -LiteralPath $errFile) {
+            Remove-Item -LiteralPath $errFile -Force -ErrorAction SilentlyContinue
+        }
+    }
+    return [PSCustomObject]@{
+        ExitCode = $exitCode
+        StdOut   = ($stdout -join "`n").Trim()
+        StdErr   = $stderr
+    }
+}
+
+function Resolve-PrNumber([int]$explicitPr) {
     if ($explicitPr -gt 0) { return $explicitPr }
-    $args = @("pr", "view", "--json", "number", "-q", ".number")
-    if ($repoSlug) { $args += @("--repo", $repoSlug) }
-    $out = (& gh @args 2>&1)
-    if ($LASTEXITCODE -ne 0) {
-        throw "Could not detect PR for current branch (pass -Pr <number>): $($out -join "`n")"
+    $res = Invoke-Gh @("pr", "view", "--json", "number", "-q", ".number")
+    if ($res.ExitCode -ne 0) {
+        $detail = if ($res.StdErr) { $res.StdErr } else { $res.StdOut }
+        throw "Could not detect PR for current branch (pass -Pr <number>): $detail"
     }
     $num = 0
-    if (-not [int]::TryParse(($out -join "").Trim(), [ref]$num) -or $num -le 0) {
-        throw "Unexpected PR number from 'gh pr view': $($out -join ' ')"
+    if (-not [int]::TryParse($res.StdOut, [ref]$num) -or $num -le 0) {
+        throw "Unexpected PR number from 'gh pr view': $($res.StdOut)"
     }
     return $num
 }
@@ -99,20 +119,19 @@ function Invoke-GhGraphQL([string]$query, [hashtable]$variables) {
     $tmpFile = Join-Path ([System.IO.Path]::GetTempPath()) ("pr-threads-" + [Guid]::NewGuid().ToString("N") + ".json")
     try {
         [System.IO.File]::WriteAllText($tmpFile, $jsonText, [System.Text.UTF8Encoding]::new($false))
-        $raw = & gh api graphql --input $tmpFile 2>&1
-        $exitCode = $LASTEXITCODE
+        $res = Invoke-Gh @("api", "graphql", "--input", $tmpFile)
     } finally {
         if (Test-Path -LiteralPath $tmpFile) {
             Remove-Item -LiteralPath $tmpFile -Force -ErrorAction SilentlyContinue
         }
     }
 
-    $text = ($raw -join "`n").Trim()
-    if ($exitCode -ne 0) {
-        throw "gh api graphql failed (exit $exitCode): $text"
+    if ($res.ExitCode -ne 0) {
+        $detail = if ($res.StdErr) { $res.StdErr } else { $res.StdOut }
+        throw "gh api graphql failed (exit $($res.ExitCode)): $detail"
     }
 
-    $parsed = $text | ConvertFrom-Json
+    $parsed = $res.StdOut | ConvertFrom-Json
     if ($parsed.PSObject.Properties["errors"] -and $parsed.errors -and @($parsed.errors).Count -gt 0) {
         $msgs = @($parsed.errors | ForEach-Object { $_.message }) -join "; "
         throw "GitHub GraphQL error: $msgs"
@@ -302,9 +321,9 @@ $hasMutation = [bool]($Reply -or $ResolveAll -or ($Resolve -and $Resolve.Count -
 
 if (-not $hasMutation) {
     $repoSlug = Get-RepoSlug $Repo
-    $prNumber = Resolve-PrNumber $Pr $repoSlug
+    $prNumber = Resolve-PrNumber $Pr
     $threads = @(Get-ReviewThreads -repoSlug $repoSlug -prNumber $prNumber)
-    $filtered = if ($All) { $threads } else { @($threads | Where-Object { -not $_.isResolved }) }
+    $filtered = @(if ($All) { $threads } else { $threads | Where-Object { -not $_.isResolved } })
 
     if ($Json) {
         if ($filtered.Count -eq 0) {
@@ -356,7 +375,7 @@ if ($Resolve) {
 }
 if ($ResolveAll) {
     $repoSlug = Get-RepoSlug $Repo
-    $prNumber = Resolve-PrNumber $Pr $repoSlug
+    $prNumber = Resolve-PrNumber $Pr
     $unresolved = @(Get-ReviewThreads -repoSlug $repoSlug -prNumber $prNumber | Where-Object { -not $_.isResolved })
     if ($unresolved.Count -eq 0) {
         Write-Host "PR #$prNumber ($repoSlug): no unresolved review threads."
