@@ -1650,11 +1650,11 @@ return function(T)
                 ns.ShellUI.Init()
                 ns.ShellUI.Show()
 
-                -- 1. All 9 collectible backdrops exist in 4x4 backdrops.tga; starter forest is pre-unlocked
-                T.assertEqual(#ns.Assets.BACKDROP_CATALOG, 9, "9 collectible travel backdrops")
+                -- 1. All 10 collectible backdrops exist in 4x4 backdrops.tga; starter forest is pre-unlocked
+                T.assertEqual(#ns.Assets.BACKDROP_CATALOG, 10, "10 collectible travel backdrops")
                 local d0, total = ns.Store.GetDiscoveredBackdropCount()
                 T.assertEqual(d0, 1, "starts with 1 unlocked backdrop (forest)")
-                T.assertEqual(total, 9, "9 total collectible backdrops")
+                T.assertEqual(total, 10, "10 total collectible backdrops")
                 T.assertTrue(ns.Store.IsBackdropDiscovered("forest"), "forest unlocked by default")
                 T.assertFalse(ns.Store.IsBackdropDiscovered("desert"), "desert starts locked")
                 T.assertFalse(ns.Store.SetBackdropMode("desert"), "cannot pin locked backdrop")
@@ -4612,10 +4612,53 @@ return function(T)
 
                 -- 4. WoW: Forever UiMap IDs resolve without English zone text
                 T.assertEqual(ns.Biomes.ResolveBackdrop("", false, false, 2482, ""), "volcanic", "Mount Hyjal (2482) resolves to volcanic")
-                T.assertEqual(ns.Biomes.ResolveBackdrop("", false, false, 2521, ""), "coastal", "Zephras Isle (2521) resolves to coastal")
+                T.assertEqual(ns.Biomes.ResolveBackdrop("", false, false, 2521, ""), "zephras", "Zephras Isle (2521) resolves to zephras")
                 T.assertEqual(ns.Biomes.ResolveBackdrop("", false, false, 2548, ""), "forest", "Riverglades (2548) resolves to forest")
                 T.assertEqual(ns.Biomes.ResolveBackdrop("", false, false, 2652, ""), "forest", "Shen'dralas (2652) resolves to forest")
-                T.assertEqual(ns.Biomes.ResolveBackdrop("", false, false, 2665, ""), "coastal", "Zephras Isle (2665) resolves to coastal")
+                T.assertEqual(ns.Biomes.ResolveBackdrop("", false, false, 2665, ""), "zephras", "Zephras Isle (2665) resolves to zephras")
+                T.assertEqual(ns.Biomes.ResolveBackdrop("Zephras Isle", false, false, nil, ""), "zephras", "Zephras Isle zone-name fallback resolves to zephras")
+
+                -- 5. Zephras Isle (#501) outdoor atmosphere, fireflies, discovery, BackdropUI layout, and World Explorer consistency
+                T.assertTrue(ns.Environment.IsOutdoorBackdrop("zephras"), "zephras receives outdoor day/night lighting & weather")
+                T.assertTrue(ns.Environment.FIREFLY_BACKDROPS.zephras == true, "zephras displays night fireflies")
+                local zTex, zU1, zU2, zV1, zV2, zFilter = ns.Assets.GetBackdropTexCoords("zephras")
+                T.assertTrue(string.find(zTex, "Textures\\backdrops_storybook.tga", 1, true) ~= nil, "zephras uses Storybook backdrop atlas")
+                T.assertEqual(zFilter, "LINEAR", "zephras uses LINEAR filtering")
+                T.assertTrue(zU1 > 0.5 and zU2 < 0.75 and zV1 > 0.75 and zV2 < 1.0, "zephras occupies col=2, row=3 with 2px gutter inset")
+
+                _G.C_Map = { GetBestMapForUnit = function() return 2521 end }
+                _G.GetRealZoneText = function() return "Zephras Isle" end
+                _G.GetSubZoneText = function() return "" end
+                ns.Hooks.UpdateInstanceAndZone()
+                T.assertTrue(ns.Store.IsBackdropDiscovered("zephras"), "visiting Zephras Isle (2521) discovers zephras backdrop")
+                T.assertTrue(ns.Store.SetBackdropMode("zephras"), "discovered zephras backdrop can be pinned")
+
+                ns.HubUI.Init()
+                ns.BackdropUI.Init()
+                ns.BackdropUI.Refresh()
+                local bf = _G.AzerotchiBackdropFrame
+                T.assertEqual(#bf._cards, 10, "BackdropUI renders all 10 collectible scenery cards")
+                local lastCard = bf._cards[10].btn
+                local lastY = lastCard.point and lastCard.point[5] or 0
+                local lastH = lastCard.GetHeight and lastCard:GetHeight() or 86
+                T.assertTrue(lastY - lastH >= -410, "10th scenery card stays cleanly inside 410px HubUI content host")
+
+                -- SkyRenderer renders drifting clouds & breeze motes for zephras without overflowing screen bounds
+                local skyScreen = CreateFrame("Frame", nil, UIParent)
+                local skyBg = skyScreen:CreateTexture(nil, "BACKGROUND")
+                local sky = ns.SkyRenderer.Create(skyScreen, skyBg, 148, 118)
+                sky:Apply("zephras")
+                sky:Step(0.5, "zephras")
+                local shownAmbient = 0
+                for i = 1, #sky.ambientParticles do
+                    if sky.ambientParticles[i].shown then
+                        shownAmbient = shownAmbient + 1
+                    end
+                end
+                T.assertEqual(shownAmbient, 6, "SkyRenderer activates 3 clouds + 3 sky-breeze motes for zephras")
+
+                local weDef = ns.Milestones.Get(ns.C.MILESTONE_ID.WORLD_EXPLORER)
+                T.assertEqual(weDef.target, 9, "World Explorer keeps target 9 for existing players")
             end,
         },
         {

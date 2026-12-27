@@ -231,7 +231,7 @@ Species.LIST = {
         flavor = "Wind-blessed cub of the Great Ursera Spirit.",
         rarity = RARITY.RARE,
         unlockMilestoneId = MILESTONE_ID.WORLD_EXPLORER,
-        unlockHint = "Discover all 9 travel backdrops (World Explorer)",
+        unlockHint = "Discover 9 travel backdrops (World Explorer)",
         danceMotion = "hop",
         danceFps = 7,
     },

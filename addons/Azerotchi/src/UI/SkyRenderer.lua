@@ -478,6 +478,28 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                 local py = -halfH + ((p.seedY * spanH) % spanH)
                 placeAmbient(p, 16, 4, 0.96, 0.98, 1.0, 0.45 * math.sin(ct * math.pi), px, py)
             end
+        elseif modeId == "zephras" then
+            -- Gentle sky-island drifting clouds across upper sky + breezy sunlit air motes (#501)
+            for i = 1, 3 do
+                used = used + 1
+                local p = ambientParticles[used]
+                local cw = (i == 2) and 16 or 12
+                local cHalf = math.max(1, (screenW * 0.5) - (cw * 0.5) - 2)
+                local cSpan = cHalf * 2
+                local ct = ((p.seedX * cSpan + animClock * (4.5 + i * 1.4)) % cSpan) / cSpan
+                local px = -cHalf + ct * cSpan
+                local py = halfH - (6 + i * 8)
+                placeAmbient(p, cw, 4, 0.96 * tintR, 0.98 * tintG, 1.0 * tintB, 0.42 * math.sin(ct * math.pi), px, py)
+            end
+            for i = 1, 3 do
+                used = used + 1
+                local p = ambientParticles[used]
+                local life = ((animClock * (0.24 + p.speed * 0.14)) + p.seedY) % 1.0
+                local px = -halfW + ((p.seedX * spanW + animClock * (8 + i * 2.2)) % spanW)
+                local py = -halfH + 14 + life * (spanH * 0.65) + math.sin(animClock * 2.2 + p.phase) * 3
+                local alpha = math.sin(life * math.pi) * 0.58
+                placeAmbient(p, 2, 2, 0.78 * tintR, 0.98 * tintG, 0.94 * tintB, alpha, px, py)
+            end
         end
 
         if not usedFlame1 and flame1State.shown then

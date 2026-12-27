@@ -166,6 +166,7 @@ $cells = [ordered]@{
     volcanic   = @(3, 2)
     coastal    = @(0, 3)
     graveyard  = @(1, 3)
+    zephras    = @(2, 3)
 }
 
 $atlas = [System.Drawing.Bitmap]::new($TileSize * 4, $TileSize * 4, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)

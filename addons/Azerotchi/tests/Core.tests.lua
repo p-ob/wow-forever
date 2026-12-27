@@ -1143,7 +1143,7 @@ return function(T)
                 T.assertTrue(rightX > 0, "right-facing Storybook gryphon crown shifts right")
                 T.assertEqual(leftX, -rightX, "left-facing Storybook gryphon crown mirrors anchor offset symmetrically")
 
-                -- All 14 Storybook backdrops + 2x HiDPI Daycare Playpen resolve to LINEAR out of the box (Phase 2)
+                -- All 15 Storybook backdrops + 2x HiDPI Daycare Playpen resolve to LINEAR out of the box (Phase 2, #501)
                 for bgId in pairs(ns.Assets.BACKDROP_CELLS) do
                     local bTex, _, _, _, _, bFilter = ns.Assets.GetBackdropTexCoords(bgId)
                     T.assertTrue(string.find(bTex, "Textures\\backdrops_storybook.tga", 1, true) ~= nil, bgId .. " resolves Storybook backdrops atlas")

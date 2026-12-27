@@ -19,9 +19,9 @@ local shellNameFS = nil
 local shellRows = {}
 
 local CARD_W = 112
-local CARD_H = 96
+local CARD_H = 86
 local CARD_GAP_X = 9
-local CARD_GAP_Y = 9
+local CARD_GAP_Y = 7
 
 local function bindCardTooltip(btn, getTitleAndLines)
     btn:SetScript("OnEnter", function(self)

@@ -118,6 +118,7 @@ Environment.OUTDOOR_BACKDROPS = {
     desert = true,
     jungle = true,
     coastal = true,
+    zephras = true,
     sky = true,
     ocean = true,
     graveyard = true,
@@ -129,6 +130,7 @@ Environment.FIREFLY_BACKDROPS = {
     forest = true,
     jungle = true,
     coastal = true,
+    zephras = true,
 }
 
 Environment.DIEL_TRANSITION_SECONDS = 60
