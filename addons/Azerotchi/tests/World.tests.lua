@@ -7060,37 +7060,65 @@ return function(T)
                     local okDup = ns.Hooks.HandleLootItem(legLink, 960003)
                     T.assertFalse(okDup, "cooldown suppresses back-to-back loot celebrations within 6s")
 
-                    -- 5. After cooldown, Legendary loot via LOOT_ITEM_ROLL_WON triggers legendary_loot
+                    -- 5. After cooldown, Legendary loot triggers legendary_loot AND plays both chime + paired voice
+                    local playedSounds = {}
+                    local origPlaySoundFile = _G.PlaySoundFile
+                    _G.PlaySoundFile = function(path)
+                        playedSounds[#playedSounds + 1] = path
+                        return true
+                    end
+                    ns.Sound.ResetThrottleForTest()
                     local okLeg, legReaction = ns.Hooks.HandleLootItem(legLink, 960020)
+                    _G.PlaySoundFile = origPlaySoundFile
                     T.assertTrue(okLeg, "Legendary loot triggers after cooldown")
                     T.assertEqual(legReaction, "legendary_loot", "Legendary loot selects legendary_loot reaction")
                     T.assertEqual(triggered[#triggered], "legendary_loot", "OnReaction received legendary_loot")
+                    T.assertEqual(#playedSounds, 2, "Legendary loot plays both celebrate chime and paired happy voice")
 
-                    -- 6. Uncached Epic link falls back to canonical |cffa335ee rarity hex color
+                    -- 6. Uncached hex and modern named-color (|cnIQ4: / |cnIQ5:) links resolve via rarity fallback
                     local okUncached, uncachedId = ns.Hooks.HandleLootItem(uncachedEpicLink, 960030)
-                    T.assertTrue(okUncached, "uncached Epic link resolves via color fallback")
-                    T.assertEqual(uncachedId, "epic_loot", "uncached Epic link triggers epic_loot")
+                    T.assertTrue(okUncached, "uncached hex Epic link resolves via color fallback")
+                    T.assertEqual(uncachedId, "epic_loot", "uncached hex Epic link triggers epic_loot")
+
+                    local namedEpicLink = "|cnIQ4:|Hitem:21126::::::::60:::::::|h[Death's Sting]|h|r"
+                    local namedLegLink = "|cnIQ5:|Hitem:22589::::::::60:::::::|h[Atiesh]|h|r"
+                    local okNamedE, namedEId = ns.Hooks.HandleLootItem(namedEpicLink, 960038)
+                    T.assertTrue(okNamedE, "uncached |cnIQ4: Epic link resolves via named-color fallback")
+                    T.assertEqual(namedEId, "epic_loot", "|cnIQ4: triggers epic_loot")
+                    local okNamedL, namedLId = ns.Hooks.HandleLootItem(namedLegLink, 960046)
+                    T.assertTrue(okNamedL, "uncached |cnIQ5: Legendary link resolves via named-color fallback")
+                    T.assertEqual(namedLId, "legendary_loot", "|cnIQ5: triggers legendary_loot")
+
+                    -- 6b. CHAT_MSG_LOOT with empty sender & GUID recognizes self-loot templates and rejects foreign/roll lines
+                    local origLootSelf = _G.LOOT_ITEM_SELF
+                    _G.LOOT_ITEM_SELF = "You receive loot: %s."
+                    local okEmptySelf, emptySelfId = ns.Hooks.HandleLootMessage("You receive loot: " .. epicLink .. ".", "", "", 960054)
+                    T.assertTrue(okEmptySelf, "empty-metadata self loot line triggers celebration")
+                    T.assertEqual(emptySelfId, "epic_loot", "empty-metadata self Epic line triggers epic_loot")
+                    T.assertFalse(ns.Hooks.HandleLootMessage("Thrall receives loot: " .. epicLink .. ".", "", "", 960062), "empty-metadata foreign loot line rejected")
+                    T.assertFalse(ns.Hooks.HandleLootMessage("You passed on: " .. epicLink .. ".", "", "", 960070), "empty-metadata roll/pass line rejected")
+                    _G.LOOT_ITEM_SELF = origLootSelf
 
                     -- 7. Combat, death, and egg states suppress loot celebrations gracefully
                     ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
-                    T.assertFalse(ns.Hooks.HandleLootItem(epicLink, 960040), "suppressed during combat")
+                    T.assertFalse(ns.Hooks.HandleLootItem(epicLink, 960080), "suppressed during combat")
                     ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
 
                     ns.Hooks.HandleEvent("PLAYER_DEAD")
-                    T.assertFalse(ns.Hooks.HandleLootItem(epicLink, 960050), "suppressed while dead")
+                    T.assertFalse(ns.Hooks.HandleLootItem(epicLink, 960090), "suppressed while dead")
                     ns.Hooks.HandleEvent("PLAYER_ALIVE")
 
                     pet.stage = "egg"
-                    T.assertFalse(ns.Hooks.HandleLootItem(epicLink, 960060), "suppressed for unhatched eggs")
+                    T.assertFalse(ns.Hooks.HandleLootItem(epicLink, 960100), "suppressed for unhatched eggs")
                     pet.stage = "adult"
 
                     -- 8. 12.0 secret-value safety: secret payloads never throw
                     local secretToken = {}
                     _G.issecretvalue = function(v) return v == secretToken end
-                    T.assertFalse(ns.Hooks.HandleLootMessage(secretToken, secretToken, secretToken, 960070), "secret CHAT_MSG_LOOT payload safely ignored")
+                    T.assertFalse(ns.Hooks.HandleLootMessage(secretToken, secretToken, secretToken, 960110), "secret CHAT_MSG_LOOT payload safely ignored")
                     qualityByLink[epicLink] = secretToken
                     -- Even if C_Item returns a secret quality, safe fallback resolves or returns without throwing
-                    local okSec = pcall(ns.Hooks.HandleLootItem, epicLink, 960080)
+                    local okSec = pcall(ns.Hooks.HandleLootItem, epicLink, 960120)
                     T.assertTrue(okSec, "secret quality from C_Item.GetItemInfo never throws")
 
                     -- 9. RoamUI compatibility: neither reaction is shell-only scene mode

@@ -960,9 +960,9 @@ AzerotchiDB = nil
 ---@field MILESTONE_THROTTLE_SECONDS number
 ---@field CUE_COOLDOWNS table<string, number>
 ---@field FILES table<AzerotchiSoundCue, string>
----@field Play fun(cueId: AzerotchiSoundCue, opts?: { manual?: boolean, milestone?: boolean, silent?: boolean, cooldownKey?: string, cooldownSec?: number, now?: number }): boolean
+---@field Play fun(cueId: AzerotchiSoundCue, opts?: { manual?: boolean, milestone?: boolean, paired?: boolean, silent?: boolean, cooldownKey?: string, cooldownSec?: number, now?: number }): boolean
 ---@field GetVoicePath fun(pet?: AzerotchiPet, mood?: AzerotchiVoiceMood): string
----@field PlayVoice fun(mood?: AzerotchiVoiceMood, opts?: { manual?: boolean, milestone?: boolean, silent?: boolean, cooldownKey?: string, cooldownSec?: number, now?: number, pet?: AzerotchiPet }): boolean
+---@field PlayVoice fun(mood?: AzerotchiVoiceMood, opts?: { manual?: boolean, milestone?: boolean, paired?: boolean, silent?: boolean, cooldownKey?: string, cooldownSec?: number, now?: number, pet?: AzerotchiPet }): boolean
 ---@field PlayReaction fun(reactionId: AzerotchiReactionId, opts?: { manual?: boolean, milestone?: boolean, silent?: boolean, cooldownKey?: string, cooldownSec?: number, now?: number }): boolean
 ---@field ResetThrottleForTest fun()
 

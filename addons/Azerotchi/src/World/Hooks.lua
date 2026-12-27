@@ -1466,14 +1466,17 @@ function Hooks.HandleLootOpened(now)
 end
 
 ---Extracts an item hyperlink from `text` and resolves its WoW ItemQuality (4 = Epic, 5 = Legendary).
----Uses C_Item.GetItemInfo when cached, falling back to canonical item-link rarity hex colors.
+---Uses C_Item.GetItemInfo when cached, falling back to canonical hex (`|cffa335ee`/`|cffff8000`)
+---and modern named-color (`|cnIQ4:`/`|cnIQ5:`) item-link rarity prefixes.
 ---@param itemLinkOrText any
 ---@return integer? quality
 local function resolveLootItemQuality(itemLinkOrText)
     if isSecret(itemLinkOrText) or type(itemLinkOrText) ~= "string" or itemLinkOrText == "" then
         return nil
     end
-    local link = itemLinkOrText:match("|c%x+|Hitem:[^|]+|h%[[^%]]+%]|h|r") or itemLinkOrText:match("|Hitem:[^|]+|h")
+    local link = itemLinkOrText:match("|cn[^:]+:|Hitem:[^|]+|h%[[^%]]+%]|h|r")
+        or itemLinkOrText:match("|c%x+|Hitem:[^|]+|h%[[^%]]+%]|h|r")
+        or itemLinkOrText:match("|Hitem:[^|]+|h")
     if not link then
         return nil
     end
@@ -1482,6 +1485,10 @@ local function resolveLootItemQuality(itemLinkOrText)
         if ok and not isSecret(quality) and type(quality) == "number" then
             return math.floor(quality)
         end
+    end
+    local namedIQ = link:match("^|cnIQ(%d+):|Hitem:")
+    if namedIQ then
+        return tonumber(namedIQ)
     end
     local colorHex = link:match("^|c[fF][fF](%x%x%x%x%x%x)|Hitem:")
     if colorHex then
@@ -1495,10 +1502,63 @@ local function resolveLootItemQuality(itemLinkOrText)
     return nil
 end
 
+local SELF_LOOT_GLOBAL_NAMES = {
+    "LOOT_ITEM_SELF",
+    "LOOT_ITEM_SELF_MULTIPLE",
+    "LOOT_ITEM_PUSHED_SELF",
+    "LOOT_ITEM_PUSHED_SELF_MULTIPLE",
+    "LOOT_ITEM_BONUS_ROLL_SELF",
+    "LOOT_ITEM_BONUS_ROLL_SELF_MULTIPLE",
+    "LOOT_ITEM_CREATED_SELF",
+    "LOOT_ITEM_CREATED_SELF_MULTIPLE",
+}
+
+local ENGLISH_SELF_LOOT_PREFIXES = {
+    "^You receive loot:",
+    "^You receive item:",
+    "^You create:",
+}
+
+---@param fmt string
+---@return string
+local function globalFmtToPattern(fmt)
+    local escaped = fmt:gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
+    -- Replace escaped %s / %d / %1$s / %2$d tokens with Lua captures
+    escaped = escaped:gsub("%%%%%d+%$s", ".+")
+    escaped = escaped:gsub("%%%%%d+%$d", "%%d+")
+    escaped = escaped:gsub("%%%%s", ".+")
+    escaped = escaped:gsub("%%%%d", "%%d+")
+    return "^" .. escaped .. "$"
+end
+
+---@param text string
+---@return boolean
+local function matchesSelfLootTemplate(text)
+    local checkedGlobal = false
+    for i = 1, #SELF_LOOT_GLOBAL_NAMES do
+        local fmt = _G[SELF_LOOT_GLOBAL_NAMES[i]]
+        if not isSecret(fmt) and type(fmt) == "string" and fmt ~= "" then
+            checkedGlobal = true
+            if text:match(globalFmtToPattern(fmt)) then
+                return true
+            end
+        end
+    end
+    if not checkedGlobal then
+        for i = 1, #ENGLISH_SELF_LOOT_PREFIXES do
+            if text:match(ENGLISH_SELF_LOOT_PREFIXES[i]) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+---@param text any
 ---@param playerName any
 ---@param guid any
 ---@return boolean
-local function isLocalPlayerLoot(playerName, guid)
+local function isLocalPlayerLoot(text, playerName, guid)
     if not isSecret(guid) and type(guid) == "string" and guid ~= "" and type(UnitGUID) == "function" then
         local ok, myGuid = pcall(UnitGUID, "player")
         if ok and not isSecret(myGuid) and type(myGuid) == "string" and myGuid ~= "" then
@@ -1516,6 +1576,10 @@ local function isLocalPlayerLoot(playerName, guid)
                 return short == myName
             end
         end
+    end
+    -- Empty sender/GUID fallback: match localized self-acquisition templates only
+    if not isSecret(text) and type(text) == "string" and text ~= "" then
+        return matchesSelfLootTemplate(text)
     end
     return false
 end
@@ -1559,7 +1623,7 @@ function Hooks.HandleLootItem(itemLinkOrText, now)
                 ns.Sound.Play("celebrate", { cooldownKey = "legendary_loot" })
             end
             if ns.Sound.PlayVoice then
-                ns.Sound.PlayVoice("happy", { cooldownKey = "legendary_loot_voice", cooldownSec = 8 })
+                ns.Sound.PlayVoice("happy", { paired = true, cooldownKey = "legendary_loot_voice", cooldownSec = 8 })
             end
         else
             if ns.Sound.PlayVoice then
@@ -1578,7 +1642,7 @@ end
 ---@return boolean triggered
 ---@return AzerotchiReactionId? reactionId
 function Hooks.HandleLootMessage(text, playerName, guid, now)
-    if not isLocalPlayerLoot(playerName, guid) then
+    if not isLocalPlayerLoot(text, playerName, guid) then
         return false, nil
     end
     return Hooks.HandleLootItem(text, now)
