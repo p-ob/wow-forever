@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- **Zephras Isle Sky-Islands Backdrop (#501):** Added a dedicated WoW: Forever **Zephras Isle** (`zephras`) Storybook gouache backdrop featuring sunlit floating sky-islands, waterfalls, drifting ambient clouds & breeze motes, outdoor day/night lighting, night fireflies, and live weather. Visiting Zephras Isle (`uiMapID` `2521` / `2665`) now resolves and unlocks **Zephras Isle** in **Shell & Scenery** (bringing collectible travel scenery to 10 while keeping **World Explorer** at 9 travel backdrops).
+
 ## [0.3.0] - 2026-12-26
 
 ### Added

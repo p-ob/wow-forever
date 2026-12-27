@@ -65,6 +65,10 @@ local VOLCANIC_ZONE_PATTERNS = {
     "blasted lands",
 }
 
+local ZEPHRAS_ZONE_PATTERNS = {
+    "zephras",
+}
+
 local COASTAL_SUBZONE_PATTERNS = {
     "booty bay",
     "theramore",
@@ -135,10 +139,10 @@ local UI_MAP_BIOMES = {
     [1457] = "forest",   -- Darnassus
     -- WoW: Forever (1.60.1.71542 UiMap) zones
     [2482] = "volcanic", -- Mount Hyjal
-    [2521] = "coastal",  -- Zephras Isle
+    [2521] = "zephras",  -- Zephras Isle
     [2548] = "forest",   -- Riverglades
     [2652] = "forest",   -- Shen'dralas
-    [2665] = "coastal",  -- Zephras Isle
+    [2665] = "zephras",  -- Zephras Isle
 }
 
 local BOAT_SUBZONE_PATTERNS = {
@@ -273,6 +277,7 @@ function Biomes.ResolveBackdrop(zoneText, resting, inInstance, uiMapID, subZoneT
     end
     if not Safe.IsSecret(zoneText) and type(zoneText) == "string" and zoneText ~= "" then
         local lower = string.lower(zoneText)
+        if matchesAnyPattern(lower, ZEPHRAS_ZONE_PATTERNS) then return "zephras" end
         if matchesAnyPattern(lower, VOLCANIC_ZONE_PATTERNS) then return "volcanic" end
         if matchesAnyPattern(lower, SNOW_ZONE_PATTERNS) then return "snow" end
         if matchesAnyPattern(lower, JUNGLE_ZONE_PATTERNS) then return "jungle" end

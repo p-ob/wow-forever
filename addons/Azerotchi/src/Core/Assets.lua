@@ -201,6 +201,7 @@ Assets.STORYBOOK_BACKDROPS = {
     volcanic   = { texture = TEX_ROOT .. "backdrops_storybook.tga", col = 3, row = 2, cols = 4, rows = 4, texWidth = 1024, texHeight = 1024, gutterPx = 2 },
     coastal    = { texture = TEX_ROOT .. "backdrops_storybook.tga", col = 0, row = 3, cols = 4, rows = 4, texWidth = 1024, texHeight = 1024, gutterPx = 2 },
     graveyard  = { texture = TEX_ROOT .. "backdrops_storybook.tga", col = 1, row = 3, cols = 4, rows = 4, texWidth = 1024, texHeight = 1024, gutterPx = 2 },
+    zephras    = { texture = TEX_ROOT .. "backdrops_storybook.tga", col = 2, row = 3, cols = 4, rows = 4, texWidth = 1024, texHeight = 1024, gutterPx = 2 },
 }
 -- Storybook wearables are stamped by art/process_storybook_cosmetics.ps1 so each cell's contact
 -- rim sits on Paperdoll.CANONICAL_RIM for its socket (canonicalRim = true): placement on rigged
@@ -615,6 +616,7 @@ Assets.BACKDROP_CELLS = {
     volcanic = { col = 3, row = 2 },
     coastal = { col = 0, row = 3 },
     graveyard = { col = 1, row = 3 },
+    zephras = { col = 2, row = 3 },
 }
 
 -- Discoverable travel scenery collection (excludes temporary activity dioramas sky/ocean/underwater/camp).
@@ -628,6 +630,7 @@ Assets.BACKDROP_CATALOG = {
     { id = "spooky", name = "Duskwood", hint = "Enter Duskwood, Tirisfal, or the Plaguelands." },
     { id = "volcanic", name = "Blackrock Mountain", hint = "Visit Searing Gorge or Burning Steppes." },
     { id = "coastal", name = "Westfall Coast", hint = "Stroll Westfall, Darkshore, or Azshara." },
+    { id = "zephras", name = "Zephras Isle", hint = "Visit Zephras Isle." },
     { id = "dungeon", name = "The Deadmines", hint = "Enter any dungeon or raid." },
 }
 
