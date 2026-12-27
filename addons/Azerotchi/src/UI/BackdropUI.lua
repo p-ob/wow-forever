@@ -28,12 +28,20 @@ local function bindCardTooltip(btn, getTitleAndLines)
         if not GameTooltip then
             return
         end
-        local title, lines = getTitleAndLines()
+        local title, lines, titleColor = getTitleAndLines()
+        local tr = titleColor and titleColor[1] or 1
+        local tg = titleColor and titleColor[2] or 0.88
+        local tb = titleColor and titleColor[3] or 0.45
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetText(title, 1, 0.88, 0.45)
+        GameTooltip:SetText(title, tr, tg, tb)
         if lines then
             for i = 1, #lines do
-                GameTooltip:AddLine(lines[i], 0.9, 0.9, 0.9, true)
+                local line = lines[i]
+                if type(line) == "table" then
+                    GameTooltip:AddLine(line[1], line[2] or 0.9, line[3] or 0.9, line[4] or 0.9, true)
+                else
+                    GameTooltip:AddLine(line, 0.9, 0.9, 0.9, true)
+                end
             end
         end
         GameTooltip:Show()
@@ -154,8 +162,12 @@ local function buildFrame(parent)
         statusFS:SetText("")
 
         btn:SetScript("OnClick", function()
-            local unlocked = resolveFinishStatus(sf)
+            local unlocked, msDef = resolveFinishStatus(sf)
             if not unlocked then
+                if msDef and ns.MilestonesUI and ns.MilestonesUI.FocusMilestone then
+                    if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+                    ns.MilestonesUI.FocusMilestone(msDef.id)
+                end
                 return
             end
             local pet = ns.Store.GetActivePet()
@@ -168,16 +180,33 @@ local function buildFrame(parent)
             local unlocked, msDef = resolveFinishStatus(sf)
             local pet = ns.Store.GetActivePet()
             local curId = ns.Store.GetEquippedShellFinish(pet)
-            local lines = { sf.desc }
+            local rar = (msDef and ns.Milestones and ns.Milestones.GetRarityDef) and ns.Milestones.GetRarityDef(msDef) or nil
+            local lines = { { sf.desc, 0.92, 0.90, 0.86 } }
             if unlocked then
-                if curId == sf.id then
-                    lines[#lines + 1] = "|cff6ee87aEquipped|r"
+                if msDef then
+                    local unlockText = "Unlocked by: " .. msDef.name
+                    if msDef.desc and msDef.desc ~= "" then
+                        unlockText = unlockText .. " — " .. msDef.desc
+                    end
+                    lines[#lines + 1] = { unlockText, 0.72, 0.82, 0.96 }
+                else
+                    lines[#lines + 1] = { "Starter shell finish (unlocked by default).", 0.78, 0.72, 0.60 }
                 end
+                if curId == sf.id then
+                    lines[#lines + 1] = { "|cff6ee87aEquipped|r", 1, 1, 1 }
+                end
+                local titleCol = rar and { rar.r, rar.g, rar.b } or nil
+                return sf.name, lines, titleCol
             elseif msDef then
                 local cur, target = ns.Milestones.GetProgress(msDef, pet)
-                lines[#lines + 1] = "|cffaaaaaaLocked — " .. msDef.name .. ": " .. msDef.desc .. " (" .. tostring(cur) .. "/" .. tostring(target) .. ")|r"
+                local fmt = (ns.Milestones and ns.Milestones.FormatNumber) or tostring
+                lines[#lines + 1] = {
+                    "Unlock: " .. msDef.name .. " — " .. (msDef.desc or "") .. " (" .. fmt(cur) .. " / " .. fmt(target) .. ")",
+                    0.96, 0.84, 0.52,
+                }
+                lines[#lines + 1] = { "Click to view in Milestones", 0.40, 0.85, 0.94 }
             end
-            return sf.name, lines
+            return sf.name, lines, { 0.72, 0.68, 0.64 }
         end)
 
         shellRows[i] = {
@@ -246,6 +275,11 @@ local function buildFrame(parent)
 
         btn:SetScript("OnClick", function()
             if not ns.Store.IsBackdropDiscovered(info.id) then
+                local msDef = ns.Milestones and ns.Milestones.GetByBackdrop and ns.Milestones.GetByBackdrop(info.id) or nil
+                if msDef and ns.MilestonesUI and ns.MilestonesUI.FocusMilestone then
+                    if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+                    ns.MilestonesUI.FocusMilestone(msDef.id)
+                end
                 return
             end
             if ns.Sound then ns.Sound.Play("button", { manual = true }) end
@@ -254,18 +288,37 @@ local function buildFrame(parent)
         end)
 
         bindCardTooltip(btn, function()
+            local msDef = ns.Milestones and ns.Milestones.GetByBackdrop and ns.Milestones.GetByBackdrop(info.id) or nil
+            local rar = (msDef and ns.Milestones and ns.Milestones.GetRarityDef) and ns.Milestones.GetRarityDef(msDef) or nil
             if ns.Store.IsBackdropDiscovered(info.id) then
                 local pinned = (ns.Store.GetBackdropMode() == info.id)
-                local lines = { info.hint }
-                if pinned then
-                    lines[#lines + 1] = "|cff6ee87aPinned|r"
+                local lines = {}
+                if msDef then
+                    local unlockText = "Unlocked by: " .. msDef.name
+                    if msDef.desc and msDef.desc ~= "" then
+                        unlockText = unlockText .. " — " .. msDef.desc
+                    end
+                    lines[#lines + 1] = { unlockText, 0.72, 0.82, 0.96 }
+                else
+                    lines[#lines + 1] = { "Starter scenery — " .. (info.hint or "Unlocked by default."), 0.78, 0.72, 0.60 }
                 end
-                return info.name, lines
+                if pinned then
+                    lines[#lines + 1] = { "|cff6ee87aPinned|r", 1, 1, 1 }
+                end
+                local titleCol = rar and { rar.r, rar.g, rar.b } or nil
+                return info.name, lines, titleCol
             end
-            return "Undiscovered Scenery", {
-                "|cffaaaaaaLocked|r",
-                info.hint,
-            }
+            local lockedLines = { { "|cffaaaaaaLocked|r", 1, 1, 1 } }
+            if msDef then
+                lockedLines[#lockedLines + 1] = {
+                    "Unlock: " .. msDef.name .. " — " .. (msDef.desc or info.hint or ""),
+                    0.96, 0.84, 0.52,
+                }
+                lockedLines[#lockedLines + 1] = { "Click to view in Milestones", 0.40, 0.85, 0.94 }
+            else
+                lockedLines[#lockedLines + 1] = { info.hint, 0.9, 0.9, 0.9 }
+            end
+            return "Undiscovered Scenery", lockedLines, { 0.72, 0.68, 0.64 }
         end)
 
         cards[i] = {
