@@ -7,9 +7,20 @@ local SettingsUI = {}
 ns.SettingsUI = SettingsUI
 
 local PAD = 16
+local HEADER_HEIGHT = 44
+local SCROLLBAR_WIDTH = 12
+local SCROLL_WHEEL_STEP = 36
+local DEFAULT_VIEW_HEIGHT = 520
+local MIN_CONTENT_WIDTH = 520
 
 local state = {
     panel = nil,
+    scrollFrame = nil,
+    scrollChild = nil,
+    scrollBar = nil,
+    updateScrollThumb = nil,
+    contentHeight = 0,
+    scrollOffset = 0,
     categoryID = nil,
     registered = false,
     chkContainedOnly = nil,
@@ -165,16 +176,94 @@ local function createPillButton(parent, x, y, w, label, onClick)
     return ctl
 end
 
+---@return integer
+local function getViewHeight()
+    local sf = state.scrollFrame
+    if sf and sf.GetHeight then
+        local h = sf:GetHeight()
+        if type(h) == "number" and h > 0 then
+            return math.floor(h + 0.5)
+        end
+    end
+    return DEFAULT_VIEW_HEIGHT
+end
+
+---@return integer
+local function getMaxScroll()
+    return math.max(0, state.contentHeight - getViewHeight())
+end
+
+---@param offset number
+local function applyScroll(offset)
+    local maxScroll = getMaxScroll()
+    local clamped = math.floor((offset or 0) + 0.5)
+    if clamped < 0 then
+        clamped = 0
+    elseif clamped > maxScroll then
+        clamped = maxScroll
+    end
+    state.scrollOffset = clamped
+    if state.scrollFrame and state.scrollFrame.SetVerticalScroll then
+        state.scrollFrame:SetVerticalScroll(clamped)
+    end
+    if state.scrollBar then
+        if maxScroll > 0 then
+            state.scrollBar:Show()
+        else
+            state.scrollBar:Hide()
+        end
+    end
+    if state.updateScrollThumb then
+        state.updateScrollThumb(state.contentHeight, getViewHeight(), clamped)
+    end
+end
+
+local function syncScrollLayout()
+    local sf = state.scrollFrame
+    local sc = state.scrollChild
+    if not sf or not sc then
+        return
+    end
+    if sf.GetWidth then
+        local w = sf:GetWidth()
+        if type(w) == "number" and w > 0 then
+            sc:SetWidth(math.max(MIN_CONTENT_WIDTH, math.floor(w + 0.5)))
+        end
+    end
+    applyScroll(state.scrollOffset)
+end
+
 local function buildCanvasPanel()
     local p = CreateFrame("Frame", "AzerotchiSettingsPanel", UIParent)
     p.name = "Azerotchi"
 
+    -- Pinned top header so scrolling options never collide with the title
     local title = p:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -PAD)
     title:SetText("Azerotchi")
 
+    local headerDivider = p:CreateTexture(nil, "ARTWORK")
+    headerDivider:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -HEADER_HEIGHT)
+    headerDivider:SetPoint("TOPRIGHT", p, "TOPRIGHT", -PAD, -HEADER_HEIGHT)
+    headerDivider:SetHeight(1)
+    headerDivider:SetColorTexture(0.64, 0.48, 0.20, 0.45)
+
+    -- Scrollable content viewport (#500)
+    local scrollFrame = CreateFrame("ScrollFrame", nil, p)
+    scrollFrame:SetPoint("TOPLEFT", p, "TOPLEFT", 0, -(HEADER_HEIGHT + 4))
+    scrollFrame:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -(SCROLLBAR_WIDTH + 18), 12)
+    if scrollFrame.EnableMouseWheel then
+        scrollFrame:EnableMouseWheel(true)
+    end
+
+    local c = CreateFrame("Frame", nil, scrollFrame)
+    c:SetSize(MIN_CONTENT_WIDTH, 1)
+    if scrollFrame.SetScrollChild then
+        scrollFrame:SetScrollChild(c)
+    end
+
     -- Vertical layout cursor so adding controls never requires shifting downstream offsets
-    local y = -48
+    local y = -8
     local function nextY(step)
         local cur = y
         y = y - step
@@ -182,33 +271,33 @@ local function buildCanvasPanel()
     end
 
     -- Section 1: Containment & Roaming
-    local secContain = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    secContain:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, nextY(22))
+    local secContain = c:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    secContain:SetPoint("TOPLEFT", c, "TOPLEFT", PAD, nextY(22))
     secContain:SetText("Containment & Roaming")
 
-    state.chkContainedOnly = createCheckbox(p, PAD, nextY(26), "Keep companion inside shell", function(checked)
+    state.chkContainedOnly = createCheckbox(c, PAD, nextY(26), "Keep companion inside shell", function(checked)
         ns.Store.GetSettings().containedOnly = checked
         if checked and ns.RoamUI then
             ns.RoamUI.Contain("setting")
         end
     end)
 
-    state.chkAutoContain = createCheckbox(p, PAD, nextY(32), "Return to shell in combat", function(checked)
+    state.chkAutoContain = createCheckbox(c, PAD, nextY(30), "Return to shell in combat", function(checked)
         ns.Store.GetSettings().autoContainInCombat = checked
         if checked and ns.RoamUI and ns.Hooks and ns.Hooks.IsInCombat() then
             ns.RoamUI.Contain("combat")
         end
     end)
 
-    local calmLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    calmLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, nextY(18))
+    local calmLbl = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    calmLbl:SetPoint("TOPLEFT", c, "TOPLEFT", PAD, nextY(18))
     calmLbl:SetText("Out-of-combat wait before roaming:")
 
     local calmRowY = nextY(30)
     state.calmButtons = {}
     for i = 1, #CALM_OPTIONS do
         local opt = CALM_OPTIONS[i]
-        local ctl = createPillButton(p, PAD + (i - 1) * 66, calmRowY, 60, opt.label, function()
+        local ctl = createPillButton(c, PAD + (i - 1) * 66, calmRowY, 60, opt.label, function()
             ns.Store.GetSettings().calmCooldownSec = opt.value
             SettingsUI.Refresh()
         end)
@@ -216,16 +305,15 @@ local function buildCanvasPanel()
         state.calmButtons[i] = ctl
     end
 
-    -- Section 3: Display & Quick Actions
-    local perchLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    perchLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, nextY(18))
+    local perchLbl = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    perchLbl:SetPoint("TOPLEFT", c, "TOPLEFT", PAD, nextY(18))
     perchLbl:SetText("Roaming perch:")
 
-    local perchRowY = nextY(34)
+    local perchRowY = nextY(36)
     state.perchButtons = {}
     for i = 1, #PERCH_OPTIONS do
         local opt = PERCH_OPTIONS[i]
-        local ctl = createPillButton(p, PAD + (i - 1) * 102, perchRowY, 96, opt.label, function()
+        local ctl = createPillButton(c, PAD + (i - 1) * 102, perchRowY, 96, opt.label, function()
             ns.Store.GetSettings().roamPerch = opt.value
             if ns.RoamUI and ns.RoamUI.IsUncontained() then
                 ns.RoamUI.HopToPerch()
@@ -236,11 +324,12 @@ local function buildCanvasPanel()
         state.perchButtons[i] = ctl
     end
 
-    local secDisp = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    secDisp:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, nextY(20))
+    -- Section 2: Display & Combat
+    local secDisp = c:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    secDisp:SetPoint("TOPLEFT", c, "TOPLEFT", PAD, nextY(22))
     secDisp:SetText("Display & Combat")
 
-    state.chkMinimized = createCheckbox(p, PAD, nextY(22), "Minimize shell to badge", function(checked)
+    state.chkMinimized = createCheckbox(c, PAD, nextY(22), "Minimize shell to badge", function(checked)
         if ns.ShellUI then
             ns.ShellUI.SetMinimized(checked)
         else
@@ -248,7 +337,7 @@ local function buildCanvasPanel()
         end
     end)
 
-    state.chkLockPosition = createCheckbox(p, PAD, nextY(22), "Lock shell position", function(checked)
+    state.chkLockPosition = createCheckbox(c, PAD, nextY(22), "Lock shell position", function(checked)
         if ns.ShellUI then
             ns.ShellUI.SetLocked(checked)
         else
@@ -256,7 +345,7 @@ local function buildCanvasPanel()
         end
     end)
 
-    state.chkCombatGear = createCheckbox(p, PAD, nextY(22), "Wear combat outfit in combat", function(checked)
+    state.chkCombatGear = createCheckbox(c, PAD, nextY(22), "Wear combat outfit in combat", function(checked)
         ns.Store.GetSettings().combatGearEnabled = checked
         if ns.Store.GetActivePet() and ns.Store.SetEquippedCombatCosmetic then
             ns.Store.SetEquippedCombatCosmetic(checked and "auto" or "none")
@@ -265,19 +354,19 @@ local function buildCanvasPanel()
         end
     end)
 
-    state.chkDayNight = createCheckbox(p, PAD, nextY(22), "Day/night sky lighting", function(checked)
+    state.chkDayNight = createCheckbox(c, PAD, nextY(22), "Day/night sky lighting", function(checked)
         ns.Store.GetSettings().dayNightEnabled = checked
         if ns.ShellUI then ns.ShellUI.Refresh() end
         if ns.WardrobeUI and ns.WardrobeUI.IsShown() then ns.WardrobeUI.Refresh() end
     end)
 
-    state.chkWeather = createCheckbox(p, PAD, nextY(22), "Weather effects", function(checked)
+    state.chkWeather = createCheckbox(c, PAD, nextY(22), "Weather effects", function(checked)
         ns.Store.GetSettings().weatherEnabled = checked
         if ns.ShellUI then ns.ShellUI.Refresh() end
         if ns.WardrobeUI and ns.WardrobeUI.IsShown() then ns.WardrobeUI.Refresh() end
     end)
 
-    state.chkMinimap = createCheckbox(p, PAD, nextY(28), "Show minimap button", function(checked)
+    state.chkMinimap = createCheckbox(c, PAD, nextY(28), "Show minimap button", function(checked)
         if ns.MinimapButton then
             ns.MinimapButton.SetShown(checked)
         else
@@ -286,14 +375,14 @@ local function buildCanvasPanel()
     end)
 
     local combatRowY = nextY(28)
-    local combatLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    combatLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, combatRowY)
+    local combatLbl = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    combatLbl:SetPoint("TOPLEFT", c, "TOPLEFT", PAD, combatRowY)
     combatLbl:SetText("Shell in Combat:")
 
     state.combatShellButtons = {}
     for i = 1, #COMBAT_SHELL_OPTIONS do
         local opt = COMBAT_SHELL_OPTIONS[i]
-        local ctl = createPillButton(p, PAD + 104 + (i - 1) * 70, combatRowY + 4, 64, opt.label, function()
+        local ctl = createPillButton(c, PAD + 104 + (i - 1) * 70, combatRowY + 4, 64, opt.label, function()
             ns.Store.GetSettings().combatShellMode = opt.value
             if ns.ShellUI then ns.ShellUI.ApplyCombatState() end
             SettingsUI.Refresh()
@@ -302,15 +391,15 @@ local function buildCanvasPanel()
         state.combatShellButtons[i] = ctl
     end
 
-    local scaleRowY = nextY(28)
-    local scaleLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    scaleLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, scaleRowY)
+    local scaleRowY = nextY(34)
+    local scaleLbl = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    scaleLbl:SetPoint("TOPLEFT", c, "TOPLEFT", PAD, scaleRowY)
     scaleLbl:SetText("Shell Scale:")
 
     state.scaleButtons = {}
     for i = 1, #SCALE_OPTIONS do
         local opt = SCALE_OPTIONS[i]
-        local ctl = createPillButton(p, PAD + 104 + (i - 1) * 58, scaleRowY + 4, 52, opt.label, function()
+        local ctl = createPillButton(c, PAD + 104 + (i - 1) * 58, scaleRowY + 4, 52, opt.label, function()
             ns.Store.GetSettings().shellScale = opt.value
             if ns.ShellUI then ns.ShellUI.ApplyScale() end
             SettingsUI.Refresh()
@@ -319,31 +408,31 @@ local function buildCanvasPanel()
         state.scaleButtons[i] = ctl
     end
 
-    -- Section 4: Sound Effects
-    local secAudio = p:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    secAudio:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, nextY(20))
+    -- Section 3: Sound Effects
+    local secAudio = c:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    secAudio:SetPoint("TOPLEFT", c, "TOPLEFT", PAD, nextY(22))
     secAudio:SetText("Sound Effects")
 
-    state.chkSound = createCheckbox(p, PAD, nextY(22), "Companion sounds & voices", function(checked)
+    state.chkSound = createCheckbox(c, PAD, nextY(22), "Companion sounds & voices", function(checked)
         ns.Store.GetSettings().soundEnabled = checked
         if checked and ns.Sound then
             ns.Sound.PlayVoice("happy", { manual = true })
         end
     end)
 
-    state.chkQuietCombat = createCheckbox(p, PAD, nextY(26), "Mute minor sounds in combat", function(checked)
+    state.chkQuietCombat = createCheckbox(c, PAD, nextY(26), "Mute minor sounds in combat", function(checked)
         ns.Store.GetSettings().quietInCombat = checked
     end)
 
-    local chRowY = nextY(28)
-    local chLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    chLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, chRowY)
+    local chRowY = nextY(34)
+    local chLbl = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    chLbl:SetPoint("TOPLEFT", c, "TOPLEFT", PAD, chRowY)
     chLbl:SetText("Audio Channel:")
 
     state.channelButtons = {}
     for i = 1, #CHANNEL_OPTIONS do
         local opt = CHANNEL_OPTIONS[i]
-        local ctl = createPillButton(p, PAD + 94 + (i - 1) * 64, chRowY + 4, 58, opt.label, function()
+        local ctl = createPillButton(c, PAD + 94 + (i - 1) * 64, chRowY + 4, 58, opt.label, function()
             ns.Store.GetSettings().soundChannel = opt.value
             if ns.Sound then ns.Sound.Play("button", { manual = true }) end
             SettingsUI.Refresh()
@@ -352,20 +441,24 @@ local function buildCanvasPanel()
         state.channelButtons[i] = ctl
     end
 
-    createPillButton(p, PAD + 292, chRowY + 4, 86, "Test Voice", function()
+    createPillButton(c, PAD + 292, chRowY + 4, 86, "Test Voice", function()
         if ns.Sound then ns.Sound.PlayVoice("happy", { manual = true }) end
     end)
 
-    -- Seasonal & Holiday Themes
+    -- Section 4: Themes & Social
+    local secSocial = c:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    secSocial:SetPoint("TOPLEFT", c, "TOPLEFT", PAD, nextY(22))
+    secSocial:SetText("Themes & Social")
+
     local holRowY = nextY(28)
-    local holLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    holLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, holRowY)
+    local holLbl = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    holLbl:SetPoint("TOPLEFT", c, "TOPLEFT", PAD, holRowY)
     holLbl:SetText("Holiday Themes:")
 
     state.holidayButtons = {}
     for i = 1, #HOLIDAY_OPTIONS do
         local opt = HOLIDAY_OPTIONS[i]
-        local ctl = createPillButton(p, PAD + 104 + (i - 1) * 86, holRowY + 4, 80, opt.label, function()
+        local ctl = createPillButton(c, PAD + 104 + (i - 1) * 86, holRowY + 4, 80, opt.label, function()
             ns.Store.GetSettings().holidayMode = opt.value
             if ns.Sound then ns.Sound.Play("button", { manual = true }) end
             if ns.Hooks and ns.Hooks.SyncPersistentReaction then
@@ -379,17 +472,16 @@ local function buildCanvasPanel()
         state.holidayButtons[i] = ctl
     end
 
-    -- Social & Playdates
     local socialRowY = nextY(28)
-    local socialLbl = p:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    socialLbl:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, socialRowY)
+    local socialLbl = c:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    socialLbl:SetPoint("TOPLEFT", c, "TOPLEFT", PAD, socialRowY)
     socialLbl:SetText("Social & Playdates:")
 
     state.socialButtons = {}
     local socialX = PAD + 114
     for i = 1, #SOCIAL_OPTIONS do
         local opt = SOCIAL_OPTIONS[i]
-        local ctl = createPillButton(p, socialX, socialRowY + 4, opt.w, opt.label, function()
+        local ctl = createPillButton(c, socialX, socialRowY + 4, opt.w, opt.label, function()
             ns.Store.GetSettings().socialMode = opt.value
             if ns.Sound then ns.Sound.Play("button", { manual = true }) end
             if ns.Comm and ns.Comm.OnSocialModeChanged then
@@ -402,21 +494,21 @@ local function buildCanvasPanel()
         state.socialButtons[i] = ctl
     end
 
-    state.chkPeerTooltip = createCheckbox(p, PAD, nextY(22), "Show companion on player tooltips", function(checked)
+    state.chkPeerTooltip = createCheckbox(c, PAD, nextY(22), "Show companion on player tooltips", function(checked)
         ns.Store.GetSettings().showPeerTooltip = checked
     end)
 
-    state.chkVersionNotice = createCheckbox(p, PAD, nextY(26), "Notify when a newer version is available", function(checked)
+    state.chkVersionNotice = createCheckbox(c, PAD, nextY(32), "Notify when a newer version is available", function(checked)
         ns.Store.GetSettings().notifyOutdatedVersion = checked
     end)
 
     -- Quick Action Buttons
     local actionRowY = nextY(28)
-    createPillButton(p, PAD, actionRowY, 130, "Open Daycare", function()
+    createPillButton(c, PAD, actionRowY, 130, "Open Daycare", function()
         if ns.MenagerieUI then ns.MenagerieUI.Show() end
     end)
 
-    createPillButton(p, PAD + 140, actionRowY, 130, "Reset Shell Position", function()
+    createPillButton(c, PAD + 140, actionRowY, 130, "Reset Shell Position", function()
         local s = ns.Store.GetSettings()
         s.point = nil
         s.relPoint = nil
@@ -431,11 +523,53 @@ local function buildCanvasPanel()
         ns.Print("Shell and Minimap button positions reset to default.")
     end)
 
+    state.contentHeight = math.max(1, math.floor(math.abs(y) + PAD + 0.5))
+    c:SetHeight(state.contentHeight)
+
+    state.scrollFrame = scrollFrame
+    state.scrollChild = c
+    state.scrollOffset = 0
+
+    local scrollBar, _, updateScrollThumb = ns.ThemeUI.CreateScrollbar(p, {
+        width = SCROLLBAR_WIDTH,
+        height = DEFAULT_VIEW_HEIGHT,
+        wheelStep = SCROLL_WHEEL_STEP,
+        getMaxOffset = getMaxScroll,
+        getOffset = function()
+            return state.scrollOffset
+        end,
+        setOffset = applyScroll,
+    })
+    scrollBar:ClearAllPoints()
+    scrollBar:SetPoint("TOPRIGHT", p, "TOPRIGHT", -10, -(HEADER_HEIGHT + 4))
+    scrollBar:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -10, 12)
+    state.scrollBar = scrollBar
+    state.updateScrollThumb = updateScrollThumb
+
+    scrollFrame:SetScript("OnMouseWheel", function(_, delta)
+        local maxScroll = getMaxScroll()
+        if maxScroll <= 0 then
+            return
+        end
+        local nextOff = (delta > 0) and (state.scrollOffset - SCROLL_WHEEL_STEP) or (state.scrollOffset + SCROLL_WHEEL_STEP)
+        applyScroll(nextOff)
+    end)
+
+    scrollFrame:SetScript("OnSizeChanged", function()
+        syncScrollLayout()
+    end)
+
     p:SetScript("OnShow", function()
+        syncScrollLayout()
         SettingsUI.Refresh()
     end)
 
+    p._scrollFrame = scrollFrame
+    p._scrollChild = c
+    p._scrollBar = scrollBar
+
     state.panel = p
+    syncScrollLayout()
     return p
 end
 
@@ -522,6 +656,8 @@ function SettingsUI.Refresh()
         local ctl = state.socialButtons[i]
         ctl.SetActive((s.socialMode or "all") == ctl.value)
     end
+
+    syncScrollLayout()
 end
 
 function SettingsUI.Open()
@@ -549,4 +685,19 @@ end
 ---@return any
 function SettingsUI.GetCategoryID()
     return state.categoryID
+end
+
+---@return integer
+function SettingsUI.GetScrollOffset()
+    return state.scrollOffset
+end
+
+---@param offset integer
+function SettingsUI.SetScrollOffset(offset)
+    applyScroll(offset)
+end
+
+---@return integer
+function SettingsUI.GetContentHeight()
+    return state.contentHeight
 end

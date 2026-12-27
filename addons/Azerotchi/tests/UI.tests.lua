@@ -863,6 +863,105 @@ return function(T)
                 if not ok then error(err, 0) end
             end,
         },
+        {
+            name = "SettingsUI wraps options in a scrollable ScrollFrame with ThemeUI scrollbar, mouse wheel, resize clamping & auto-hide (#500)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 920000 })
+                ns.Store.Init(920000)
+
+                local viewH = 520
+                local viewW = 600
+                local origCreateFrame = _G.CreateFrame
+                _G.CreateFrame = function(ft, name, p)
+                    local f = origCreateFrame(ft, name, p)
+                    f.frameType = ft
+                    f.width = 0
+                    f.height = 0
+                    f.verticalScroll = 0
+                    f.SetSize = function(self, w, h) self.width = w; self.height = h end
+                    f.SetWidth = function(self, w) self.width = w end
+                    f.SetHeight = function(self, h) self.height = h end
+                    f.GetWidth = function(self)
+                        if self.frameType == "ScrollFrame" then return viewW end
+                        return self.width
+                    end
+                    f.GetHeight = function(self)
+                        if self.frameType == "ScrollFrame" then return viewH end
+                        return self.height
+                    end
+                    f.EnableMouseWheel = function(self, v) self.wheelEnabled = (v == true) end
+                    f.SetScrollChild = function(self, child) self.scrollChild = child end
+                    f.SetVerticalScroll = function(self, v) self.verticalScroll = v end
+                    f.GetVerticalScroll = function(self) return self.verticalScroll end
+                    return f
+                end
+
+                local ok, err = pcall(function()
+                    ns.SettingsUI.Init()
+                    local panel = ns.SettingsUI.GetPanel()
+                    T.assertNotNil(panel, "SettingsUI builds panel")
+                    T.assertNotNil(panel._scrollFrame, "SettingsUI mounts ScrollFrame")
+                    T.assertNotNil(panel._scrollChild, "SettingsUI creates scrollChild")
+                    T.assertNotNil(panel._scrollBar, "SettingsUI mounts ThemeUI scrollbar")
+                    T.assertEqual(panel._scrollFrame.scrollChild, panel._scrollChild, "ScrollFrame attaches scrollChild")
+                    T.assertTrue(panel._scrollFrame.wheelEnabled, "ScrollFrame enables mouse wheel")
+
+                    local contentH = ns.SettingsUI.GetContentHeight()
+                    T.assertTrue(contentH > viewH, "options content taller than standard 520px viewport triggers scroll")
+                    T.assertEqual(panel._scrollChild.height, contentH, "scrollChild height matches measured contentHeight")
+                    T.assertTrue(panel._scrollBar:IsShown(), "scrollbar is visible when content exceeds viewport height")
+                    T.assertEqual(ns.SettingsUI.GetScrollOffset(), 0, "initial scroll offset starts at 0")
+
+                    -- Mouse wheel down on ScrollFrame scrolls by 36px step
+                    panel._scrollFrame.scripts.OnMouseWheel(panel._scrollFrame, -1)
+                    T.assertEqual(ns.SettingsUI.GetScrollOffset(), 36, "wheel down advances scroll offset by 36px")
+                    T.assertEqual(panel._scrollFrame:GetVerticalScroll(), 36, "ScrollFrame vertical scroll tracks offset")
+
+                    -- Mouse wheel up clamps cleanly at 0
+                    panel._scrollFrame.scripts.OnMouseWheel(panel._scrollFrame, 1)
+                    panel._scrollFrame.scripts.OnMouseWheel(panel._scrollFrame, 1)
+                    T.assertEqual(ns.SettingsUI.GetScrollOffset(), 0, "wheel up clamps at top (0)")
+
+                    -- SetScrollOffset clamps to exact maxScroll so bottom controls are reachable without overshoot
+                    local expectedMax = contentH - viewH
+                    ns.SettingsUI.SetScrollOffset(9999)
+                    T.assertEqual(ns.SettingsUI.GetScrollOffset(), expectedMax, "SetScrollOffset clamps cleanly to maxScroll")
+                    T.assertEqual(panel._scrollFrame:GetVerticalScroll(), expectedMax, "ScrollFrame reaches exact bottom")
+
+                    -- Scrollbar wheel up steps back from bottom
+                    panel._scrollBar.scripts.OnMouseWheel(panel._scrollBar, 1)
+                    T.assertEqual(ns.SettingsUI.GetScrollOffset(), expectedMax - 36, "scrollbar mouse wheel scrolls content")
+
+                    -- Scrollbar height follows the dynamically anchored viewport height
+                    panel._scrollBar.GetHeight = function() return viewH end
+
+                    -- Resizing to a shorter still-overflowing viewport recalculates thumb height & bottom travel from live track height
+                    viewH = 400
+                    panel._scrollFrame.scripts.OnSizeChanged(panel._scrollFrame)
+                    ns.SettingsUI.SetScrollOffset(9999)
+                    local expectedThumbH = math.min(viewH, math.max(24, math.floor(viewH * (viewH / contentH) + 0.5)))
+                    local expectedBottomY = -(viewH - expectedThumbH)
+                    T.assertEqual(panel._scrollBar._thumb.height, expectedThumbH, "thumb height adapts to resized live scrollbar track height")
+                    T.assertEqual(panel._scrollBar._thumb.point[5], expectedBottomY, "thumb bottom position tracks resized scrollbar travel")
+
+                    -- Resizing viewport taller than contentH auto-hides scrollbar, resets scroll to 0, and syncs child width
+                    viewH = contentH + 80
+                    viewW = 680
+                    panel._scrollFrame.scripts.OnSizeChanged(panel._scrollFrame)
+                    T.assertEqual(ns.SettingsUI.GetScrollOffset(), 0, "tall viewport clamps scroll offset back to 0")
+                    T.assertFalse(panel._scrollBar:IsShown(), "scrollbar hides automatically when all options fit")
+                    T.assertEqual(panel._scrollChild.width, 680, "scrollChild width tracks wider Options canvas")
+
+                    -- Shrinking viewport back and showing panel reveals scrollbar again
+                    viewH = 520
+                    panel.scripts.OnShow(panel)
+                    T.assertTrue(panel._scrollBar:IsShown(), "OnShow reveals scrollbar again when viewport overflows")
+                end)
+
+                _G.CreateFrame = origCreateFrame
+                if not ok then error(err, 0) end
+            end,
+        },
     })
 
 end

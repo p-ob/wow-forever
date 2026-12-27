@@ -614,11 +614,15 @@ function ThemeUI.CreateScrollbar(parent, opts)
     end)
 
     local function updateThumb(total, visibleRows, offset)
+        local curTrackH = (scrollBar.GetHeight and scrollBar:GetHeight()) or trackH
+        if type(curTrackH) ~= "number" or curTrackH <= 0 then
+            curTrackH = trackH
+        end
         local maxOffset = math.max(0, total - visibleRows)
         local ratio = (total > 0) and math.min(1, visibleRows / total) or 1
-        local thumbH = math.max(24, math.floor(trackH * ratio + 0.5))
+        local thumbH = math.min(curTrackH, math.max(24, math.floor(curTrackH * ratio + 0.5)))
         lastThumbH = thumbH
-        local travel = math.max(0, trackH - thumbH)
+        local travel = math.max(0, curTrackH - thumbH)
         local frac = (maxOffset > 0) and (offset / maxOffset) or 0
         local topY = -math.floor(travel * frac + 0.5)
         scrollThumb:SetSize(thumbW, thumbH)

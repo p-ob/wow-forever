@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - **Zephras Isle Sky-Islands Backdrop (#501):** Added a dedicated WoW: Forever **Zephras Isle** (`zephras`) Storybook gouache backdrop featuring sunlit floating sky-islands, waterfalls, drifting ambient clouds & breeze motes, outdoor day/night lighting, night fireflies, and live weather. Visiting Zephras Isle (`uiMapID` `2521` / `2665`) now resolves and unlocks **Zephras Isle** in **Shell & Scenery** (bringing collectible travel scenery to 10 while keeping **World Explorer** at 9 travel backdrops).
 
+### Fixed
+- **Scrollable Options Panel (`SettingsUI`, #500):** Wrapped the **Options → AddOns → Azerotchi** settings controls in a vertically scrollable `ScrollFrame` with a mouse-wheel and click-and-drag `ThemeUI` scrollbar under a pinned header, ensuring bottom options (**Show companion on player tooltips**, **Notify when a newer version is available**, **Open Daycare**, and **Reset Shell Position**) never clip on standard Blizzard Options canvas heights.
+
 ## [0.3.0] - 2026-12-26
 
 ### Added
