@@ -150,6 +150,12 @@ local function showRowTooltip(entry)
             GameTooltip:AddLine("Toy Reward: |c" .. rar.hex .. toy.name .. "|r", 0.96, 0.86, 0.58, true)
         end
     end
+    if def.rewardBackdropId and ns.Assets and ns.Assets.GetBackdropInfo then
+        local bg = ns.Assets.GetBackdropInfo(def.rewardBackdropId)
+        if bg then
+            GameTooltip:AddLine("Scenery Reward: |c" .. rar.hex .. bg.name .. "|r", 0.96, 0.86, 0.58, true)
+        end
+    end
     if unlocked then
         GameTooltip:AddLine("|cff6ee87aEarned account-wide!|r", 1, 1, 1, true)
         local record = ns.Store.GetMilestoneRecord(def.id)
@@ -580,6 +586,16 @@ local function refreshDetailPane(def, pet)
             if unlocked and not actionTarget then
                 actionTarget = "toybox"
                 actionLabel = "View in Toy Box"
+            end
+        end
+    end
+    if def.rewardBackdropId and ns.Assets and ns.Assets.GetBackdropInfo then
+        local bg = ns.Assets.GetBackdropInfo(def.rewardBackdropId)
+        if bg then
+            rewardLines[#rewardLines + 1] = "Scenery: |c" .. rar.hex .. bg.name .. "|r"
+            if unlocked and not actionTarget then
+                actionTarget = "backdrop"
+                actionLabel = "Open in Scenery"
             end
         end
     end

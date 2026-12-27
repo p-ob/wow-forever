@@ -2010,10 +2010,10 @@ return function(T)
                 ns.Milestones.RegisterSubscribers()
 
                 -- Catalog & UV coordinates
-                T.assertEqual(#ns.Milestones.CATALOG, 112, "112 total milestones registered (92 visible + 20 hidden secrets)")
+                T.assertEqual(#ns.Milestones.CATALOG, 121, "121 total milestones registered (101 visible + 20 hidden secrets)")
                 local uCount, tCount = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(uCount, 0, "starts with 0 unlocked milestones")
-                T.assertEqual(tCount, 112, "total milestone count includes all 112 milestones (including locked hidden placeholders)")
+                T.assertEqual(tCount, 121, "total milestone count includes all 121 milestones (including locked hidden placeholders)")
 
                 for i = 1, #ns.Milestones.CATALOG do
                     local def = ns.Milestones.CATALOG[i]
@@ -2026,6 +2026,8 @@ return function(T)
                         expectedTex = ns.Assets.TEXTURES.eggs
                     elseif def.rewardToyId or def.id == "disco_fever" or def.id == "shears_champion" then
                         expectedTex = ns.Assets.TEXTURES.overlays
+                    elseif def.rewardBackdropId then
+                        expectedTex = ns.Assets.GetBackdropTexCoords(def.rewardBackdropId)
                     else
                         expectedTex = ns.Assets.TEXTURES.milestoneIcons
                     end
@@ -3093,7 +3095,7 @@ return function(T)
                 ns.MilestonesUI.SetRarityFilter("all")
                 ns.MilestonesUI.SetStatusFilter("all")
                 ns.MilestonesUI.SetScrollOffset(999)
-                T.assertEqual(ns.MilestonesUI.GetScrollOffset(), 106, "MilestonesUI scrolls cleanly through all 112 milestones (112 - 6 = 106)")
+                T.assertEqual(ns.MilestonesUI.GetScrollOffset(), 115, "MilestonesUI scrolls cleanly through all 121 milestones (121 - 6 = 115)")
 
                 ns.MilestonesUI.Toggle()
                 T.assertFalse(ns.MilestonesUI.IsShown(), "MilestonesUI.Toggle closes MilestonesUI")
@@ -3159,7 +3161,7 @@ return function(T)
                 -- Locked hidden milestones appear in MilestonesUI as masked padlock placeholders with rarity intact
                 local u0, t0 = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(u0, 0, "starts with 0 unlocked")
-                T.assertEqual(t0, 112, "total milestone count includes locked hidden milestones")
+                T.assertEqual(t0, 121, "total milestone count includes locked hidden milestones")
 
                 ns.MilestonesUI.Show()
                 ns.MilestonesUI.SetRarityFilter("poor")
@@ -3267,7 +3269,7 @@ return function(T)
                 T.assertEqual(ns.Milestones.GetRarityDef(mf._rows[6].def).id, "poor", "visible locked milestones sort lowest rarity (Poor) first")
 
                 -- Scroll to the absolute bottom: unachieved hidden milestones sit last, sorted by rarity ascending
-                ns.MilestonesUI.SetScrollOffset(99)
+                ns.MilestonesUI.SetScrollOffset(999)
                 T.assertTrue(mf._rows[6].def.hidden == true and not ns.Store.IsMilestoneUnlocked(mf._rows[6].def.id), "unachieved hidden milestones sit at the absolute bottom")
                 T.assertTrue(ns.Milestones.GetRarityDef(mf._rows[1].def).rank <= ns.Milestones.GetRarityDef(mf._rows[6].def).rank, "bottom locked hidden milestones are ordered by rarity ascending")
 
@@ -7131,6 +7133,137 @@ return function(T)
                 _G.C_Item = origCItem
                 _G.issecretvalue = origIsSecret
                 _G.InCombatLockdown = origCombat
+                if not ok then error(err, 0) end
+            end,
+        },
+        {
+            name = "backdrop exploration milestones & unlock provenance tooltips across shells, backdrops, cosmetics, and toys",
+            fn = function()
+                local ns = loadAzerotchi({ now = 970000 })
+                ns.Store.Init(970000)
+                ns.Milestones.RegisterSubscribers()
+
+                local pet = ns.Store.AdoptEgg("gryphon", "Pip", 970000)
+                pet.stage = "adult"
+
+                -- 1. Every non-starter travel backdrop has a linked Exploration milestone; starter forest has none
+                T.assertEqual(ns.Milestones.GetByBackdrop("forest"), nil, "starter Elwynn Forest has no milestone")
+                local backdropMilestoneCount = 0
+                for i = 1, #ns.Assets.BACKDROP_CATALOG do
+                    local info = ns.Assets.BACKDROP_CATALOG[i]
+                    if not info.starter then
+                        local msDef = ns.Milestones.GetByBackdrop(info.id)
+                        T.assertNotNil(msDef, "backdrop '" .. info.id .. "' has an associated milestone")
+                        T.assertEqual(msDef.category, "Exploration", "backdrop milestone '" .. msDef.id .. "' is in Exploration")
+                        T.assertEqual(msDef.rewardBackdropId, info.id, "backdrop milestone links back to backdrop id")
+                        backdropMilestoneCount = backdropMilestoneCount + 1
+                    end
+                end
+                T.assertEqual(backdropMilestoneCount, 9, "all 9 discoverable travel backdrops have milestones")
+
+                -- 2. Discovering a backdrop unlocks its associated exploration milestone via ON_BACKDROP_DISCOVERED
+                T.assertFalse(ns.Store.IsMilestoneUnlocked("explore_snow"), "explore_snow starts locked")
+                ns.Store.DiscoverBackdrop("snow", 970010)
+                ns.Events.Emit(ns.C.EVENT.ON_BACKDROP_DISCOVERED, pet, "snow", true, 970010)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("explore_snow"), "discovering snow unlocks explore_snow milestone")
+
+                -- 3. Capture GameTooltip calls when hovering shells, backdrops, cosmetics, and toys
+                local origTooltip = _G.GameTooltip
+                local ttTitle = nil
+                local ttLines = {}
+                _G.GameTooltip = {
+                    SetOwner = function() end,
+                    SetText = function(_, text)
+                        ttTitle = text
+                        ttLines = {}
+                    end,
+                    AddLine = function(_, text)
+                        ttLines[#ttLines + 1] = text
+                    end,
+                    Show = function() end,
+                    Hide = function() end,
+                }
+                local function hasTooltipText(substr)
+                    for i = 1, #ttLines do
+                        if type(ttLines[i]) == "string" and string.find(ttLines[i], substr, 1, true) then
+                            return true
+                        end
+                    end
+                    return false
+                end
+
+                local ok, err = pcall(function()
+                    ns.Store.UnlockMilestone("finish_dalaran", pet, 970020)
+                    ns.Store.UnlockMilestone("loremaster_helper", pet, 970025)
+                    ns.Store.UnlockMilestone("hearth_and_home", pet, 970030)
+
+                    ns.BackdropUI.Init()
+                    ns.BackdropUI.Refresh()
+                    local bf = _G.AzerotchiBackdropFrame
+
+                    -- Unlocked shell finish (Dalaran Arcane) shows milestone + action
+                    local dalaranRow, bronzeRow, stormwindRow
+                    for i = 1, #bf._shellRows do
+                        local r = bf._shellRows[i]
+                        if r.def.id == "dalaran" then dalaranRow = r
+                        elseif r.def.id == "bronze" then bronzeRow = r
+                        elseif r.def.id == "stormwind" then stormwindRow = r end
+                    end
+                    T.assertNotNil(dalaranRow, "dalaran shell row exists")
+                    dalaranRow.btn.scripts.OnEnter(dalaranRow.btn)
+                    T.assertEqual(ttTitle, "Dalaran Arcane", "unlocked shell tooltip title")
+                    T.assertTrue(hasTooltipText("Unlocked by: Dalaran Arcane — Complete 100 crafting sessions."), "unlocked shell tooltip shows milestone and action")
+
+                    -- Starter shell finish (Heirloom Bronze) shows starter note
+                    bronzeRow.btn.scripts.OnEnter(bronzeRow.btn)
+                    T.assertTrue(hasTooltipText("Starter shell finish"), "starter shell tooltip notes default unlock")
+
+                    -- Locked shell finish (Stormwind Silver) shows unlock requirement + Milestones hint
+                    stormwindRow.btn.scripts.OnEnter(stormwindRow.btn)
+                    T.assertTrue(hasTooltipText("Unlock: Stormwind Silver — Complete 100 quests."), "locked shell tooltip shows unlock requirement")
+                    T.assertTrue(hasTooltipText("Click to view in Milestones"), "locked shell tooltip shows Milestones hint")
+
+                    -- Discovered backdrop (Dun Morogh / snow) shows exploration milestone + action
+                    local snowCard, volcanicCard, forestCard
+                    for i = 1, #bf._cards do
+                        local c = bf._cards[i]
+                        if c.info.id == "snow" then snowCard = c
+                        elseif c.info.id == "volcanic" then volcanicCard = c
+                        elseif c.info.id == "forest" then forestCard = c end
+                    end
+                    snowCard.btn.scripts.OnEnter(snowCard.btn)
+                    T.assertEqual(ttTitle, "Dun Morogh", "discovered backdrop tooltip title")
+                    T.assertTrue(hasTooltipText("Unlocked by: Winter's Reach — Visit Dun Morogh or Winterspring."), "discovered backdrop tooltip shows milestone and action")
+
+                    -- Starter backdrop (Elwynn Forest) shows starter note
+                    forestCard.btn.scripts.OnEnter(forestCard.btn)
+                    T.assertTrue(hasTooltipText("Starter scenery"), "starter backdrop tooltip notes starter scenery")
+
+                    -- Undiscovered backdrop (Blackrock Mountain / volcanic) shows unlock requirement + Milestones hint
+                    volcanicCard.btn.scripts.OnEnter(volcanicCard.btn)
+                    T.assertEqual(ttTitle, "Undiscovered Scenery", "locked backdrop tooltip title")
+                    T.assertTrue(hasTooltipText("Unlock: Embers of Blackrock — Visit Searing Gorge or Burning Steppes."), "locked backdrop tooltip shows milestone and action")
+                    T.assertTrue(hasTooltipText("Click to view in Milestones"), "locked backdrop tooltip shows Milestones hint")
+
+                    -- Wardrobe unlocked cosmetic shows milestone + action
+                    ns.WardrobeUI.Init()
+                    ns.WardrobeUI.SetMode("casual")
+                    ns.WardrobeUI.Refresh()
+                    local wf = _G.AzerotchiWardrobeFrame
+                    local foundLoremaster = false
+                    for i = 1, #wf._bagSlots do
+                        local s = wf._bagSlots[i]
+                        if s.def and s.def.id == "loremaster_helper" then
+                            s.btn.scripts.OnEnter(s.btn)
+                            T.assertTrue(hasTooltipText("Unlocked by: Loremaster's Helper — Turn in 500 quests."), "wardrobe cosmetic tooltip shows milestone and action")
+                            foundLoremaster = true
+                            break
+                        end
+                    end
+                    T.assertTrue(foundLoremaster, "found unlocked Loremaster's Helper cosmetic in Wardrobe bag")
+                end)
+
+                _G.GameTooltip = origTooltip
                 if not ok then error(err, 0) end
             end,
         },

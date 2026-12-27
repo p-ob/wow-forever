@@ -212,7 +212,11 @@ local function showBagSlotTooltip(slotEntry)
     GameTooltip:SetOwner(slotEntry.btn, "ANCHOR_RIGHT")
     GameTooltip:SetText(def.cosmetic.name, rar.r, rar.g, rar.b)
     GameTooltip:AddLine(rar.name .. " • " .. formatSlotLabel(def), 0.78, 0.72, 0.60)
-    GameTooltip:AddLine("Earned from " .. def.name, 0.90, 0.88, 0.84, true)
+    local unlockText = "Unlocked by: " .. def.name
+    if def.desc and def.desc ~= "" then
+        unlockText = unlockText .. " — " .. def.desc
+    end
+    GameTooltip:AddLine(unlockText, 0.72, 0.82, 0.96, true)
     if currentMode == "casual" then
         local eq = pet and ns.Store.GetEquippedCosmetic(pet) or nil
         if eq == def.cosmetic.id then
@@ -286,12 +290,35 @@ local function createPaperdollSlot(parent, x, y, slotTitle, mode, onRightClick)
 
     btn:SetScript("OnEnter", function(self)
         if not GameTooltip then return end
+        local pet = ns.Store.GetActivePet()
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if mode == "casual" then
             GameTooltip:SetText("Casual Slot", 1, 0.88, 0.45)
+            local eqId = pet and ns.Store.GetEquippedCosmetic(pet) or nil
+            local msDef = eqId and ns.Milestones and ns.Milestones.GetByCosmetic and ns.Milestones.GetByCosmetic(eqId) or nil
+            if msDef and msDef.cosmetic then
+                local rar = getDefRarity(msDef)
+                GameTooltip:AddLine("Equipped: |c" .. rar.hex .. msDef.cosmetic.name .. "|r", 1, 1, 1, true)
+                local unlockText = "Unlocked by: " .. msDef.name
+                if msDef.desc and msDef.desc ~= "" then
+                    unlockText = unlockText .. " — " .. msDef.desc
+                end
+                GameTooltip:AddLine(unlockText, 0.72, 0.82, 0.96, true)
+            end
             GameTooltip:AddLine("Right-click to unequip.", 0.85, 0.85, 0.85, true)
         else
             GameTooltip:SetText("Combat Slot", 1, 0.88, 0.45)
+            local cosDef = resolveActiveCombatPreview(pet)
+            local msDef = cosDef and ns.Milestones and ns.Milestones.GetByCosmetic and ns.Milestones.GetByCosmetic(cosDef.id) or nil
+            if msDef and msDef.cosmetic then
+                local rar = getDefRarity(msDef)
+                GameTooltip:AddLine("Active: |c" .. rar.hex .. msDef.cosmetic.name .. "|r", 1, 1, 1, true)
+                local unlockText = "Unlocked by: " .. msDef.name
+                if msDef.desc and msDef.desc ~= "" then
+                    unlockText = unlockText .. " — " .. msDef.desc
+                end
+                GameTooltip:AddLine(unlockText, 0.72, 0.82, 0.96, true)
+            end
             GameTooltip:AddLine("Right-click to reset to Auto.", 0.85, 0.85, 0.85, true)
         end
         GameTooltip:Show()
@@ -385,7 +412,11 @@ local function createToyBoxCard(parent, x, y)
                 GameTooltip:AddLine(rar.name .. " Companion Toy • " .. where, 0.85, 0.78, 0.58, true)
                 GameTooltip:AddLine(toyDef.desc, 0.92, 0.90, 0.86, true)
                 if msDef then
-                    GameTooltip:AddLine("Earned from " .. msDef.name, 0.72, 0.82, 0.96, true)
+                    local unlockText = "Unlocked by: " .. msDef.name
+                    if msDef.desc and msDef.desc ~= "" then
+                        unlockText = unlockText .. " — " .. msDef.desc
+                    end
+                    GameTooltip:AddLine(unlockText, 0.72, 0.82, 0.96, true)
                 end
                 GameTooltip:AddLine("Your companion plays with unlocked toys on its own and during visits.", 0.48, 0.90, 0.56, true)
             else

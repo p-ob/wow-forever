@@ -1000,6 +1000,7 @@ AzerotchiDB = nil
 ---@field iconOverlay? AzerotchiOverlayId
 ---@field rewardSpeciesId? AzerotchiSpeciesId
 ---@field rewardToyId? AzerotchiToyId
+---@field rewardBackdropId? AzerotchiBackdropId
 ---@field cosmetic? AzerotchiCosmeticDef
 ---@field evaluator? fun(pet?: AzerotchiPet): integer
 
@@ -1014,6 +1015,7 @@ AzerotchiDB = nil
 ---@field GetCosmeticDef fun(cosmeticId?: AzerotchiCosmeticId): AzerotchiCosmeticDef?
 ---@field GetByCosmetic fun(cosmeticId?: AzerotchiCosmeticId): AzerotchiMilestoneDef?
 ---@field GetByToy fun(toyId?: AzerotchiToyId): AzerotchiMilestoneDef?
+---@field GetByBackdrop fun(backdropId?: AzerotchiBackdropId): AzerotchiMilestoneDef?
 ---@field GetCombatByReaction fun(reactionId?: AzerotchiReactionId): AzerotchiCosmeticDef?
 ---@field ListForSlot fun(slot: "casual"|"combat"|"shell"): AzerotchiMilestoneDef[]
 ---@field GetProgress fun(milestoneDef: AzerotchiMilestoneDef, pet?: AzerotchiPet): integer, integer

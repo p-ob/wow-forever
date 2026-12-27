@@ -1626,6 +1626,115 @@ Milestones.CATALOG = {
         target = 42,
         iconOverlay = "helm",
     },
+    -- ===== TRAVEL SCENERY / BACKDROP EXPLORATION MILESTONES =====
+    {
+        id = "explore_inn",
+        name = "Hearthside Visitor",
+        category = "Exploration",
+        rarity = "common",
+        desc = "Rest inside an inn or tavern.",
+        target = 1,
+        rewardBackdropId = "inn",
+        evaluator = function()
+            return (ns.Store and ns.Store.IsBackdropDiscovered and ns.Store.IsBackdropDiscovered("inn")) and 1 or 0
+        end,
+    },
+    {
+        id = "explore_snow",
+        name = "Winter's Reach",
+        category = "Exploration",
+        rarity = "common",
+        desc = "Visit Dun Morogh or Winterspring.",
+        target = 1,
+        rewardBackdropId = "snow",
+        evaluator = function()
+            return (ns.Store and ns.Store.IsBackdropDiscovered and ns.Store.IsBackdropDiscovered("snow")) and 1 or 0
+        end,
+    },
+    {
+        id = "explore_desert",
+        name = "Sun-Scorched Sands",
+        category = "Exploration",
+        rarity = "common",
+        desc = "Explore The Barrens or Tanaris.",
+        target = 1,
+        rewardBackdropId = "desert",
+        evaluator = function()
+            return (ns.Store and ns.Store.IsBackdropDiscovered and ns.Store.IsBackdropDiscovered("desert")) and 1 or 0
+        end,
+    },
+    {
+        id = "explore_jungle",
+        name = "Into the Canopy",
+        category = "Exploration",
+        rarity = "common",
+        desc = "Venture into Stranglethorn Vale or Un'Goro Crater.",
+        target = 1,
+        rewardBackdropId = "jungle",
+        evaluator = function()
+            return (ns.Store and ns.Store.IsBackdropDiscovered and ns.Store.IsBackdropDiscovered("jungle")) and 1 or 0
+        end,
+    },
+    {
+        id = "explore_spooky",
+        name = "Shadowed Woods",
+        category = "Exploration",
+        rarity = "common",
+        desc = "Enter Duskwood, Tirisfal, or the Plaguelands.",
+        target = 1,
+        rewardBackdropId = "spooky",
+        evaluator = function()
+            return (ns.Store and ns.Store.IsBackdropDiscovered and ns.Store.IsBackdropDiscovered("spooky")) and 1 or 0
+        end,
+    },
+    {
+        id = "explore_volcanic",
+        name = "Embers of Blackrock",
+        category = "Exploration",
+        rarity = "uncommon",
+        desc = "Visit Searing Gorge or Burning Steppes.",
+        target = 1,
+        rewardBackdropId = "volcanic",
+        evaluator = function()
+            return (ns.Store and ns.Store.IsBackdropDiscovered and ns.Store.IsBackdropDiscovered("volcanic")) and 1 or 0
+        end,
+    },
+    {
+        id = "explore_coastal",
+        name = "Salt & Surf",
+        category = "Exploration",
+        rarity = "common",
+        desc = "Stroll Westfall, Darkshore, or Azshara.",
+        target = 1,
+        rewardBackdropId = "coastal",
+        evaluator = function()
+            return (ns.Store and ns.Store.IsBackdropDiscovered and ns.Store.IsBackdropDiscovered("coastal")) and 1 or 0
+        end,
+    },
+    {
+        id = "explore_zephras",
+        name = "Above the Clouds",
+        category = "Exploration",
+        rarity = "uncommon",
+        desc = "Visit Zephras Isle.",
+        target = 1,
+        rewardBackdropId = "zephras",
+        evaluator = function()
+            return (ns.Store and ns.Store.IsBackdropDiscovered and ns.Store.IsBackdropDiscovered("zephras")) and 1 or 0
+        end,
+    },
+    {
+        id = "explore_dungeon",
+        name = "Into the Depths",
+        category = "Exploration",
+        rarity = "common",
+        desc = "Enter any dungeon or raid.",
+        target = 1,
+        rewardBackdropId = "dungeon",
+        evaluator = function()
+            return (ns.Store and ns.Store.IsBackdropDiscovered and ns.Store.IsBackdropDiscovered("dungeon")) and 1 or 0
+        end,
+    },
 }
 
 ---@type AzerotchiMilestoneDef[]
@@ -1640,12 +1749,17 @@ local COSMETIC_BY_ID = {}
 local COMBAT_BY_REACTION = {}
 ---@type table<AzerotchiToyId, AzerotchiMilestoneDef>
 local BY_TOY_ID = {}
+---@type table<AzerotchiBackdropId, AzerotchiMilestoneDef>
+local BY_BACKDROP_ID = {}
 
 for i = 1, #Milestones.CATALOG do
     local entry = Milestones.CATALOG[i]
     BY_ID[entry.id] = entry
     if entry.rewardToyId then
         BY_TOY_ID[entry.rewardToyId] = entry
+    end
+    if entry.rewardBackdropId then
+        BY_BACKDROP_ID[entry.rewardBackdropId] = entry
     end
     if entry.cosmetic then
         entry.cosmetic.slot = entry.cosmetic.slot or "casual"
@@ -1717,6 +1831,9 @@ function Milestones.GetIconTexCoords(milestoneDef)
     if milestoneDef.rewardToyId and ns.Assets.GetToyTexCoords then
         return ns.Assets.GetToyTexCoords(milestoneDef.rewardToyId)
     end
+    if milestoneDef.rewardBackdropId and ns.Assets.GetBackdropTexCoords then
+        return ns.Assets.GetBackdropTexCoords(milestoneDef.rewardBackdropId)
+    end
     if ns.Assets.GetMilestoneIconTexCoords then
         local mTex, mu1, mu2, mv1, mv2 = ns.Assets.GetMilestoneIconTexCoords(milestoneDef.id)
         if mTex then
@@ -1760,6 +1877,15 @@ function Milestones.GetByToy(toyId)
         return nil
     end
     return BY_TOY_ID[toyId]
+end
+
+---@param backdropId? AzerotchiBackdropId
+---@return AzerotchiMilestoneDef?
+function Milestones.GetByBackdrop(backdropId)
+    if type(backdropId) ~= "string" then
+        return nil
+    end
+    return BY_BACKDROP_ID[backdropId]
 end
 
 ---Computes the active companion's current numeric progress toward a milestone.
@@ -1850,6 +1976,10 @@ function Milestones.ShowChatTooltip(owner, milestoneId)
     local rewardToy = def.rewardToyId and ns.Assets and ns.Assets.GetToyDef and ns.Assets.GetToyDef(def.rewardToyId) or nil
     if rewardToy and rewardToy.name then
         GameTooltip:AddLine("Reward: |c" .. rar.hex .. rewardToy.name .. "|r (Toy Box)", 0.9, 0.9, 0.9, true)
+    end
+    local rewardBackdrop = def.rewardBackdropId and ns.Assets and ns.Assets.GetBackdropInfo and ns.Assets.GetBackdropInfo(def.rewardBackdropId) or nil
+    if rewardBackdrop and rewardBackdrop.name then
+        GameTooltip:AddLine("Reward: |c" .. rar.hex .. rewardBackdrop.name .. "|r (Scenery)", 0.9, 0.9, 0.9, true)
     end
 
     local rec = ns.Store and ns.Store.GetMilestoneRecord and ns.Store.GetMilestoneRecord(def.id) or nil
@@ -1966,6 +2096,7 @@ local function tryAward(milestoneDef, pet, now)
         local rar = Milestones.GetRarityDef(milestoneDef)
         local rewardSpecies = milestoneDef.rewardSpeciesId and ns.Species and ns.Species.Get and ns.Species.Get(milestoneDef.rewardSpeciesId) or nil
         local rewardToy = milestoneDef.rewardToyId and ns.Assets and ns.Assets.GetToyDef and ns.Assets.GetToyDef(milestoneDef.rewardToyId) or nil
+        local rewardBackdrop = milestoneDef.rewardBackdropId and ns.Assets and ns.Assets.GetBackdropInfo and ns.Assets.GetBackdropInfo(milestoneDef.rewardBackdropId) or nil
         local coloredName = "|c" .. rar.hex .. milestoneDef.name .. "|r"
         local chatLink = Milestones.FormatChatLink(milestoneDef)
         local rewardParts = {}
@@ -1977,6 +2108,9 @@ local function tryAward(milestoneDef, pet, now)
         end
         if rewardToy then
             rewardParts[#rewardParts + 1] = "|c" .. rar.hex .. rewardToy.name .. "|r in Toy Box"
+        end
+        if rewardBackdrop then
+            rewardParts[#rewardParts + 1] = "|c" .. rar.hex .. rewardBackdrop.name .. "|r in Scenery"
         end
         local rewardSummary = (#rewardParts > 0) and table.concat(rewardParts, " and ") or nil
         local bang = (milestoneDef.name:sub(-1) == "!") and "" or "!"
