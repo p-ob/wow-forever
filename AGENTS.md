@@ -105,6 +105,9 @@ The repository also commits a lightweight WoW: Forever (`wowf`) `SpellName` DB2 
   .\scripts\wowlua-sandbox.ps1 -Addon <Name> # Launch the local 60 FPS browser sandbox & Admin Console (@wowlua/web)
   git config core.hooksPath .githooks      # Enable the pre-commit hook (runs test.ps1 + lint.ps1 on staged addon changes)
   ```
+- **GitHub PR & Issue workflows (`gh`):**
+  - **Attaching screenshots/videos:** Use `gh`'s native `--attach "<path>#<alt text>"` flag on `gh pr create/edit/comment/review` and `gh issue create/edit/comment` (supported in `gh` v2.99+; repeats for multiple files and rewrites matching local Markdown image paths in-place; see `.agents/skills/gh-attach/SKILL.md`).
+  - **Resolving PR review threads:** Use `.\.agents\skills\gh-pr-threads\scripts\pr-threads.ps1` (wraps `gh api graphql` using existing `gh` auth; see `.agents/skills/gh-pr-threads/SKILL.md`): list unresolved threads (`-Pr <N>` or auto-detected from current branch), reply + resolve (`-Reply <PRRT_...> -Body "..." -AndResolve`), resolve specific IDs (`-Resolve <id1>,<id2>`), or resolve all (`-ResolveAll`, supports `-DryRun`).
 - **In-game debug commands:**
   - `/reload` — reload Lua edits (new files or `.toc` changes require restarting the client)
   - `/console scriptErrors 1` — display Lua errors in-game
