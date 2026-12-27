@@ -657,7 +657,7 @@ end
 Assets.REACTIONS = {
     -- Persistent base states
     idle = { anim = "idle", overlay = nil, motion = "none", fps = 3, duration = 0, priority = 0 },
-    happy = { anim = "happy", overlay = "sparkle", motion = "bob", fps = 5, duration = 0, priority = 0 },
+    happy = { anim = "happy", overlay = nil, motion = "bob", fps = 5, duration = 0, priority = 0 },
     sleep = { anim = "sleep", overlay = "zzz", motion = "breathe", fps = 2, duration = 0, priority = 0 },
     sleep_mirror = { anim = "sleep", overlay = "zzz", motion = "breathe", fps = 2, duration = 0, priority = 24 },
     afk_wait = { anim = "idle_look", overlay = nil, motion = "none", fps = 2.5, duration = 0, priority = 16 },

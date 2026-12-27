@@ -322,8 +322,8 @@ function Animator.Create(opts)
             frameIndex = math.min(3, math.max(0, vStep)) + 1
             ox, oy, dFlip, ovY = 0, 0, false, math.sin(self.elapsed * 3.5) * 2.5
         elseif eligibleIdle and self.baseState == "happy" then
-            -- Dwell on neutral idle pose (keeping happy's sparkle overlay) so entering/exiting
-            -- idle variants from happy mood has zero pose or bobbing snap (#395).
+            -- Dwell on neutral idle pose so entering/exiting idle variants from happy mood has
+            -- zero pose or bobbing snap (#395).
             local idleDef = ns.Assets.REACTIONS.idle
             local idleFps = (idleDef and idleDef.fps and idleDef.fps > 0) and idleDef.fps or 3
             activeAnim = "idle"
