@@ -71,7 +71,7 @@
 ---@field kind AzerotchiLogKind
 ---@field text string
 ---@field reason? string
----@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"sleep_mirror"|"afk_wait"|"afk_nap"|"grumpy"|"annoyed"|"walk"|"eat"|"drink"|"death_faint"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"jump_mimic"|"toy_spar"|"fishing"|"swimming"|"boat"|"flight"|"landing"|"campfire"|"stealth"|"hearthstone"|"teleport"|"mail"|"shopping"|"combat_tank"|"combat_healer"|"combat_caster"|"combat_hunter"|"combat_dualwield"|"combat_twohand"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"gather_mining"|"gather_herb"|"gather_skinning"|"holiday_winter_veil"|"hatch"|"evolve"
+---@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"sleep_mirror"|"afk_wait"|"afk_nap"|"grumpy"|"annoyed"|"walk"|"eat"|"drink"|"death_faint"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"jump_mimic"|"toy_spar"|"fishing"|"swimming"|"boat"|"flight"|"landing"|"campfire"|"stealth"|"hearthstone"|"teleport"|"mail"|"shopping"|"epic_loot"|"legendary_loot"|"combat_tank"|"combat_healer"|"combat_caster"|"combat_hunter"|"combat_dualwield"|"combat_twohand"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"gather_mining"|"gather_herb"|"gather_skinning"|"holiday_winter_veil"|"hatch"|"evolve"
 
 ---@class AzerotchiSpecies
 ---@field id AzerotchiSpeciesId
@@ -914,6 +914,9 @@ AzerotchiDB = nil
 ---@field JUMP_MIMIC_THRESHOLD integer
 ---@field JUMP_MIMIC_WINDOW_SECONDS number
 ---@field JUMP_MIMIC_COOLDOWN_SECONDS number
+---@field LOOT_CELEBRATE_COOLDOWN_SECONDS number
+---@field HandleLootItem fun(itemLinkOrText: any, now?: number): boolean, AzerotchiReactionId?
+---@field HandleLootMessage fun(text: any, playerName?: any, guid?: any, now?: number): boolean, AzerotchiReactionId?
 ---@field RollChance fun(chance: number): boolean
 ---@field OnReaction? fun(reactionId: AzerotchiReactionId, durationOverride?: number)
 ---@field OnInstanceClear? fun()
@@ -948,7 +951,7 @@ AzerotchiDB = nil
 ---@field PollMovement fun(now?: number, fallNow?: number)
 ---@field StepMovementFrame fun(dt: number, now?: number, fallNow?: number)
 ---@field OnJumpInput fun(now?: number)
----@field HandleEvent fun(event: string, arg1?: any, arg2?: any, arg3?: any, arg4?: any, arg5?: any)
+---@field HandleEvent fun(event: string, arg1?: any, arg2?: any, arg3?: any, arg4?: any, arg5?: any, ...: any)
 ---@field Init fun()
 ---@field ResetStateForTest fun()
 

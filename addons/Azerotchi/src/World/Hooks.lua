@@ -65,6 +65,8 @@ Hooks.AFK_GREETING_MIN_SECONDS = 300
 Hooks.JUMP_MIMIC_THRESHOLD = 3
 Hooks.JUMP_MIMIC_WINDOW_SECONDS = 4.0
 Hooks.JUMP_MIMIC_COOLDOWN_SECONDS = 30.0
+-- Minimum seconds between Epic/Legendary loot celebration reactions (#502).
+Hooks.LOOT_CELEBRATE_COOLDOWN_SECONDS = 6.0
 
 ---@param chance number
 ---@return boolean
@@ -412,6 +414,7 @@ local state = {
     lastEmoteToken = nil,
     lastEmoteTokenMonoAt = -999,
     lastLootAt = 0,
+    lastEpicLootAt = -999,
     lastTradeskillAt = 0,
     registered = false,
     moveTicker = nil,
@@ -1462,6 +1465,125 @@ function Hooks.HandleLootOpened(now)
     end
 end
 
+---Extracts an item hyperlink from `text` and resolves its WoW ItemQuality (4 = Epic, 5 = Legendary).
+---Uses C_Item.GetItemInfo when cached, falling back to canonical item-link rarity hex colors.
+---@param itemLinkOrText any
+---@return integer? quality
+local function resolveLootItemQuality(itemLinkOrText)
+    if isSecret(itemLinkOrText) or type(itemLinkOrText) ~= "string" or itemLinkOrText == "" then
+        return nil
+    end
+    local link = itemLinkOrText:match("|c%x+|Hitem:[^|]+|h%[[^%]]+%]|h|r") or itemLinkOrText:match("|Hitem:[^|]+|h")
+    if not link then
+        return nil
+    end
+    if type(C_Item) == "table" and type(C_Item.GetItemInfo) == "function" then
+        local ok, _, _, quality = pcall(C_Item.GetItemInfo, link)
+        if ok and not isSecret(quality) and type(quality) == "number" then
+            return math.floor(quality)
+        end
+    end
+    local colorHex = link:match("^|c[fF][fF](%x%x%x%x%x%x)|Hitem:")
+    if colorHex then
+        local lower = string.lower(colorHex)
+        if lower == "a335ee" then
+            return 4
+        elseif lower == "ff8000" then
+            return 5
+        end
+    end
+    return nil
+end
+
+---@param playerName any
+---@param guid any
+---@return boolean
+local function isLocalPlayerLoot(playerName, guid)
+    if not isSecret(guid) and type(guid) == "string" and guid ~= "" and type(UnitGUID) == "function" then
+        local ok, myGuid = pcall(UnitGUID, "player")
+        if ok and not isSecret(myGuid) and type(myGuid) == "string" and myGuid ~= "" then
+            return guid == myGuid
+        end
+    end
+    if not isSecret(playerName) and type(playerName) == "string" and playerName ~= "" then
+        if POBCore and POBCore.Identity and type(POBCore.Identity.IsSelfOwnerKey) == "function" then
+            return POBCore.Identity.IsSelfOwnerKey(playerName)
+        end
+        if type(UnitName) == "function" then
+            local ok, myName = pcall(UnitName, "player")
+            if ok and not isSecret(myName) and type(myName) == "string" and myName ~= "" then
+                local short = playerName:match("^([^%-]+)") or playerName
+                return short == myName
+            end
+        end
+    end
+    return false
+end
+
+---Triggers a non-verbal celebratory reaction when the local player acquires an Epic (4) or Legendary (5) item (#502).
+---Purely atmospheric (0 Growth XP, 0 mood mutation, secret-safe, suppressed in combat/death/egg states).
+---@param itemLinkOrText any
+---@param now? number
+---@return boolean triggered
+---@return AzerotchiReactionId? reactionId
+function Hooks.HandleLootItem(itemLinkOrText, now)
+    local quality = resolveLootItemQuality(itemLinkOrText)
+    if quality ~= 4 and quality ~= 5 then
+        return false, nil
+    end
+    if state.inCombat or state.isDead then
+        return false, nil
+    end
+    if type(InCombatLockdown) == "function" then
+        local ok, locked = pcall(InCombatLockdown)
+        if ok and not isSecret(locked) and locked == true then
+            return false, nil
+        end
+    end
+    local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+    if not pet or pet.stage == "egg" then
+        return false, nil
+    end
+    local ts = now or ns.Store.Now()
+    if (ts - state.lastEpicLootAt) < Hooks.LOOT_CELEBRATE_COOLDOWN_SECONDS then
+        return false, nil
+    end
+    state.lastEpicLootAt = ts
+
+    ---@type AzerotchiReactionId
+    local reactionId = (quality >= 5) and "legendary_loot" or "epic_loot"
+    triggerVisual(reactionId)
+    if ns.Sound then
+        if quality >= 5 then
+            if ns.Sound.Play then
+                ns.Sound.Play("celebrate", { cooldownKey = "legendary_loot" })
+            end
+            if ns.Sound.PlayVoice then
+                ns.Sound.PlayVoice("happy", { cooldownKey = "legendary_loot_voice", cooldownSec = 8 })
+            end
+        else
+            if ns.Sound.PlayVoice then
+                ns.Sound.PlayVoice("happy", { cooldownKey = "epic_loot" })
+            end
+        end
+    end
+    return true, reactionId
+end
+
+---Handles CHAT_MSG_LOOT for the local player, celebrating Epic/Legendary acquisitions (#502).
+---@param text any
+---@param playerName? any
+---@param guid? any
+---@param now? number
+---@return boolean triggered
+---@return AzerotchiReactionId? reactionId
+function Hooks.HandleLootMessage(text, playerName, guid, now)
+    if not isLocalPlayerLoot(playerName, guid) then
+        return false, nil
+    end
+    return Hooks.HandleLootItem(text, now)
+end
+
 ---Polls lightweight movement & travel flags (flight paths, swimming/diving, stealth, falling, mounting).
 ---Uses sub-second `GetTime()` for falling duration while retaining server time (`Store.Now()`) for growth & logging.
 ---@param now? number
@@ -1638,7 +1760,8 @@ end
 ---@param _arg3? any
 ---@param _arg4? any
 ---@param arg5? any
-function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
+---@param ... any
+function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5, ...)
     local now = ns.Store.Now()
 
     if event == "UNIT_AURA" then
@@ -2131,6 +2254,11 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5)
         Hooks.TriggerDungeonClear(now)
     elseif event == "LOOT_OPENED" then
         Hooks.HandleLootOpened(now)
+    elseif event == "CHAT_MSG_LOOT" then
+        local guid = select(7, ...)
+        Hooks.HandleLootMessage(arg1, _arg2, guid, now)
+    elseif event == "LOOT_ITEM_ROLL_WON" or event == "SHOW_LOOT_TOAST_LEGENDARY_LOOTED" then
+        Hooks.HandleLootItem(arg1, now)
     elseif event == "DIEL_CYCLE_CHANGED" then
         if ns.Assets and ns.Assets.OnDielCycleChanged then
             ns.Assets.OnDielCycleChanged(arg1)
@@ -2203,6 +2331,9 @@ local HOOK_EVENTS = {
     "ENCOUNTER_END",
     "LFG_COMPLETION_REWARD",
     "LOOT_OPENED",
+    "CHAT_MSG_LOOT",
+    "LOOT_ITEM_ROLL_WON",
+    "SHOW_LOOT_TOAST_LEGENDARY_LOOTED",
 }
 
 ---Resets the airborne fall timer when a jump input fires from a non-falling state (grounded/swimming/flying),
@@ -2374,8 +2505,8 @@ function Hooks.Init()
     for i = 1, #HOOK_EVENTS do
         pcall(f.RegisterEvent, f, HOOK_EVENTS[i])
     end
-    f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4, a5)
-        Hooks.HandleEvent(event, a1, a2, a3, a4, a5)
+    f:SetScript("OnEvent", function(_, event, a1, a2, a3, a4, a5, ...)
+        Hooks.HandleEvent(event, a1, a2, a3, a4, a5, ...)
     end)
     f:SetScript("OnUpdate", function(_, dt)
         Hooks.StepMovementFrame(dt)
@@ -2462,6 +2593,7 @@ function Hooks.ResetStateForTest()
     state.lastEmoteToken = nil
     state.lastEmoteTokenMonoAt = -999
     state.lastLootAt = 0
+    state.lastEpicLootAt = -999
     state.lastTradeskillAt = 0
     state.registered = false
     state.moveTicker = nil

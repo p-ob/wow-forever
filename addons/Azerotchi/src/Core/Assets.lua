@@ -828,6 +828,17 @@ Assets.REACTIONS = {
     },
     mail = { anim = "emote", overlay = "mail", motion = "hop", fps = 6, duration = 3.5, priority = 22 },
     shopping = { anim = "happy", overlay = "coin", motion = "hop", fps = 6, duration = 3.5, priority = 22 },
+    epic_loot = { anim = "happy", overlay = "sparkle", overlayAlt = "star", motion = "hop", fps = 7, duration = 4.0, priority = 34 },
+    legendary_loot = {
+        anim = "happy",
+        overlay = "confetti",
+        overlayAlt = "star",
+        motion = "hop",
+        fps = 8,
+        duration = 5.5,
+        priority = 36,
+        tint = { 1.0, 0.92, 0.72 },
+    },
     combat_tank = {
         anim = "idle",
         overlay = "gear_tank",

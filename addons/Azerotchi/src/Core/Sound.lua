@@ -32,6 +32,8 @@ Sound.CUE_COOLDOWNS = {
     teleport = 8,
     portal_out = 5,
     portal_in = 5,
+    epic_loot = 8,
+    legendary_loot = 8,
 }
 
 Sound.FILES = {
