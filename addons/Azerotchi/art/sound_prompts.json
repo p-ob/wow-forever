@@ -28,9 +28,9 @@
     },
     {
       "id": "evolve",
-      "duration": 3.0,
-      "influence": 0.6,
-      "prompt": "Classic retro medieval fantasy RPG level-up fanfare jingle, bright triumphant brass trumpet and horn ascending arpeggio chord with joyful celebratory firework pops and sparkling magical chime tail, crisp iconic video game evolution sound effect"
+      "duration": 5.0,
+      "influence": 0.55,
+      "prompt": "Joyful World of Warcraft companion evolution sound: glowing ascending harp and bright sunlit celestial choir swelling upward for 1.5 seconds, bursting into a crisp golden chime and warm light flare, sustaining an uplifting triumphant major-key angelic and orchestral string bloom slowly fading into shimmering air"
     },
     {
       "id": "voice_egg",
@@ -61,6 +61,36 @@
       "duration": 1.0,
       "influence": 0.65,
       "prompt": "Nostalgic pocket virtual pet device power-on chime, bright crisp two-tone electronic crystal bell ping-ding ascending an octave, joyful retro handheld console boot sound, clean isolated dry sound effect, no voice"
+    },
+    {
+      "id": "egg_crack",
+      "duration": 0.65,
+      "influence": 0.65,
+      "prompt": "Crisp delicate eggshell cracking and tiny hollow shell tap with a faint magical sparkle pop, World of Warcraft companion egg about to hatch, close-mic dry foley, no voice, no music"
+    },
+    {
+      "id": "hatch",
+      "duration": 1.8,
+      "influence": 0.65,
+      "prompt": "Joyful magical eggshell bursting open with a crisp pop followed by a warm playful ascending celesta and Celtic harp arrival chime, World of Warcraft baby companion hatching celebration, clean isolated fantasy RPG sound effect, no voice"
+    },
+    {
+      "id": "legendary_loot",
+      "duration": 2.0,
+      "influence": 0.6,
+      "prompt": "Warm velvety World of Warcraft rare treasure discovery chord, soft mellow low French horn fifths blended with a gentle warm plucked wooden Celtic harp arpeggio, rich cozy rounded fantasy RPG tone fading smoothly, no sharp bells, no shrill chimes, no metallic ping, clean isolated, no voice"
+    },
+    {
+      "id": "dance",
+      "duration": 1.5,
+      "influence": 0.65,
+      "prompt": "Playful upbeat medieval fantasy tavern dance jig stinger, cheerful plucked lute, wooden flute trill, and light tambourine shake, World of Warcraft tavern celebration flourish, clean isolated RPG sound effect, no voice"
+    },
+    {
+      "id": "milestone",
+      "duration": 1.4,
+      "influence": 0.65,
+      "prompt": "Crisp rewarding fantasy RPG achievement unlock chime, warm gilded brass bell ping followed by a delicate shimmering three-note harp sparkle, World of Warcraft milestone completion sound effect, clean isolated, no voice"
     },
     {
       "id": "voice_gryphon_happy",

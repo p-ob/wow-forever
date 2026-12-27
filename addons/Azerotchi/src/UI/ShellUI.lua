@@ -490,7 +490,7 @@ function visit.step(dt, activePet)
                     if animator then animator:TriggerReaction("dance", midDur, visit.REACTION_PRIORITY) end
                     vAnim:TriggerReaction("dance", midDur, visit.REACTION_PRIORITY)
                     if ns.Sound and ns.Sound.Play then
-                        ns.Sound.Play("celebrate", { paired = true, cooldownKey = "playdate_dance", cooldownSec = 8 })
+                        ns.Sound.Play("dance", { paired = true, cooldownKey = "playdate_dance", cooldownSec = 8 })
                     end
                 elseif not va.midVoicePlayed and me >= 2.2 then
                     va.midVoicePlayed = true
@@ -719,7 +719,7 @@ local ceremony = {
     flashTex = nil,
     ---@type any
     burstTex = nil,
-    ---@type { kind: "hatch"|"evolve", petId: string, species: AzerotchiSpeciesId, eggSpecies: AzerotchiEggChoice, elapsed: number, revealed: boolean, crackTick1: boolean, crackTick2: boolean, voicePlayed: boolean }?
+    ---@type { kind: "hatch"|"evolve", petId: string, species: AzerotchiSpeciesId, eggSpecies: AzerotchiEggChoice, elapsed: number, revealed: boolean, crackTick1: boolean, crackTick2: boolean, evolveSoundPlayed: boolean, voicePlayed: boolean }?
     state = nil,
 }
 
@@ -780,6 +780,14 @@ function ceremony.step(dt, activePet, screen)
     local burstTex = ceremony.burstTex
     local snap = nil
 
+    -- Start the seamless 5s evolution track at Beat 1 so its 1.5s swell peaks right at Beat 2 reveal (#511).
+    if cs.kind == "evolve" and (not cs.evolveSoundPlayed) and e >= 0.02 then
+        cs.evolveSoundPlayed = true
+        if ns.Sound then
+            ns.Sound.PlayReaction("evolve", { milestone = true })
+        end
+    end
+
     -- Process the one-shot reveal threshold before selecting the render beat so frame hitches
     -- jumping across Beat 2 still perform the stage reveal, invalidate cached textures, and play fanfare.
     local revealAt = ceremony.BEAT1_END + (ceremony.BEAT2_END - ceremony.BEAT1_END) * 0.25
@@ -788,7 +796,7 @@ function ceremony.step(dt, activePet, screen)
         animator:InvalidateTextureCache()
         animator:SyncFromPet(activePet)
         animator:TriggerReaction(cs.kind, 3.0, 65)
-        if ns.Sound then
+        if ns.Sound and not (cs.kind == "evolve" and cs.evolveSoundPlayed) then
             ns.Sound.PlayReaction(cs.kind, { milestone = true })
         end
     end
@@ -801,10 +809,10 @@ function ceremony.step(dt, activePet, screen)
         if cs.kind == "hatch" then
             if not cs.crackTick1 and e >= 0.05 then
                 cs.crackTick1 = true
-                if ns.Sound then ns.Sound.Play("voice_egg", { manual = true }) end
+                if ns.Sound then ns.Sound.Play("egg_crack", { manual = true }) end
             elseif not cs.crackTick2 and e >= 0.90 then
                 cs.crackTick2 = true
-                if ns.Sound then ns.Sound.Play("voice_egg", { manual = true }) end
+                if ns.Sound then ns.Sound.Play("egg_crack", { manual = true }) end
             end
             local eggFrame = (math.floor(e * (4 + p * 8)) % 4) + 1
             local eTex, eu1, eu2, ev1, ev2, eFilter = ns.Assets.GetEggTexCoords(cs.eggSpecies, eggFrame)
@@ -2930,6 +2938,7 @@ function ShellUI.PlayStageCeremony(kind, pet, opts)
         revealed = false,
         crackTick1 = false,
         crackTick2 = false,
+        evolveSoundPlayed = false,
         voicePlayed = false,
     }
 

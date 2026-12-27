@@ -243,9 +243,20 @@ return function(T)
                 T.assertTrue(ns.Sound.PlayReaction("boss_kill", { now = 800020 }), "boss_kill survives combat suppression")
                 T.assertTrue(ns.Sound.PlayReaction("dungeon_clear", { now = 800020 }), "milestones still play fanfare")
 
-                -- Duplicate identical milestone fanfares within the coalescing window are suppressed (e.g. hatch + level_up)
-                T.assertFalse(ns.Sound.PlayReaction("hatch", { now = 800020.2 }), "coalesces duplicate fanfare milestone within window")
-                T.assertTrue(ns.Sound.PlayReaction("hatch", { now = 800022.0 }), "allows milestone again after coalescing window")
+                -- Duplicate identical milestone fanfares within the coalescing window are suppressed (e.g. dungeon_clear + level_up)
+                T.assertFalse(ns.Sound.PlayReaction("level_up", { now = 800020.2 }), "coalesces duplicate fanfare milestone within window")
+                T.assertTrue(ns.Sound.PlayReaction("level_up", { now = 800022.0 }), "allows milestone again after coalescing window")
+
+                -- Dedicated #511 ceremony, dance, loot, and milestone cues
+                T.assertTrue(ns.Sound.PlayReaction("hatch", { now = 800025.0 }), "hatch plays dedicated hatch.mp3")
+                T.assertEqual(played[#played].path, ns.Sound.FILES.hatch, "hatch resolves to Sounds\\hatch.mp3")
+                T.assertTrue(ns.Sound.Play("milestone", { milestone = true, now = 800028.0 }), "milestone plays dedicated milestone.mp3")
+                T.assertEqual(played[#played].path, ns.Sound.FILES.milestone, "milestone resolves to Sounds\\milestone.mp3")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                T.assertTrue(ns.Sound.PlayReaction("dance", { now = 800031.0 }), "dance plays dedicated dance.mp3")
+                T.assertEqual(played[#played].path, ns.Sound.FILES.dance, "dance resolves to Sounds\\dance.mp3")
+                T.assertTrue(ns.Sound.Play("legendary_loot", { now = 800034.0 }), "legendary_loot plays dedicated legendary_loot.mp3")
+                T.assertEqual(played[#played].path, ns.Sound.FILES.legendary_loot, "legendary_loot resolves to Sounds\\legendary_loot.mp3")
 
                 -- Uses GetTime() high-resolution clock when opts.now is omitted
                 local fakeMono = 100.0
@@ -3888,7 +3899,7 @@ return function(T)
                 T.assertTrue(ns.Sound.PlayReaction("evolve", { now = 90010 }), "evolve reaction plays sound")
                 T.assertEqual(played[#played], ns.Sound.FILES.evolve, "evolve reaction plays dedicated evolve.mp3")
                 T.assertFalse(ns.Sound.PlayReaction("level_up", { now = 90010.2 }), "coalesces simultaneous level_up fanfare while evolve.mp3 plays")
-                T.assertTrue(ns.Sound.PlayReaction("level_up", { now = 90014.0 }), "level_up fanfare plays again after evolve cooldown")
+                T.assertTrue(ns.Sound.PlayReaction("level_up", { now = 90015.5 }), "level_up fanfare plays again after 5s evolve cooldown")
 
                 -- Sleep & Dance head anchoring (#380, #469): hat lowers onto curled sleeping head and tracks rig socket in dance
                 local sleepAnim = ns.Animator.Create({ species = "galestrider", stage = "adult", baseState = "idle" })
@@ -6563,13 +6574,16 @@ return function(T)
                 stepShell(0.55)
                 T.assertFalse(sf._ceremonyFlashTex.shown, "Beat 3 hides flash")
                 T.assertFalse(sf._ceremonyBurstTex.shown, "Beat 3 hides starburst")
-                local sawFanfare = false
+                local sawEggCrack = false
+                local sawHatch = false
                 local sawVoiceHappy = false
                 for i = 1, #played do
-                    if played[i] == ns.Sound.FILES.fanfare then sawFanfare = true end
+                    if played[i] == ns.Sound.FILES.egg_crack then sawEggCrack = true end
+                    if played[i] == ns.Sound.FILES.hatch then sawHatch = true end
                     if string.find(played[i], "voice_happy.mp3", 1, true) then sawVoiceHappy = true end
                 end
-                T.assertTrue(sawFanfare, "Hatch ceremony plays fanfare.mp3 on reveal")
+                T.assertTrue(sawEggCrack, "Hatch ceremony plays egg_crack.mp3 during Beat 1")
+                T.assertTrue(sawHatch, "Hatch ceremony plays hatch.mp3 on reveal")
                 T.assertTrue(sawVoiceHappy, "Hatch ceremony plays species voice_happy.mp3 on Beat 3")
 
                 -- Complete ceremony (t > 4.50s)

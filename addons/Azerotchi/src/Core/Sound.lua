@@ -42,6 +42,11 @@ Sound.FILES = {
     celebrate = SOUND_ROOT .. "celebrate.mp3",
     fanfare = SOUND_ROOT .. "fanfare.mp3",
     evolve = SOUND_ROOT .. "evolve.mp3",
+    egg_crack = SOUND_ROOT .. "egg_crack.mp3",
+    hatch = SOUND_ROOT .. "hatch.mp3",
+    legendary_loot = SOUND_ROOT .. "legendary_loot.mp3",
+    dance = SOUND_ROOT .. "dance.mp3",
+    milestone = SOUND_ROOT .. "milestone.mp3",
     voice_egg = SOUND_ROOT .. "voice_egg.mp3",
     campfire = SOUND_ROOT .. "campfire.mp3",
     winter_veil = SOUND_ROOT .. "winter_veil.mp3",
@@ -100,11 +105,11 @@ local function playPath(path, opts)
     local cooldownKey = opts and opts.cooldownKey or nil
     if not isManual then
         if isMilestone then
-            -- Let the dedicated evolution fanfare finish cleanly without being stepped on by a
-            -- simultaneous PLAYER_LEVEL_UP / milestone fanfare (#381).
+            -- Let the dedicated 5s evolution ceremony audio finish cleanly without being stepped on by a
+            -- simultaneous PLAYER_LEVEL_UP / milestone fanfare (#381, #511).
             if lastMilestonePath == Sound.FILES.evolve
                 and now >= lastMilestonePlayAt
-                and (now - lastMilestonePlayAt) < 3.2
+                and (now - lastMilestonePlayAt) < 5.0
             then
                 return false
             end
@@ -224,11 +229,15 @@ function Sound.PlayReaction(reactionId, opts)
 
     if reactionId == "evolve" then
         return Sound.Play("evolve", withCooldown({ milestone = true }))
-    elseif reactionId == "dungeon_clear" or reactionId == "level_up" or reactionId == "hatch" then
+    elseif reactionId == "hatch" then
+        return Sound.Play("hatch", withCooldown({ milestone = true }))
+    elseif reactionId == "dungeon_clear" or reactionId == "level_up" then
         return Sound.Play("fanfare", withCooldown({ milestone = true }))
     elseif reactionId == "boss_kill" then
         return Sound.Play("celebrate", withCooldown({ milestone = true }))
-    elseif reactionId == "quest_complete" or reactionId == "dance" then
+    elseif reactionId == "dance" then
+        return Sound.Play("dance", withCooldown())
+    elseif reactionId == "quest_complete" then
         return Sound.Play("celebrate", withCooldown())
     elseif reactionId == "eat" then
         return Sound.PlayVoice("eat", withCooldown())

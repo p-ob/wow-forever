@@ -2186,7 +2186,7 @@ local function tryAward(milestoneDef, pet, now)
                 ns.Print(rar.name .. " milestone unlocked: " .. chatLink .. bang)
             end
             if ns.Sound then
-                ns.Sound.Play("fanfare", { milestone = true })
+                ns.Sound.Play("milestone", { milestone = true })
             end
         else
             ns.Print(pet.name .. " also earned the " .. chatLink .. " milestone!")
