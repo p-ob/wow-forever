@@ -68,7 +68,7 @@ function Get-RepoSlug([string]$explicitRepo) {
     if ($env:GITHUB_REPOSITORY) { return $env:GITHUB_REPOSITORY }
     $remote = (& git remote get-url origin 2>$null)
     if ($LASTEXITCODE -eq 0 -and $remote) {
-        if ($remote -match 'github\.com[:/]([^/]+/[^/.]+?)(?:\.git)?$') {
+        if ($remote -match 'github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$') {
             return $Matches[1]
         }
     }
@@ -96,8 +96,11 @@ function Invoke-Gh([string[]]$ghArgs) {
     }
 }
 
-function Resolve-PrNumber([int]$explicitPr) {
+function Resolve-PrNumber([int]$explicitPr, [string]$explicitRepo) {
     if ($explicitPr -gt 0) { return $explicitPr }
+    if ($explicitRepo) {
+        throw "Pass -Pr <number> when specifying -Repo '$explicitRepo' explicitly."
+    }
     $res = Invoke-Gh @("pr", "view", "--json", "number", "-q", ".number")
     if ($res.ExitCode -ne 0) {
         $detail = if ($res.StdErr) { $res.StdErr } else { $res.StdOut }
@@ -161,8 +164,19 @@ query($owner: String!, $name: String!, $pr: Int!, $cursor: String) {
           path
           line
           originalLine
-          comments(first: 50) {
+          firstComments: comments(first: 1) {
             totalCount
+            nodes {
+              id
+              author {
+                login
+              }
+              body
+              createdAt
+              url
+            }
+          }
+          lastComments: comments(last: 1) {
             nodes {
               id
               author {
@@ -200,9 +214,11 @@ query($owner: String!, $name: String!, $pr: Int!, $cursor: String) {
 
         $conn = $data.repository.pullRequest.reviewThreads
         foreach ($node in @($conn.nodes)) {
-            $comments = @($node.comments.nodes)
-            $first = if ($comments.Count -gt 0) { $comments[0] } else { $null }
-            $last = if ($comments.Count -gt 1) { $comments[$comments.Count - 1] } else { $null }
+            $firstNodes = @($node.firstComments.nodes)
+            $lastNodes = @($node.lastComments.nodes)
+            $totalCount = [int]$node.firstComments.totalCount
+            $first = if ($firstNodes.Count -gt 0) { $firstNodes[0] } else { $null }
+            $last = if ($totalCount -gt 1 -and $lastNodes.Count -gt 0) { $lastNodes[0] } else { $null }
 
             $allThreads.Add([PSCustomObject]@{
                 id           = $node.id
@@ -210,7 +226,7 @@ query($owner: String!, $name: String!, $pr: Int!, $cursor: String) {
                 isOutdated   = [bool]$node.isOutdated
                 path         = $node.path
                 line         = if ($null -ne $node.line) { $node.line } else { $node.originalLine }
-                commentCount = [int]$node.comments.totalCount
+                commentCount = $totalCount
                 author       = if ($first -and $first.author) { $first.author.login } else { "ghost" }
                 body         = if ($first) { $first.body } else { "" }
                 url          = if ($first) { $first.url } else { "" }
@@ -321,7 +337,7 @@ $hasMutation = [bool]($Reply -or $ResolveAll -or ($Resolve -and $Resolve.Count -
 
 if (-not $hasMutation) {
     $repoSlug = Get-RepoSlug $Repo
-    $prNumber = Resolve-PrNumber $Pr
+    $prNumber = Resolve-PrNumber $Pr $Repo
     $threads = @(Get-ReviewThreads -repoSlug $repoSlug -prNumber $prNumber)
     $filtered = @(if ($All) { $threads } else { $threads | Where-Object { -not $_.isResolved } })
 
@@ -375,7 +391,7 @@ if ($Resolve) {
 }
 if ($ResolveAll) {
     $repoSlug = Get-RepoSlug $Repo
-    $prNumber = Resolve-PrNumber $Pr
+    $prNumber = Resolve-PrNumber $Pr $Repo
     $unresolved = @(Get-ReviewThreads -repoSlug $repoSlug -prNumber $prNumber | Where-Object { -not $_.isResolved })
     if ($unresolved.Count -eq 0) {
         Write-Host "PR #$prNumber ($repoSlug): no unresolved review threads."
