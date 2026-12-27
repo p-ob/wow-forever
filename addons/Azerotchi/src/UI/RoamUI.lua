@@ -35,7 +35,7 @@ local petTex = nil
 local cosmeticTex = nil
 local overlayTex = nil
 local portalTex = nil
----@type { petId: string, species: AzerotchiSpeciesId, elapsed: number, duration: number }?
+---@type { petId: string, species: AzerotchiSpeciesId, elapsed: number, duration: number, soundPlayed: boolean }?
 local roamCeremony = nil
 local ROAM_CEREMONY_BUILDUP = 1.50
 local animator = nil
@@ -806,6 +806,7 @@ function RoamUI.PlayEvolutionCeremony(pet)
         species = sp,
         elapsed = 0,
         duration = ROAM_CEREMONY_BUILDUP,
+        soundPlayed = false,
     }
     return true
 end
@@ -913,6 +914,13 @@ function RoamUI.Step(dt)
             end
         else
             roamCeremony.elapsed = roamCeremony.elapsed + (dt or 0)
+            -- Start the seamless 5s evolution track during the 1.5s perch buildup so its reveal burst aligns with the adult swap (#511).
+            if (not roamCeremony.soundPlayed) and roamCeremony.elapsed >= 0.02 then
+                roamCeremony.soundPlayed = true
+                if ns.Sound then
+                    ns.Sound.PlayReaction("evolve", { milestone = true })
+                end
+            end
             local p = ns.Sim.Clamp(roamCeremony.elapsed / roamCeremony.duration, 0, 1)
             if p < 1 then
                 local showAdult = (math.floor(roamCeremony.elapsed * (4 + p * 12)) % 2 == 1)
@@ -930,13 +938,16 @@ function RoamUI.Step(dt)
                 if overlayTex then overlayTex:Hide() end
                 return
             else
+                local alreadyPlayedSound = roamCeremony.soundPlayed == true
                 roamCeremony = nil
                 if petTex and petTex.SetVertexColor then petTex:SetVertexColor(1, 1, 1, 1) end
                 animator:InvalidateTextureCache()
                 animator:SyncFromPet(pet)
                 animator:TriggerReaction("evolve", 3.5, 65)
                 if ns.Sound then
-                    ns.Sound.PlayReaction("evolve", { milestone = true })
+                    if not alreadyPlayedSound then
+                        ns.Sound.PlayReaction("evolve", { milestone = true })
+                    end
                     ns.Sound.PlayVoice("happy", { manual = true, pet = pet })
                 end
             end

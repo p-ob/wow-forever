@@ -6630,14 +6630,29 @@ return function(T)
                 pet2.growthXP = ns.Sim.STAGE_ADULT_XP - 5
                 ns.RoamUI.LetOut(true)
                 T.assertTrue(ns.RoamUI.IsUncontained(), "pet2 is roaming")
+                played = {}
+                ns.Sound.ResetThrottleForTest()
                 local eRes2 = ns.Sim.AddGrowthXP(pet2, 10, 730220)
                 ns.OnPetUpdated(pet2, eRes2)
                 T.assertFalse(ns.ShellUI.IsCeremonyActive(), "shell ceremony does not run while roaming")
                 T.assertTrue(ns.RoamUI.IsCeremonyActive(), "roaming evolution ceremony starts on perch")
                 ns.RoamUI.Step(0.60)
                 T.assertTrue(ns.RoamUI.IsCeremonyActive(), "perch ceremony shimmers during buildup")
+                local roamEvolveCountBuildup = 0
+                for i = 1, #played do
+                    if played[i] == ns.Sound.FILES.evolve then roamEvolveCountBuildup = roamEvolveCountBuildup + 1 end
+                end
+                T.assertEqual(roamEvolveCountBuildup, 1, "roaming evolution starts seamless evolve.mp3 during 1.5s buildup")
                 ns.RoamUI.Step(1.00)
                 T.assertFalse(ns.RoamUI.IsCeremonyActive(), "perch ceremony finishes after 1.5s")
+                local roamEvolveCountFinal = 0
+                local roamVoiceHappy = false
+                for i = 1, #played do
+                    if played[i] == ns.Sound.FILES.evolve then roamEvolveCountFinal = roamEvolveCountFinal + 1 end
+                    if string.find(played[i], "voice_happy.mp3", 1, true) then roamVoiceHappy = true end
+                end
+                T.assertEqual(roamEvolveCountFinal, 1, "roaming evolution does not replay evolve.mp3 at completion")
+                T.assertTrue(roamVoiceHappy, "roaming evolution plays species voice_happy.mp3 on adult reveal")
                 T.assertEqual(ns.RoamUI.GetAnimator().stage, "adult", "roaming animator swaps to Adult on completion")
                 T.assertEqual(ns.RoamUI.GetAnimator():GetCurrentReactionId(), "evolve", "roaming pet plays evolve jump on perch")
 
