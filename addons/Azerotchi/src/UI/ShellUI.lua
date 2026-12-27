@@ -1466,6 +1466,7 @@ local function savePosition(frame)
         settings.relPoint = relPoint
         settings.x = x * scale
         settings.y = y * scale
+        settings.positionNormalized = true
     end
 end
 
@@ -1473,6 +1474,16 @@ local function applySavedPosition(frame)
     local settings = ns.Store.GetSettings()
     frame:ClearAllPoints()
     if settings.point and settings.x and settings.y then
+        if settings.positionNormalized ~= true then
+            -- One-time migration for legacy raw frame offsets: badgeFrame was saved at 1.0,
+            -- while shellFrame was saved in its scaled coordinate space.
+            local legacyScale = (settings.minimized == true)
+                and 1.0
+                or ns.Sim.Clamp(settings.shellScale or 1.0, 0.6, 1.6)
+            settings.x = settings.x * legacyScale
+            settings.y = settings.y * legacyScale
+            settings.positionNormalized = true
+        end
         local scale = (frame.GetScale and frame:GetScale()) or 1.0
         if type(scale) ~= "number" or scale <= 0 then
             scale = 1.0

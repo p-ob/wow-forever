@@ -1140,19 +1140,32 @@ return function(T)
             fn = function()
                 local ns, env = loadAzerotchi({ now = 30000 })
                 -- 1. SkyRenderer stars never pass negative alpha to SetAlpha across a full twinkle cycle at night
-                local origHour = ns.Environment.GetEffectiveHour
-                ns.Environment.GetEffectiveHour = function() return 1.0 end
+                local origDayNight = ns.Environment.GetDayNightState
+                ns.Environment.GetDayNightState = function()
+                    return {
+                        phase = "night",
+                        r = 0.55,
+                        g = 0.62,
+                        b = 0.85,
+                        starAlpha = 0.9,
+                        fireflyAlpha = 0,
+                    }
+                end
                 local host = CreateFrame("Frame", nil, UIParent)
                 host:SetSize(160, 120)
                 local bgTex = host:CreateTexture(nil, "BACKGROUND")
                 local minAlpha = 1.0
+                local alphaSamples = 0
                 local origCreateTex = host.CreateTexture
                 host.CreateTexture = function(self, ...)
                     local tex = origCreateTex(self, ...)
                     local origSetAlpha = tex.SetAlpha
                     tex.SetAlpha = function(t, a)
-                        if type(a) == "number" and a < minAlpha then
-                            minAlpha = a
+                        if type(a) == "number" then
+                            alphaSamples = alphaSamples + 1
+                            if a < minAlpha then
+                                minAlpha = a
+                            end
                         end
                         if origSetAlpha then origSetAlpha(t, a) end
                     end
@@ -1163,7 +1176,8 @@ return function(T)
                 for _ = 1, 100 do
                     sr:Step(0.1, "forest")
                 end
-                ns.Environment.GetEffectiveHour = origHour
+                ns.Environment.GetDayNightState = origDayNight
+                T.assertTrue(alphaSamples > 0, "SkyRenderer star alpha was actually sampled at night")
                 T.assertTrue(minAlpha >= 0, "SkyRenderer star alpha never drops below 0 (min=" .. tostring(minAlpha) .. ")")
 
                 -- 2. MinimapButton OnHide resets drag state and clears OnUpdate if hidden mid-drag

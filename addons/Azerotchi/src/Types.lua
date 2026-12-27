@@ -220,6 +220,7 @@
 ---@field shellScale number
 ---@field point? string
 ---@field relPoint? string
+---@field positionNormalized? boolean
 ---@field x? number
 ---@field y? number
 
