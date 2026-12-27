@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Playdate Audio Pass (#514):** Wired visitor species voices and scene audio cues across all 6 playdate scenes (**Icon Chat** two-way host & visitor chirps with staggered final duet, **Rock, Paper, Scissors** reveal & win/loss/tie reactions, **Disco Dance Party** celebration chime & visitor cheer, **Shared Snack** host & visitor crunching, **Campfire** crackle, host & visitor voice beats across all 6 **Toy** playdates, and `portal_in` on natural visitor departure).
 - **Unlock Provenance Tooltips & Backdrop Exploration Milestones:**
   - Hovering over unlocked or locked **Shell Finishes**, **Travel Scenery** backdrops, **Wardrobe** cosmetics (both in the gear bag and equipped Casual/Combat slots), and **Toy Box** toys now consistently shows the milestone name and action that unlocked (or unlocks) each item.
   - Added **9 Exploration milestones** (one per discoverable travel backdrop — **Hearthside Visitor**, **Winter's Reach**, **Sun-Scorched Sands**, **Into the Canopy**, **Shadowed Woods**, **Embers of Blackrock**, **Salt & Surf**, **Above the Clouds**, and **Into the Depths**), each displaying its scenery thumbnail in **Milestones** with an **Open in Scenery** shortcut; clicking a locked shell finish or undiscovered backdrop in **Shell & Scenery** jumps straight to its milestone.

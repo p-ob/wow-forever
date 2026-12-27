@@ -805,6 +805,10 @@ function Toys.StepVisitToyScene(me, midDur, cameo, activePet, hostAnim, visitorA
     local hostExtraX, hostExtraY = 0, 0
     local visExtraX, visExtraY = 0, 0
     local prio = ctx.reactionPriority or 23
+    local visitorPet = --[[@as AzerotchiPet]] {
+        species = cameo.unknownSpecies and "gryphon" or cameo.species,
+        stage = cameo.stage or "adult",
+    }
 
     if toyId == "yarn_ball" then
         if not ctx.va.sceneStarted then
@@ -824,8 +828,12 @@ function Toys.StepVisitToyScene(me, midDur, cameo, activePet, hostAnim, visitorA
 
         if passIdx ~= ctx.va.lastBeatIdx then
             ctx.va.lastBeatIdx = passIdx
-            if leftToRight and ns.Sound and ns.Sound.PlayVoice then
-                ns.Sound.PlayVoice("hop", { pet = activePet, cooldownKey = "toy_play" })
+            if ns.Sound and ns.Sound.PlayVoice then
+                if passIdx == 1 then
+                    ns.Sound.PlayVoice("hop", { pet = activePet, paired = true, cooldownKey = "playdate_toy_host", cooldownSec = 6 })
+                elseif passIdx == 2 then
+                    ns.Sound.PlayVoice("hop", { pet = visitorPet, paired = true, cooldownKey = "playdate_toy_vis", cooldownSec = 6 })
+                end
             end
         end
         if u < 0.24 then
@@ -849,6 +857,17 @@ function Toys.StepVisitToyScene(me, midDur, cameo, activePet, hostAnim, visitorA
         local isHit = false
         local dummyX = 0
 
+        if strikeIdx ~= ctx.va.lastBeatIdx then
+            ctx.va.lastBeatIdx = strikeIdx
+            if ns.Sound and ns.Sound.PlayVoice then
+                if strikeIdx == 1 then
+                    ns.Sound.PlayVoice("grumpy", { pet = activePet, paired = true, cooldownKey = "playdate_toy_host", cooldownSec = 6 })
+                elseif strikeIdx == 2 then
+                    ns.Sound.PlayVoice("grumpy", { pet = visitorPet, paired = true, cooldownKey = "playdate_toy_vis", cooldownSec = 6 })
+                end
+            end
+        end
+
         if phase < 0.20 then
             local lunge = math.sin((phase / 0.20) * (PI * 0.5)) * 9
             if hostTurn then hostExtraX = lunge else visExtraX = -lunge end
@@ -871,6 +890,14 @@ function Toys.StepVisitToyScene(me, midDur, cameo, activePet, hostAnim, visitorA
             ctx.va.sceneStarted = true
             if hostAnim then hostAnim:TriggerReaction("dance", midDur, prio) end
             visitorAnim:TriggerReaction("dance", midDur, prio)
+            if ns.Sound and ns.Sound.PlayVoice then
+                ns.Sound.PlayVoice("happy", { pet = activePet, paired = true, cooldownKey = "playdate_toy_host", cooldownSec = 6 })
+            end
+        elseif not ctx.va.midVoicePlayed and me >= 1.6 then
+            ctx.va.midVoicePlayed = true
+            if ns.Sound and ns.Sound.PlayVoice then
+                ns.Sound.PlayVoice("happy", { pet = visitorPet, paired = true, cooldownKey = "playdate_toy_vis", cooldownSec = 6 })
+            end
         end
         local ov1 = (math.floor(me * 10) % 2 == 0) and "toy_sparkler" or "toy_sparkler_2"
         local ov2 = (math.floor(me * 10) % 2 == 1) and "toy_sparkler" or "toy_sparkler_2"
@@ -887,6 +914,9 @@ function Toys.StepVisitToyScene(me, midDur, cameo, activePet, hostAnim, visitorA
             ctx.va.sceneStarted = true
             if hostAnim then hostAnim:TriggerReaction("happy", midDur, prio) end
             visitorAnim:TriggerReaction("happy", midDur, prio)
+            if ns.Sound and ns.Sound.PlayVoice then
+                ns.Sound.PlayVoice("hop", { pet = activePet, paired = true, cooldownKey = "playdate_toy_host", cooldownSec = 6 })
+            end
         end
         local period = 2.6
         local u = (me % period) / period
@@ -903,6 +933,12 @@ function Toys.StepVisitToyScene(me, midDur, cameo, activePet, hostAnim, visitorA
             hostExtraY = math.sin((frac / 0.18) * PI) * 5
         elseif frac > 0.82 then
             visExtraY = math.sin(((1 - frac) / 0.18) * PI) * 5
+            if not ctx.va.midVoicePlayed then
+                ctx.va.midVoicePlayed = true
+                if ns.Sound and ns.Sound.PlayVoice then
+                    ns.Sound.PlayVoice("happy", { pet = visitorPet, paired = true, cooldownKey = "playdate_toy_vis", cooldownSec = 6 })
+                end
+            end
         end
     elseif toyId == "paper_zeppelin" then
         if not ctx.va.sceneStarted then
@@ -919,6 +955,16 @@ function Toys.StepVisitToyScene(me, midDur, cameo, activePet, hostAnim, visitorA
         drawOverlaySprite(propTex, screen, "toy_zeppelin", zepX, zepY, 24, 24, not leftToRight, 1)
         drawOverlaySprite(fx1Tex, screen, "sparkle", zepX + (leftToRight and -11 or 11), zepY - 2, 11, 11, false, 0.75, 1.0, 0.95, 0.75)
 
+        if passIdx ~= ctx.va.lastBeatIdx then
+            ctx.va.lastBeatIdx = passIdx
+            if ns.Sound and ns.Sound.PlayVoice then
+                if passIdx == 1 then
+                    ns.Sound.PlayVoice("hop", { pet = activePet, paired = true, cooldownKey = "playdate_toy_host", cooldownSec = 6 })
+                elseif passIdx == 2 then
+                    ns.Sound.PlayVoice("happy", { pet = visitorPet, paired = true, cooldownKey = "playdate_toy_vis", cooldownSec = 6 })
+                end
+            end
+        end
         if u < 0.24 then
             local hop = math.sin((u / 0.24) * PI) * 6
             if leftToRight then hostExtraY = hop else visExtraY = hop end
@@ -938,6 +984,16 @@ function Toys.StepVisitToyScene(me, midDur, cameo, activePet, hostAnim, visitorA
         local py = -10 + math.sin(u * PI) * 18
         drawOverlaySprite(propTex, screen, "toy_plush", px, py, 23, 23, not leftToRight, 1)
 
+        if passIdx ~= ctx.va.lastBeatIdx then
+            ctx.va.lastBeatIdx = passIdx
+            if ns.Sound and ns.Sound.PlayVoice then
+                if passIdx == 1 then
+                    ns.Sound.PlayVoice("happy", { pet = activePet, paired = true, cooldownKey = "playdate_toy_host", cooldownSec = 6 })
+                elseif passIdx == 2 then
+                    ns.Sound.PlayVoice("happy", { pet = visitorPet, paired = true, cooldownKey = "playdate_toy_vis", cooldownSec = 6 })
+                end
+            end
+        end
         if u < 0.26 then
             local hop = math.sin((u / 0.26) * PI) * 5
             if leftToRight then
