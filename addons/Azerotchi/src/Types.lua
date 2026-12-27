@@ -892,6 +892,9 @@ AzerotchiDB = nil
 ---@field Open fun()
 ---@field GetPanel fun(): any
 ---@field GetCategoryID fun(): any
+---@field GetScrollOffset fun(): integer
+---@field SetScrollOffset fun(offset: integer)
+---@field GetContentHeight fun(): integer
 
 ---@class AzerotchiHooksModule
 ---@field FINAL_BOSS_ENCOUNTERS table<integer, boolean>
