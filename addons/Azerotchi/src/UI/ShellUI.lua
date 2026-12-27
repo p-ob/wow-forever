@@ -91,7 +91,7 @@ local visit = {
     discoFlecks = {},
     ---@type AzerotchiAnimatorInstance?
     animator = nil,
-    ---@type { cameo: AzerotchiPlaydateCameo, elapsed: number, sceneStarted: boolean, exitStarted: boolean, dismissing: boolean, dismissElapsed: number, lastBeatIdx: integer, rpsPhase: integer, hostSparHelm?: AzerotchiCosmeticDef, visitorSparHelm?: AzerotchiCosmeticDef }?
+    ---@type { cameo: AzerotchiPlaydateCameo, elapsed: number, sceneStarted: boolean, exitStarted: boolean, dismissing: boolean, dismissElapsed: number, lastBeatIdx: integer, rpsPhase: integer, bothReplyPlayed?: boolean, midVoicePlayed?: boolean, rpsReveal1Played?: boolean, rpsReveal2Played?: boolean, rpsReplyPlayed?: boolean, hostSparHelm?: AzerotchiCosmeticDef, visitorSparHelm?: AzerotchiCosmeticDef }?
     active = nil,
     ---@type AzerotchiSoloToySession?
     soloSession = nil,
@@ -330,10 +330,26 @@ function visit.step(dt, activePet)
                     local beatLocal = me - ((beatIdx - 1) * beatDur)
                     local beat = beats[beatIdx]
                     local hopY = (beatLocal < 0.26) and (math.sin((beatLocal / 0.26) * math.pi) * 3) or 0
+                    local visitorPet = --[[@as AzerotchiPet]] {
+                        species = cameo.unknownSpecies and "gryphon" or cameo.species,
+                        stage = cameo.stage or "adult",
+                    }
                     if beatIdx ~= va.lastBeatIdx then
                         va.lastBeatIdx = beatIdx
-                        if (beat.speaker == "host" or beat.speaker == "both") and ns.Sound and ns.Sound.PlayVoice then
-                            ns.Sound.PlayVoice((beatIdx == 4) and "happy" or "hop", { pet = activePet })
+                        va.bothReplyPlayed = false
+                        if ns.Sound and ns.Sound.PlayVoice then
+                            local mood = (beatIdx == #beats) and "happy" or "hop"
+                            if beat.speaker == "visitor" then
+                                ns.Sound.PlayVoice(mood, { pet = visitorPet, paired = true })
+                            else
+                                ns.Sound.PlayVoice(mood, { pet = activePet, paired = true })
+                            end
+                        end
+                    elseif beat.speaker == "both" and not va.bothReplyPlayed and beatLocal >= 0.22 then
+                        va.bothReplyPlayed = true
+                        if ns.Sound and ns.Sound.PlayVoice then
+                            local mood = (beatIdx == #beats) and "happy" or "hop"
+                            ns.Sound.PlayVoice(mood, { pet = visitorPet, paired = true })
                         end
                     end
                     if beat.speaker == "host" then
@@ -352,6 +368,10 @@ function visit.step(dt, activePet)
             elseif scene == "rps" then
                 local plan = cameo.rpsPlan
                 if plan then
+                    local visitorPet = --[[@as AzerotchiPet]] {
+                        species = cameo.unknownSpecies and "gryphon" or cameo.species,
+                        stage = cameo.stage or "adult",
+                    }
                     local outcomeStart = plan.tiedFirst and 5.35 or 4.45
                     if not plan.tiedFirst then
                         if e < 2.25 then
@@ -360,6 +380,12 @@ function visit.step(dt, activePet)
                             hostExtraY = bounce
                             visExtraY = bounce
                         elseif e < 4.45 then
+                            if not va.rpsReveal1Played then
+                                va.rpsReveal1Played = true
+                                if ns.Sound and ns.Sound.PlayVoice then
+                                    ns.Sound.PlayVoice("hop", { pet = activePet, paired = true })
+                                end
+                            end
                             cameo.rpsRevealed = true
                             local pop = e - 2.25
                             visit.showBubble("host", plan.hostMove1, pop)
@@ -372,6 +398,12 @@ function visit.step(dt, activePet)
                             hostExtraY = bounce
                             visExtraY = bounce
                         elseif e < 3.05 then
+                            if not va.rpsReveal1Played then
+                                va.rpsReveal1Played = true
+                                if ns.Sound and ns.Sound.PlayVoice then
+                                    ns.Sound.PlayVoice("hop", { pet = activePet, paired = true })
+                                end
+                            end
                             local pop = e - 1.85
                             visit.showBubble("host", plan.hostMove1, pop)
                             visit.showBubble("visitor", plan.visitorMove1, pop)
@@ -381,6 +413,12 @@ function visit.step(dt, activePet)
                             hostExtraY = bounce
                             visExtraY = bounce
                         elseif e < 5.35 then
+                            if not va.rpsReveal2Played then
+                                va.rpsReveal2Played = true
+                                if ns.Sound and ns.Sound.PlayVoice then
+                                    ns.Sound.PlayVoice("hop", { pet = visitorPet, paired = true })
+                                end
+                            end
                             cameo.rpsRevealed = true
                             local pop = e - 4.05
                             visit.showBubble("host", plan.hostMove2 or plan.hostMove1, pop)
@@ -399,15 +437,35 @@ function visit.step(dt, activePet)
                                 if animator then animator:TriggerReaction("happy", outRem, visit.REACTION_PRIORITY) end
                                 vAnim:ClearReaction()
                                 vAnim:SetBaseState("idle")
+                                if ns.Sound and ns.Sound.PlayVoice then
+                                    ns.Sound.PlayVoice("happy", { pet = activePet, paired = true })
+                                end
                             elseif plan.outcome == "loss" then
                                 if animator then
                                     animator:ClearReaction()
                                     animator:SetBaseState("idle")
                                 end
                                 vAnim:TriggerReaction("happy", outRem, visit.REACTION_PRIORITY)
+                                if ns.Sound and ns.Sound.PlayVoice then
+                                    ns.Sound.PlayVoice("happy", { pet = visitorPet, paired = true })
+                                end
                             else
                                 if animator then animator:TriggerReaction("happy", outRem, visit.REACTION_PRIORITY) end
                                 vAnim:TriggerReaction("happy", outRem, visit.REACTION_PRIORITY)
+                                if ns.Sound and ns.Sound.PlayVoice then
+                                    ns.Sound.PlayVoice("happy", { pet = activePet, paired = true })
+                                end
+                            end
+                        elseif not va.rpsReplyPlayed and outElapsed >= 0.25 then
+                            va.rpsReplyPlayed = true
+                            if ns.Sound and ns.Sound.PlayVoice then
+                                if plan.outcome == "win" then
+                                    ns.Sound.PlayVoice("sad", { pet = visitorPet, paired = true, cooldownKey = "playdate_rps_reply", cooldownSec = 4 })
+                                elseif plan.outcome == "loss" then
+                                    ns.Sound.PlayVoice("sad", { pet = activePet, paired = true, cooldownKey = "playdate_rps_reply", cooldownSec = 4 })
+                                else
+                                    ns.Sound.PlayVoice("happy", { pet = visitorPet, paired = true, cooldownKey = "playdate_rps_reply", cooldownSec = 4 })
+                                end
                             end
                         end
                         if plan.outcome == "win" then
@@ -431,6 +489,18 @@ function visit.step(dt, activePet)
                     va.sceneStarted = true
                     if animator then animator:TriggerReaction("dance", midDur, visit.REACTION_PRIORITY) end
                     vAnim:TriggerReaction("dance", midDur, visit.REACTION_PRIORITY)
+                    if ns.Sound and ns.Sound.Play then
+                        ns.Sound.Play("celebrate", { paired = true, cooldownKey = "playdate_dance", cooldownSec = 8 })
+                    end
+                elseif not va.midVoicePlayed and me >= 2.2 then
+                    va.midVoicePlayed = true
+                    if ns.Sound and ns.Sound.PlayVoice then
+                        local visitorPet = --[[@as AzerotchiPet]] {
+                            species = cameo.unknownSpecies and "gryphon" or cameo.species,
+                            stage = cameo.stage or "adult",
+                        }
+                        ns.Sound.PlayVoice("happy", { pet = visitorPet, paired = true, cooldownKey = "playdate_dance_voice", cooldownSec = 8 })
+                    end
                 end
                 local dropFrac = 1.0
                 if me < 0.35 then
@@ -517,6 +587,22 @@ function visit.step(dt, activePet)
                     va.sceneStarted = true
                     if animator then animator:TriggerReaction(cameo.hostReaction or "eat", midDur, visit.REACTION_PRIORITY) end
                     vAnim:TriggerReaction(cameo.visitorReaction or "eat", midDur, visit.REACTION_PRIORITY)
+                    if ns.Sound then
+                        if scene == "campfire" and ns.Sound.Play then
+                            ns.Sound.Play("campfire", { paired = true, cooldownKey = "playdate_campfire", cooldownSec = 8 })
+                        elseif scene == "snack" and ns.Sound.PlayVoice then
+                            ns.Sound.PlayVoice("eat", { pet = activePet, paired = true, cooldownKey = "playdate_snack_host", cooldownSec = 6 })
+                        end
+                    end
+                elseif scene == "snack" and not va.midVoicePlayed and me >= 1.4 then
+                    va.midVoicePlayed = true
+                    if ns.Sound and ns.Sound.PlayVoice then
+                        local visitorPet = --[[@as AzerotchiPet]] {
+                            species = cameo.unknownSpecies and "gryphon" or cameo.species,
+                            stage = cameo.stage or "adult",
+                        }
+                        ns.Sound.PlayVoice("eat", { pet = visitorPet, paired = true, cooldownKey = "playdate_snack_vis", cooldownSec = 6 })
+                    end
                 end
                 if visit.sharedPropTex then
                     local propId = (scene == "campfire") and "campfire" or "food_bowl"
@@ -546,6 +632,9 @@ function visit.step(dt, activePet)
             visAlpha = 1.0 - (0.90 * k)
             if not va.exitStarted then
                 va.exitStarted = true
+                if ns.Sound and ns.Sound.Play then
+                    ns.Sound.Play("portal_in", { paired = true, cooldownKey = "portal_in" })
+                end
                 vAnim:ClearReaction()
                 vAnim:SetFacing(-1)
                 vAnim:InvalidateTextureCache()
@@ -3207,6 +3296,11 @@ function ShellUI.StartVisitorCameo(cameo)
         dismissElapsed = 0,
         lastBeatIdx = 0,
         rpsPhase = 0,
+        bothReplyPlayed = false,
+        midVoicePlayed = false,
+        rpsReveal1Played = false,
+        rpsReveal2Played = false,
+        rpsReplyPlayed = false,
     }
     local baseVisitorX = (cameo.scene == "snack" or cameo.scene == "campfire" or cameo.scene == "toy") and 28 or 26
     visit.showPortal(0, baseVisitorX, 4, 18, 0.95)
