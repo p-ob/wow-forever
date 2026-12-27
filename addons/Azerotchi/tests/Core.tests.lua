@@ -685,15 +685,15 @@ return function(T)
                 T.assertTrue(math.abs(au1 - (5 / 8 - petPadU)) < eps, "adult flipped u1 swapped")
                 T.assertTrue(math.abs(au2 - (4 / 8 + petPadU)) < eps, "adult flipped u2 swapped")
 
-                -- Overlays (4x19 of 64x64, 2px gutter) & backdrops (4x4 of 256x256, 2px gutter)
-                local ovPadU, ovPadV = 2 / (4 * 64), 2 / (19 * 64)
+                -- Overlays (4x20 of 64x64, 2px gutter) & backdrops (4x4 of 256x256, 2px gutter)
+                local ovPadU, ovPadV = 2 / (4 * 64), 2 / (20 * 64)
                 local oTex, ou1, ou2, ov1, ov2, oFilter = ns.Assets.GetOverlayTexCoords("confetti")
                 T.assertEqual(oTex, ns.Assets.TEXTURES.overlays, "uses overlays texture")
                 T.assertEqual(oFilter, "LINEAR", "overlays use LINEAR filter")
                 T.assertTrue(math.abs(ou1 - (0.25 + ovPadU)) < eps, "confetti col 1 u1")
                 T.assertTrue(math.abs(ou2 - (0.50 - ovPadU)) < eps, "confetti col 1 u2")
-                T.assertTrue(math.abs(ov1 - (2 / 19 + ovPadV)) < eps, "confetti row 2 v1")
-                T.assertTrue(math.abs(ov2 - (3 / 19 - ovPadV)) < eps, "confetti row 2 v2")
+                T.assertTrue(math.abs(ov1 - (2 / 20 + ovPadV)) < eps, "confetti row 2 v1")
+                T.assertTrue(math.abs(ov2 - (3 / 20 - ovPadV)) < eps, "confetti row 2 v2")
 
                 local bgPad = 2 / 1024
                 local bgTex, bgu1, bgu2, bgv1, bgv2, bgFilter = ns.Assets.GetBackdropTexCoords("dungeon")
@@ -809,14 +809,14 @@ return function(T)
                 ns.Store.UnlockMilestone("merrymaker", pet, 5001)
                 ns.Store.SetEquippedCosmetic("winter_hat")
 
-                -- Front-facing idle uses front cell (row 2 col 0 of 4x21 cosmetics_storybook.tga) with cosmeticX = 0
+                -- Front-facing idle uses front cell (row 2 col 0 of 4x24 cosmetics_storybook.tga) with cosmeticX = 0
                 local eps = 1e-6
-                local cosPadU, cosPadV = 2 / (4 * 64), 2 / (21 * 64)
+                local cosPadU, cosPadV = 2 / (4 * 64), 2 / (24 * 64)
                 local anim = ns.Animator.Create({ species = "ram", stage = "adult", baseState = "idle" })
                 local frontSnap = anim:GetRenderSnapshot()
                 T.assertEqual(frontSnap.cosmeticId, "winter_hat", "front idle renders winter_hat")
                 T.assertTrue(math.abs(frontSnap.cu1 - (0 / 4 + cosPadU)) < eps, "front idle uses col 0 u1")
-                T.assertTrue(math.abs(frontSnap.cv1 - (2 / 21 + cosPadV)) < eps, "front idle uses row 2 v1")
+                T.assertTrue(math.abs(frontSnap.cv1 - (2 / 24 + cosPadV)) < eps, "front idle uses row 2 v1")
                 T.assertTrue(frontSnap.cu1 < frontSnap.cu2, "front idle UVs are unflipped")
                 T.assertTrue(math.abs(frontSnap.cosmeticX) < 0.5, "front idle cosmeticX is centered near 0")
 
@@ -826,14 +826,14 @@ return function(T)
                 local rightSnap = anim:GetRenderSnapshot()
                 T.assertEqual(rightSnap.cosmeticId, "winter_hat", "walk_side renders winter_hat")
                 T.assertTrue(math.abs(rightSnap.cu1 - (1 / 4 + cosPadU)) < eps, "walk_side resolves side-profile col 1")
-                T.assertTrue(math.abs(rightSnap.cv1 - (2 / 21 + cosPadV)) < eps, "walk_side stays on row 2")
+                T.assertTrue(math.abs(rightSnap.cv1 - (2 / 24 + cosPadV)) < eps, "walk_side stays on row 2")
                 T.assertTrue(rightSnap.cu1 < rightSnap.cu2, "facing right keeps side-profile UVs unflipped")
                 T.assertTrue(rightSnap.cosmeticX > 0, "facing right shifts worn hat forward onto side-profile head")
 
                 -- Left-facing walk_side mirrors UVs (cu1 > cu2) and negates cosmeticX symmetrically
                 anim:SetFacing(-1)
                 local leftSnap = anim:GetRenderSnapshot()
-                T.assertTrue(math.abs(leftSnap.cv1 - (2 / 21 + cosPadV)) < eps, "facing left still uses side-profile row 2")
+                T.assertTrue(math.abs(leftSnap.cv1 - (2 / 24 + cosPadV)) < eps, "facing left still uses side-profile row 2")
                 T.assertTrue(leftSnap.cu1 > leftSnap.cu2, "facing left mirrors cosmetic UVs horizontally")
                 T.assertTrue(math.abs(leftSnap.cosmeticX + rightSnap.cosmeticX) < eps, "facing left mirrors cosmeticX symmetrically")
             end,
@@ -1174,7 +1174,7 @@ return function(T)
                     T.assertTrue(string.find(oTex, "Textures\\overlays_storybook.tga", 1, true) ~= nil, ovId .. " resolves Storybook overlays atlas")
                     T.assertEqual(oFilter, "LINEAR", ovId .. " overlay uses LINEAR filtering")
                 end
-                T.assertEqual(ovCount, 76, "all 76 overlays migrated")
+                T.assertEqual(ovCount, 79, "all 79 overlays migrated")
 
                 local allWearables = {
                     "dungeon_crown", "tavern_scarf", "winter_hat", "laurel_wreath",
@@ -1182,6 +1182,7 @@ return function(T)
                     "artisan_loupe", "kobold_candle", "elder_starlight", "legend_solar_crown",
                     "paper_partyhat", "brewfest_hat", "gear_tank", "gear_healer",
                     "gear_caster", "gear_hunter", "gear_dualwield", "gear_twohand",
+                    "firelord_helm", "pumpkin_hat", "brewfest_alpine_hat", "lunar_dragon_crown",
                 }
                 for _, cosId in ipairs(allWearables) do
                     T.assertTrue(ns.Assets.STORYBOOK_COSMETICS[cosId].canonicalRim == true, cosId .. " marked canonicalRim")

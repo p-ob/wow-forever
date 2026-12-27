@@ -53,6 +53,9 @@ local SOCIAL_OPTIONS = {
 local HOLIDAY_OPTIONS = {
     { value = "auto", label = "Auto" },
     { value = "winter_veil", label = "Winter Veil" },
+    { value = "brewfest", label = "Brewfest" },
+    { value = "hallows_end", label = "Hallow's End" },
+    { value = "lunar_festival", label = "Lunar Festival" },
     { value = "off", label = "Off" },
 }
 
@@ -456,13 +459,33 @@ local function buildCanvasPanel()
     holLbl:SetText("Holiday Themes:")
 
     state.holidayButtons = {}
+    local holRow2Y = nextY(26)
     for i = 1, #HOLIDAY_OPTIONS do
         local opt = HOLIDAY_OPTIONS[i]
-        local ctl = createPillButton(c, PAD + 104 + (i - 1) * 86, holRowY + 4, 80, opt.label, function()
+        local col = (i - 1) % 3
+        local rowY = (i <= 3) and holRowY or holRow2Y
+        local ctl = createPillButton(c, PAD + 104 + col * 108, rowY + 4, 102, opt.label, function()
             ns.Store.GetSettings().holidayMode = opt.value
-            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+            local hDef = (opt.value ~= "auto" and opt.value ~= "off" and ns.Assets and ns.Assets.GetHolidayDef)
+                and ns.Assets.GetHolidayDef(opt.value) or nil
+            if ns.Sound then
+                if hDef and hDef.soundCue then
+                    ns.Sound.Play(hDef.soundCue, { manual = true })
+                else
+                    ns.Sound.Play("button", { manual = true })
+                end
+            end
             if ns.Hooks and ns.Hooks.SyncPersistentReaction then
                 ns.Hooks.SyncPersistentReaction()
+            end
+            local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+            if hDef and hDef.previewReactionId and pet and pet.stage ~= "egg" then
+                if ns.ShellUI and ns.ShellUI.TriggerReaction then
+                    ns.ShellUI.TriggerReaction(hDef.previewReactionId)
+                end
+                if ns.RoamUI and ns.RoamUI.TriggerReaction then
+                    ns.RoamUI.TriggerReaction(hDef.previewReactionId)
+                end
             end
             if ns.ShellUI then ns.ShellUI.Refresh() end
             if ns.RoamUI then ns.RoamUI.Refresh() end

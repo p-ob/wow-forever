@@ -234,7 +234,10 @@ do
         { id = "gear_hunter",        row = 17, size = 45, sideSize = 36 },
         { id = "gear_dualwield",     row = 18, size = 45, sideSize = 36 },
         { id = "gear_twohand",       row = 19, size = 37, sideSize = 33 },
-        { id = "firelord_helm",      row = 20, size = 42, sideSize = 35 },
+        { id = "firelord_helm",       row = 20, size = 42, sideSize = 35 },
+        { id = "pumpkin_hat",         row = 21, size = 38, sideSize = 31 },
+        { id = "brewfest_alpine_hat", row = 22, size = 40, sideSize = 33 },
+        { id = "lunar_dragon_crown",  row = 23, size = 42, sideSize = 35 },
     }
     for i = 1, #COS_ROWS do
         local c = COS_ROWS[i]
@@ -245,7 +248,7 @@ do
             sideCell = base + 1,
             backCell = base + 2,
             cols = 4,
-            rows = 21,
+            rows = 24,
             cellWidth = 64,
             cellHeight = 64,
             gutterPx = 2,
@@ -473,9 +476,12 @@ Assets.OVERLAY_CELLS = {
     toy_tonk = 73,
     toy_zeppelin = 74,
     toy_plush = 75,
+    holiday_candy_corn = 76,
+    holiday_pretzel = 77,
+    holiday_firework = 78,
 }
 
--- Register all 76 Storybook reaction, combat-helm, scene & companion-toy overlays (4x19 of 64x64, 2px gutters, Phase 3 #461, #436, #324).
+-- Register all 79 Storybook reaction, combat-helm, scene, holiday & companion-toy overlays (4x20 of 64x64, 2px gutters, Phase 3 #461, #436, #324, #325).
 -- Worn overlays (combat helms, swim snorkel, flight goggles, rowboat hull, Winter Veil hat) are stamped by
 -- art/process_storybook_overlays.ps1 to their socket's canonical contact rim (canonicalRim = true, #469).
 do
@@ -499,7 +505,7 @@ do
             texture = OV_TEX,
             cell = ovCell,
             cols = 4,
-            rows = 19,
+            rows = 20,
             cellWidth = 64,
             cellHeight = 64,
             gutterPx = 2,
@@ -1057,6 +1063,44 @@ Assets.REACTIONS = {
         overlayX = 0,
         overlayY = 24,
         overlaySize = 32,
+    },
+    holiday_brewfest = {
+        anim = "happy",
+        overlay = "holiday_pretzel",
+        motion = "hop",
+        fps = 6,
+        duration = 3.5,
+        priority = 20,
+        overlayMode = "corner",
+    },
+    holiday_hallows_end = {
+        anim = "emote",
+        overlay = "holiday_candy_corn",
+        motion = "hop",
+        fps = 6,
+        duration = 3.5,
+        priority = 20,
+        overlayMode = "corner",
+    },
+    holiday_lunar_festival = {
+        anim = "happy",
+        overlay = "holiday_firework",
+        overlayAlt = "sparkle",
+        motion = "victory_jump",
+        fps = 7,
+        duration = 4.0,
+        priority = 22,
+        overlayMode = "corner",
+    },
+    holiday_lunar_firework = {
+        anim = "happy",
+        overlay = "holiday_firework",
+        overlayAlt = "sparkle",
+        motion = "victory_jump",
+        fps = 7,
+        duration = 4.0,
+        priority = 22,
+        overlayMode = "corner",
     },
     hatch = { anim = "happy", overlay = "sparkle", motion = "victory_jump", fps = 8, duration = 5.5, priority = 65 },
     evolve = { anim = "happy", overlay = "star", motion = "victory_jump", fps = 8, duration = 5.5, priority = 65 },

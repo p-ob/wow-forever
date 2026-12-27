@@ -365,6 +365,13 @@ function Animator.Create(opts)
         if def.overlayAlt and frameIndex >= 3 then
             activeOverlayId = def.overlayAlt
         end
+        if reactionId == "eat" and self.stage ~= "egg" and ns.Assets and ns.Assets.GetActiveHoliday and ns.Assets.GetHolidayDef then
+            local activeHoliday = ns.Assets.GetActiveHoliday()
+            local hDef = activeHoliday and ns.Assets.GetHolidayDef(activeHoliday) or nil
+            if hDef and hDef.snackOverlay then
+                activeOverlayId = hDef.snackOverlay
+            end
+        end
 
         local overlayMode = def.overlayMode or "corner"
         local overlayX = def.overlayX or 0

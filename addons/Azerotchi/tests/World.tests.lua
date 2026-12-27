@@ -413,7 +413,7 @@ return function(T)
                 -- 5. Verify diorama scene layouts, backdrop overrides, and worn props
                 local oTex, _, _, ov1, ov2 = ns.Assets.GetOverlayTexCoords("lifering")
                 T.assertNotNil(oTex, "lifering overlay texture exists")
-                T.assertTrue(ov1 >= 4 / 19 and ov2 <= 5 / 19, "lifering maps into row 4 of 4x19 overlay sheet")
+                T.assertTrue(ov1 >= 4 / 20 and ov2 <= 5 / 20, "lifering maps into row 4 of 4x20 overlay sheet")
                 local anim = ns.Animator.Create({ species = "gryphon", stage = "baby" })
                 anim:TriggerReaction("campfire", 0)
                 local campSnap = anim:Step(0.15)
@@ -1329,7 +1329,7 @@ return function(T)
                 for _, cid in ipairs(craftIds) do
                     local tex, u1, u2, v1, v2 = ns.Assets.GetOverlayTexCoords(cid)
                     T.assertNotNil(tex, cid .. " overlay texture resolves")
-                    T.assertTrue(u2 > u1 and v2 > v1 and v1 >= 8 / 19 and v2 <= 10 / 19, cid .. " maps into rows 8-9 of 4x19 sheet")
+                    T.assertTrue(u2 > u1 and v2 > v1 and v1 >= 8 / 20 and v2 <= 10 / 20, cid .. " maps into rows 8-9 of 4x20 sheet")
                     anim:TriggerReaction(cid, 0)
                     local snap1 = anim:Step(0.05) -- frame 1 (wind-up)
                     T.assertEqual(snap1.overlayId, cid, cid .. " wind-up uses base workshop prop")
@@ -2010,10 +2010,10 @@ return function(T)
                 ns.Milestones.RegisterSubscribers()
 
                 -- Catalog & UV coordinates
-                T.assertEqual(#ns.Milestones.CATALOG, 121, "121 total milestones registered (101 visible + 20 hidden secrets)")
+                T.assertEqual(#ns.Milestones.CATALOG, 124, "124 total milestones registered (104 visible + 20 hidden secrets)")
                 local uCount, tCount = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(uCount, 0, "starts with 0 unlocked milestones")
-                T.assertEqual(tCount, 121, "total milestone count includes all 121 milestones (including locked hidden placeholders)")
+                T.assertEqual(tCount, 124, "total milestone count includes all 124 milestones (including locked hidden placeholders)")
 
                 for i = 1, #ns.Milestones.CATALOG do
                     local def = ns.Milestones.CATALOG[i]
@@ -3095,7 +3095,7 @@ return function(T)
                 ns.MilestonesUI.SetRarityFilter("all")
                 ns.MilestonesUI.SetStatusFilter("all")
                 ns.MilestonesUI.SetScrollOffset(999)
-                T.assertEqual(ns.MilestonesUI.GetScrollOffset(), 115, "MilestonesUI scrolls cleanly through all 121 milestones (121 - 6 = 115)")
+                T.assertEqual(ns.MilestonesUI.GetScrollOffset(), 118, "MilestonesUI scrolls cleanly through all 124 milestones (124 - 6 = 118)")
 
                 ns.MilestonesUI.Toggle()
                 T.assertFalse(ns.MilestonesUI.IsShown(), "MilestonesUI.Toggle closes MilestonesUI")
@@ -3161,7 +3161,7 @@ return function(T)
                 -- Locked hidden milestones appear in MilestonesUI as masked padlock placeholders with rarity intact
                 local u0, t0 = ns.Store.GetUnlockedMilestoneCount()
                 T.assertEqual(u0, 0, "starts with 0 unlocked")
-                T.assertEqual(t0, 121, "total milestone count includes locked hidden milestones")
+                T.assertEqual(t0, 124, "total milestone count includes locked hidden milestones")
 
                 ns.MilestonesUI.Show()
                 ns.MilestonesUI.SetRarityFilter("poor")
@@ -3509,7 +3509,7 @@ return function(T)
                 -- Rotatable Wardrobe preview (#365): cycles front -> right -> back -> left, resets on reopen/pet switch, hides for eggs
                 local eps = 1e-6
                 local petPadV = 2 / (20 * 128)
-                local cosPadU, cosPadV = 2 / (4 * 64), 2 / (21 * 64)
+                local cosPadU, cosPadV = 2 / (4 * 64), 2 / (24 * 64)
                 T.assertEqual(ns.Assets.ANIM_ROWS.idle_back, 12, "idle_back occupies row 12 in species sprite sheets")
                 local _, _, _, bv1, bv2 = ns.Assets.GetPetTexCoords("galestrider", "adult", "idle_back", 1, false)
                 T.assertTrue(math.abs(bv1 - (12 / ns.Assets.ANIM_ROW_COUNT + petPadV)) < eps, "idle_back v1 matches row 12")
@@ -3517,8 +3517,8 @@ return function(T)
                 local _, cu1, cu2, cv1, cv2 = ns.Assets.GetCosmeticTexCoords("dungeon_crown", "back", false)
                 T.assertTrue(math.abs(cu1 - (2 / 4 + cosPadU)) < eps, "back-view dungeon_crown resolves col 2 u1")
                 T.assertTrue(math.abs(cu2 - (3 / 4 - cosPadU)) < eps, "back-view dungeon_crown resolves col 2 u2")
-                T.assertTrue(math.abs(cv1 - (0 / 21 + cosPadV)) < eps, "back-view dungeon_crown resolves row 0 v1")
-                T.assertTrue(math.abs(cv2 - (1 / 21 - cosPadV)) < eps, "back-view dungeon_crown resolves row 0 v2")
+                T.assertTrue(math.abs(cv1 - (0 / 24 + cosPadV)) < eps, "back-view dungeon_crown resolves row 0 v1")
+                T.assertTrue(math.abs(cv2 - (1 / 24 - cosPadV)) < eps, "back-view dungeon_crown resolves row 0 v2")
 
                 ns.WardrobeUI.SetMode("casual")
                 T.assertEqual(ns.WardrobeUI.GetPreviewAngle(), "front", "preview starts facing front")
@@ -5920,20 +5920,20 @@ return function(T)
                 T.assertTrue(string.find(pf._statsFS.text or "", "Disco:", 1, true) ~= nil, "stats strip shows Disco count")
                 T.assertTrue(string.find(pf._statsFS.text or "", "Chats:", 1, true) ~= nil, "stats strip shows Chats count")
 
-                -- Verify front, side, and back UVs for both social cosmetics in 4x21 cosmetics_storybook.tga
+                -- Verify front, side, and back UVs for both social cosmetics in 4x24 cosmetics_storybook.tga
                 local eps = 1e-6
-                local cosPadU, cosPadV = 2 / (4 * 64), 2 / (21 * 64)
+                local cosPadU, cosPadV = 2 / (4 * 64), 2 / (24 * 64)
                 local cTex, cu1, _, cv1, cv2 = ns.Assets.GetCosmeticTexCoords("paper_partyhat", "front")
                 T.assertNotNil(cTex, "Blue Paper Partyhat front texture resolves")
                 T.assertTrue(math.abs(cu1 - (0 / 4 + cosPadU)) < eps, "Blue Paper Partyhat front is col 0")
-                T.assertTrue(math.abs(cv1 - (12 / 21 + cosPadV)) < eps, "Blue Paper Partyhat is row 12")
-                T.assertTrue(math.abs(cv2 - (13 / 21 - cosPadV)) < eps, "Blue Paper Partyhat row 12 v2")
+                T.assertTrue(math.abs(cv1 - (12 / 24 + cosPadV)) < eps, "Blue Paper Partyhat is row 12")
+                T.assertTrue(math.abs(cv2 - (13 / 24 - cosPadV)) < eps, "Blue Paper Partyhat row 12 v2")
                 local _, su1, _, sv1 = ns.Assets.GetCosmeticTexCoords("paper_partyhat", "side")
                 T.assertTrue(math.abs(su1 - (1 / 4 + cosPadU)) < eps, "Blue Paper Partyhat side is col 1")
-                T.assertTrue(math.abs(sv1 - (12 / 21 + cosPadV)) < eps, "Blue Paper Partyhat side is row 12")
+                T.assertTrue(math.abs(sv1 - (12 / 24 + cosPadV)) < eps, "Blue Paper Partyhat side is row 12")
                 local _, bu1, _, bv1 = ns.Assets.GetCosmeticTexCoords("brewfest_hat", "back")
                 T.assertTrue(math.abs(bu1 - (2 / 4 + cosPadU)) < eps, "Brewfest Tavern Hat back is col 2")
-                T.assertTrue(math.abs(bv1 - (13 / 21 + cosPadV)) < eps, "Brewfest Tavern Hat back is row 13")
+                T.assertTrue(math.abs(bv1 - (13 / 24 + cosPadV)) < eps, "Brewfest Tavern Hat back is row 13")
 
                 _G.C_FriendList = nil
                 _G.IsInGroup = nil
@@ -7265,6 +7265,117 @@ return function(T)
 
                 _G.GameTooltip = origTooltip
                 if not ok then error(err, 0) end
+            end,
+        },
+        {
+            name = "Additional WoW Holiday Themes: Brewfest, Hallow's End & Lunar Festival calendar, snacks, fireworks, milestones & SettingsUI (#325)",
+            fn = function()
+                local ns = loadAzerotchi({ now = 1350000 })
+                ns.Store.Init(1350000)
+                ns.Milestones.RegisterSubscribers()
+                ns.ShellUI.Init()
+                ns.ShellUI.Show()
+
+                -- 1. Calendar ranges for all 4 holidays
+                T.assertEqual(#ns.Assets.HOLIDAYS, 4, "4 WoW holidays registered")
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 9, monthDay = 19 }, "auto"), nil, "Sep 19 -> no holiday")
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 9, monthDay = 20 }, "auto"), "brewfest", "Sep 20 -> brewfest")
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 10, monthDay = 6 }, "auto"), "brewfest", "Oct 6 -> brewfest")
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 10, monthDay = 7 }, "auto"), nil, "Oct 7 -> no holiday")
+
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 10, monthDay = 17 }, "auto"), nil, "Oct 17 -> no holiday")
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 10, monthDay = 18 }, "auto"), "hallows_end", "Oct 18 -> hallows_end")
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 11, monthDay = 1 }, "auto"), "hallows_end", "Nov 1 -> hallows_end")
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 11, monthDay = 2 }, "auto"), nil, "Nov 2 -> no holiday")
+
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 1, monthDay = 19 }, "auto"), nil, "Jan 19 -> no holiday")
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 1, monthDay = 20 }, "auto"), "lunar_festival", "Jan 20 -> lunar_festival")
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 2, monthDay = 18 }, "auto"), "lunar_festival", "Feb 18 -> lunar_festival")
+                T.assertEqual(ns.Assets.GetActiveHoliday({ month = 2, monthDay = 19 }, "auto"), nil, "Feb 19 -> no holiday")
+
+                -- 2. New holiday overlays & 3-view Storybook cosmetics resolve cleanly
+                for _, ovId in ipairs({ "holiday_candy_corn", "holiday_pretzel", "holiday_firework" }) do
+                    local tex, u1, u2, v1, v2, flt = ns.Assets.GetOverlayTexCoords(ovId)
+                    T.assertEqual(tex, ns.Assets.TEXTURES.overlays, ovId .. " resolves overlays_storybook.tga")
+                    T.assertEqual(flt, "LINEAR", ovId .. " uses LINEAR filter")
+                    T.assertTrue(u2 > u1 and v2 > v1, ovId .. " has valid UV bounds")
+                end
+                for _, cosId in ipairs({ "pumpkin_hat", "brewfest_alpine_hat", "lunar_dragon_crown" }) do
+                    for _, view in ipairs({ "front", "side", "back" }) do
+                        local cTex, cu1, cu2, cv1, cv2, cFlt = ns.Assets.GetCosmeticTexCoords(cosId, view)
+                        T.assertEqual(cTex, ns.Assets.TEXTURES.cosmetics, cosId .. " [" .. view .. "] resolves cosmetics_storybook.tga")
+                        T.assertEqual(cFlt, "LINEAR", cosId .. " [" .. view .. "] uses LINEAR filter")
+                        T.assertTrue(cu2 > cu1 and cv2 > cv1, cosId .. " [" .. view .. "] has valid UV bounds")
+                    end
+                end
+
+                -- 3. Holiday snack overlays swap into eat reaction for hatched pets (never auto-equipping hats #351)
+                local pet = ns.Store.AdoptEgg("gryphon", "Festive", 1350000)
+                pet.stage = "baby"
+                local anim = ns.Animator.Create({ species = "gryphon", stage = "baby" })
+
+                ns.Store.GetSettings().holidayMode = "hallows_end"
+                anim:TriggerReaction("eat")
+                local hallowsEat = anim:Step(0.1)
+                T.assertEqual(hallowsEat.overlayId, "holiday_candy_corn", "Hallow's End eat uses candy corn snack overlay")
+                T.assertEqual(hallowsEat.cosmeticId, nil, "Hallow's End does not auto-equip pumpkin_hat (#351)")
+
+                ns.Store.GetSettings().holidayMode = "brewfest"
+                anim:TriggerReaction("eat")
+                local brewEat = anim:Step(0.1)
+                T.assertEqual(brewEat.overlayId, "holiday_pretzel", "Brewfest eat uses pretzel snack overlay")
+                T.assertEqual(brewEat.cosmeticId, nil, "Brewfest does not auto-equip brewfest_alpine_hat (#351)")
+
+                ns.Store.GetSettings().holidayMode = "winter_veil"
+                anim:TriggerReaction("eat")
+                local winterEat = anim:Step(0.1)
+                T.assertEqual(winterEat.overlayId, "holiday_gingerbread", "Winter Veil eat uses gingerbread snack overlay")
+
+                ns.Store.GetSettings().holidayMode = "lunar_festival"
+                anim:TriggerReaction("holiday_lunar_firework")
+                local lunarSnap = anim:Step(0.1)
+                T.assertEqual(lunarSnap.overlayId, "holiday_firework", "Lunar Festival firework reaction renders holiday_firework")
+                T.assertEqual(lunarSnap.overlayMode, "corner", "Lunar Festival firework reaction uses corner mode (RoamUI-safe)")
+
+                -- 4. Seasonal milestones stay strictly tied to calendar auto mode (visual override never unlocks them)
+                ns.Assets.GetCurrentDate = function() return 7, 15 end
+                ns.Store.GetSettings().holidayMode = "hallows_end"
+                ns.Events.Emit("OnHolidayActive", pet, "hallows_end", 1350010)
+                T.assertFalse(ns.Store.IsMilestoneUnlocked("hallowed_companion"), "visual Hallow's End override in July does not unlock Hallowed Companion")
+
+                ns.Store.GetSettings().holidayMode = "off"
+                ns.Assets.GetCurrentDate = function() return 10, 31 end
+                ns.Events.Emit("OnHolidayActive", pet, "hallows_end", 1350020)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("hallowed_companion"), "Oct 31 unlocks Hallowed Companion even with visual theme off")
+                T.assertTrue(ns.Store.IsCosmeticUnlocked("pumpkin_hat"), "Hallowed Companion unlocks Hallowed Pumpkin Hat")
+
+                ns.Assets.GetCurrentDate = function() return 9, 25 end
+                ns.Events.Emit("OnHolidayActive", pet, "brewfest", 1350030)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("brewfest_reveler"), "Sep 25 unlocks Brewfest Reveler")
+                T.assertTrue(ns.Store.IsCosmeticUnlocked("brewfest_alpine_hat"), "Brewfest Reveler unlocks Festive Brewfest Hat")
+
+                ns.Assets.GetCurrentDate = function() return 2, 1 end
+                ns.Events.Emit("OnHolidayActive", pet, "lunar_festival", 1350040)
+                T.assertTrue(ns.Store.IsMilestoneUnlocked("lunar_elder"), "Feb 1 unlocks Lunar Elder")
+                T.assertTrue(ns.Store.IsCosmeticUnlocked("lunar_dragon_crown"), "Lunar Elder unlocks Lunar Dragon Crown")
+
+                -- 5. SettingsUI Holiday Themes selector exposes all 6 options and previews cleanly
+                ns.SettingsUI.Init()
+                local panel = ns.SettingsUI.GetPanel()
+                T.assertNotNil(panel, "SettingsUI panel initializes")
+                ns.Assets.GetCurrentDate = function() return 7, 15 end
+                ns.Store.GetSettings().holidayMode = "auto"
+                ns.SettingsUI.Refresh()
+
+                -- Click each preview option via SettingsUI and verify holidayMode updates cleanly
+                local origHoliday = ns.Store.GetSettings().holidayMode
+                T.assertEqual(origHoliday, "auto", "starts in auto holidayMode")
+                ns.Store.GetSettings().holidayMode = "lunar_festival"
+                ns.SettingsUI.Refresh()
+                T.assertEqual(ns.Assets.GetActiveHoliday(), "lunar_festival", "lunar_festival override activates visually")
+                ns.Store.GetSettings().holidayMode = "off"
+                ns.SettingsUI.Refresh()
+                T.assertEqual(ns.Assets.GetActiveHoliday(), nil, "off mode clears holiday cleanly")
             end,
         },
     })

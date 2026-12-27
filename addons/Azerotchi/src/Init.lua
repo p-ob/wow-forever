@@ -464,6 +464,9 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
                 if hDef and hDef.soundCue and ns.Sound then
                     ns.Sound.Play(hDef.soundCue)
                 end
+                if hDef and hDef.fireworkOverlay and pet.stage ~= "egg" and ns.ShellUI and ns.ShellUI.TriggerReaction then
+                    ns.ShellUI.TriggerReaction(hDef.reactionId)
+                end
                 local calendarHolidayId = ns.Assets.GetActiveHoliday(nil, "auto")
                 if calendarHolidayId and ns.Events then
                     ns.Events.Emit(EV.ON_HOLIDAY_ACTIVE, pet, calendarHolidayId, loginNow)
