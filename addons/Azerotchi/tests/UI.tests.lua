@@ -588,6 +588,78 @@ return function(T)
                 ns.RoamUI.Step(0.70)
                 T.assertEqual(ns.RoamUI.GetCurrentPerchId(), "chat", "auto-dodged onto unobstructed chat perch")
 
+                -- 5. Unreadable GetBottom() on an obstacle is rejected (never invents a rect down to y=0)
+                local brokenBottomFrame = {
+                    IsVisible = function() return true end,
+                    GetLeft = function() return 0 end,
+                    GetRight = function() return 400 end,
+                    GetBottom = function() error("secret") end,
+                    GetTop = function() return 500 end,
+                    GetEffectiveScale = function() return 1.0 end,
+                    GetNumRegions = function() return 1 end,
+                }
+                _G.UIParent.GetChildren = function()
+                    return actionBar, chatFrame, brokenBottomFrame
+                end
+                local perchesWithBroken = ns.RoamUI.DiscoverPerches()
+                T.assertEqual(perchesWithBroken[2].id, "chat", "broken GetBottom obstacle is rejected and does not block chat")
+
+                -- 6. Visible descendants extending past their parent's bounds (e.g. Hub tabs) and
+                --    children inside skipped full-screen containers are detected as obstacles
+                local overflowingTab = {
+                    IsVisible = function() return true end,
+                    GetLeft = function() return 620 end,
+                    GetRight = function() return 656 end,
+                    GetBottom = function() return 60 end,
+                    GetTop = function() return 96 end,
+                    GetEffectiveScale = function() return 1.0 end,
+                    GetNumRegions = function() return 1 end,
+                }
+                addonBar.GetChildren = function()
+                    return overflowingTab
+                end
+                local childInsideFullOverlay = {
+                    IsVisible = function() return true end,
+                    GetLeft = function() return 20 end,
+                    GetRight = function() return 340 end,
+                    GetBottom = function() return 285 end,
+                    GetTop = function() return 360 end,
+                    GetEffectiveScale = function() return 1.0 end,
+                    GetNumRegions = function() return 1 end,
+                }
+                fullOverlay.GetChildren = function()
+                    return childInsideFullOverlay
+                end
+                _G.UIParent.GetChildren = function()
+                    return actionBar, chatFrame, addonBar, fullOverlay
+                end
+                local perchesWithChildren = ns.RoamUI.DiscoverPerches()
+                T.assertEqual(perchesWithChildren[1].id, "actionbar", "actionbar still has clear right span")
+                T.assertTrue(
+                    perchesWithChildren[1].minX >= 684,
+                    "overflowing child tab extends carved exclusion (" .. tostring(perchesWithChildren[1].minX) .. ")"
+                )
+                T.assertEqual(perchesWithChildren[2].id, "bottom", "chat blocked by visible child inside full-screen container")
+
+                -- 7. When all real perches AND the entire bottom band are obstructed, recall back to shell
+                local totalBlocker = {
+                    IsVisible = function() return true end,
+                    GetLeft = function() return 0 end,
+                    GetRight = function() return 1280 end,
+                    GetBottom = function() return 20 end,
+                    GetTop = function() return 400 end,
+                    GetEffectiveScale = function() return 1.0 end,
+                    GetNumRegions = function() return 2 end,
+                }
+                _G.UIParent.GetChildren = function()
+                    return actionBar, chatFrame, totalBlocker
+                end
+                ns.RoamUI.Step(0.55)
+                T.assertFalse(ns.RoamUI.IsUncontained(), "recalls companion to shell when no unobstructed perch exists")
+                local okBlocked, reasonBlocked = ns.RoamUI.LetOut(false)
+                T.assertFalse(okBlocked, "LetOut refuses when every perch is obstructed")
+                T.assertEqual(reasonBlocked, "obstructed", "LetOut reports obstructed reason")
+
                 _G.MainActionBar = prevMainActionBar
                 _G.SquawkerMainFrame = prevChat
                 _G.PlayerFrame = prevPlayer

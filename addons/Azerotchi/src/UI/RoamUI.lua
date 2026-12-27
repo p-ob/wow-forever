@@ -20,6 +20,8 @@ local MIN_CLEAR_WALK_SPAN = 24
 local PET_CLEAR_HALF_W = 28
 local PET_CLEAR_HEIGHT = 56
 local PET_CLEAR_Y_EPS = 4
+local MAX_OBSTACLE_SCAN_DEPTH = 3
+local MAX_OBSTACLE_SCAN_NODES = 250
 local FALLBACK_Y = 34
 
 local PERCH_SOURCES = {
@@ -126,8 +128,9 @@ end
 ---@param uiW number
 ---@param uiH number
 ---@param uiScale number
+---@param requireBottom? boolean
 ---@return number? x1, number? x2, number? y1, number? y2
-local function measureFrameRect(f, uiW, uiH, uiScale)
+local function measureFrameRect(f, uiW, uiH, uiScale, requireBottom)
     if type(f) ~= "table" then
         return nil, nil, nil, nil
     end
@@ -161,9 +164,12 @@ local function measureFrameRect(f, uiW, uiH, uiScale)
     local bottom = 0
     if type(f.GetBottom) == "function" then
         local okB, b = pcall(f.GetBottom, f)
-        if okB and isSafeNumber(b) then
-            bottom = b
+        if not okB or not isSafeNumber(b) then
+            return nil, nil, nil, nil
         end
+        bottom = b
+    elseif requireBottom then
+        return nil, nil, nil, nil
     end
 
     local fScale = uiScale
@@ -213,7 +219,8 @@ end
 
 ---@alias AzerotchiUIObstacle { frame: table, x1: number, x2: number, y1: number, y2: number }
 
----Collects visible top-level UIParent child rectangles that could obstruct a roaming companion.
+---Collects visible UIParent descendant rectangles (bounded depth & node budget) that could
+---obstruct a roaming companion, including controls extending beyond their parent's bounds.
 ---@param uiW number
 ---@param uiH number
 ---@param uiScale number
@@ -224,96 +231,141 @@ local function collectVisibleUIObstacles(uiW, uiH, uiScale)
     if not UIParent or type(UIParent.GetChildren) ~= "function" then
         return obstacles
     end
-    local okC, children = pcall(function()
-        return { UIParent:GetChildren() }
-    end)
-    if not okC or type(children) ~= "table" then
-        return obstacles
-    end
 
-    for i = 1, #children do
-        local f = children[i]
-        if type(f) == "table" and f ~= roamFrame then
-            local skip = false
-            if type(f.IsForbidden) == "function" then
-                local okF, forbidden = pcall(f.IsForbidden, f)
-                if not okF or forbidden then
-                    skip = true
-                end
+    local visited = 0
+
+    ---@param parent any
+    ---@param depth integer
+    ---@param ancestorRect AzerotchiUIObstacle?
+    local function scanChildren(parent, depth, ancestorRect)
+        if depth > MAX_OBSTACLE_SCAN_DEPTH or visited >= MAX_OBSTACLE_SCAN_NODES then
+            return
+        end
+        if type(parent) ~= "table" or type(parent.GetChildren) ~= "function" then
+            return
+        end
+        local okC, children = pcall(function()
+            return { parent:GetChildren() }
+        end)
+        if not okC or type(children) ~= "table" then
+            return
+        end
+
+        for i = 1, #children do
+            if visited >= MAX_OBSTACLE_SCAN_NODES then
+                return
             end
-            if not skip and type(f.GetFrameStrata) == "function" then
-                local okSt, strata = pcall(f.GetFrameStrata, f)
-                if okSt and strata == "TOOLTIP" then
-                    skip = true
-                end
-            end
-            if not skip and type(f.GetName) == "function" then
-                local okN, name = pcall(f.GetName, f)
-                if okN and not (type(issecretvalue) == "function" and issecretvalue(name)) and type(name) == "string" then
-                    if name == "AzerotchiRoamFrame" or name:find("Tooltip", 1, true) then
-                        skip = true
+            local f = children[i]
+            if type(f) == "table" and f ~= roamFrame then
+                local skipSubtree = false
+                if type(f.IsForbidden) == "function" then
+                    local okF, forbidden = pcall(f.IsForbidden, f)
+                    if not okF or forbidden then
+                        skipSubtree = true
                     end
                 end
-            end
-            if not skip and type(f.GetEffectiveAlpha) == "function" then
-                local okA, alpha = pcall(f.GetEffectiveAlpha, f)
-                if okA and isSafeNumber(alpha) and alpha <= 0.05 then
-                    skip = true
-                end
-            elseif not skip and type(f.GetAlpha) == "function" then
-                local okA, alpha = pcall(f.GetAlpha, f)
-                if okA and isSafeNumber(alpha) and alpha <= 0.05 then
-                    skip = true
-                end
-            end
-            if not skip then
-                -- Skip empty non-interactive event/layout frames that have no regions or children.
-                local hasRegions = true
-                local hasChildren = true
-                if type(f.GetNumRegions) == "function" then
-                    local okNR, nr = pcall(f.GetNumRegions, f)
-                    if okNR and isSafeNumber(nr) then
-                        hasRegions = nr > 0
-                    end
-                end
-                if type(f.GetNumChildren) == "function" then
-                    local okNC, nc = pcall(f.GetNumChildren, f)
-                    if okNC and isSafeNumber(nc) then
-                        hasChildren = nc > 0
-                    end
-                end
-                if not hasRegions and not hasChildren then
-                    local mouseEnabled = false
-                    if type(f.IsMouseEnabled) == "function" then
-                        local okM, m = pcall(f.IsMouseEnabled, f)
-                        if okM and m == true then
-                            mouseEnabled = true
+                if not skipSubtree then
+                    if type(f.IsVisible) == "function" then
+                        local okV, visible = pcall(f.IsVisible, f)
+                        if not okV or visible ~= true then
+                            skipSubtree = true
+                        end
+                    elseif type(f.IsShown) == "function" then
+                        local okS, shown = pcall(f.IsShown, f)
+                        if not okS or shown ~= true then
+                            skipSubtree = true
                         end
                     end
-                    if not mouseEnabled then
-                        skip = true
+                end
+                if not skipSubtree and type(f.GetFrameStrata) == "function" then
+                    local okSt, strata = pcall(f.GetFrameStrata, f)
+                    if okSt and strata == "TOOLTIP" then
+                        skipSubtree = true
                     end
                 end
-            end
-            if not skip then
-                local x1, x2, y1, y2 = measureFrameRect(f, uiW, uiH, uiScale)
-                if x1 and x2 and y1 and y2 then
-                    local w = x2 - x1
-                    local h = y2 - y1
-                    -- Ignore tiny anchors and full-screen layout/overlay containers.
-                    if w >= 12 and h >= 12 and not (w >= uiW * 0.85 and h >= uiH * 0.70) then
-                        obstacles[#obstacles + 1] = {
-                            frame = f,
-                            x1 = x1,
-                            x2 = x2,
-                            y1 = y1,
-                            y2 = y2,
-                        }
+                if not skipSubtree and type(f.GetName) == "function" then
+                    local okN, name = pcall(f.GetName, f)
+                    if okN and not (type(issecretvalue) == "function" and issecretvalue(name)) and type(name) == "string" then
+                        if name == "AzerotchiRoamFrame" or name:find("Tooltip", 1, true) then
+                            skipSubtree = true
+                        end
+                    end
+                end
+                if not skipSubtree and type(f.GetEffectiveAlpha) == "function" then
+                    local okA, alpha = pcall(f.GetEffectiveAlpha, f)
+                    if okA and isSafeNumber(alpha) and alpha <= 0.05 then
+                        skipSubtree = true
+                    end
+                elseif not skipSubtree and type(f.GetAlpha) == "function" then
+                    local okA, alpha = pcall(f.GetAlpha, f)
+                    if okA and isSafeNumber(alpha) and alpha <= 0.05 then
+                        skipSubtree = true
+                    end
+                end
+
+                if not skipSubtree then
+                    visited = visited + 1
+                    local nextAncestor = ancestorRect
+
+                    -- Check whether this frame itself is a visible/interactive visual obstacle.
+                    local hasRegions = true
+                    local hasChildren = true
+                    if type(f.GetNumRegions) == "function" then
+                        local okNR, nr = pcall(f.GetNumRegions, f)
+                        if okNR and isSafeNumber(nr) then
+                            hasRegions = nr > 0
+                        end
+                    end
+                    if type(f.GetNumChildren) == "function" then
+                        local okNC, nc = pcall(f.GetNumChildren, f)
+                        if okNC and isSafeNumber(nc) then
+                            hasChildren = nc > 0
+                        end
+                    end
+                    local isVisual = hasRegions or hasChildren
+                    if not isVisual and type(f.IsMouseEnabled) == "function" then
+                        local okM, m = pcall(f.IsMouseEnabled, f)
+                        if okM and m == true then
+                            isVisual = true
+                        end
+                    end
+
+                    if isVisual then
+                        local x1, x2, y1, y2 = measureFrameRect(f, uiW, uiH, uiScale, true)
+                        if x1 and x2 and y1 and y2 then
+                            local w = x2 - x1
+                            local h = y2 - y1
+                            -- Ignore tiny anchors and full-screen layout/overlay containers (still recurse into their children).
+                            if w >= 12 and h >= 12 and not (w >= uiW * 0.85 and h >= uiH * 0.70) then
+                                local contained = ancestorRect ~= nil
+                                    and x1 >= ancestorRect.x1
+                                    and x2 <= ancestorRect.x2
+                                    and y1 >= ancestorRect.y1
+                                    and y2 <= ancestorRect.y2
+                                if not contained then
+                                    local rect = {
+                                        frame = f,
+                                        x1 = x1,
+                                        x2 = x2,
+                                        y1 = y1,
+                                        y2 = y2,
+                                    }
+                                    obstacles[#obstacles + 1] = rect
+                                    nextAncestor = rect
+                                end
+                            end
+                        end
+                    end
+
+                    if depth < MAX_OBSTACLE_SCAN_DEPTH and type(f.GetChildren) == "function" then
+                        scanChildren(f, depth + 1, nextAncestor)
                     end
                 end
             end
         end
     end
+
+    scanChildren(UIParent, 1, nil)
     return obstacles
 end
 
@@ -433,28 +485,37 @@ function RoamUI.DiscoverPerches()
         end
     end
 
-    -- Always include Screen Bottom as a safe fallback perch (used only when no real perches exist
-    -- or when the player explicitly selects "Screen Bottom" in Settings).
+    -- Always include Screen Bottom as a fallback perch (used only when no real perches exist
+    -- or when the player explicitly selects "Screen Bottom" in Settings). If the center bottom
+    -- band is blocked, search the full screen bottom width before marking it obstructed.
     local botMinX = math.max(36, (uiW * 0.5) - 260)
     local botMaxX = math.min(uiW - 36, (uiW * 0.5) + 260)
     local clearBotMinX, clearBotMaxX = findClearWalkSpan(botMinX, botMaxX, FALLBACK_Y, obstacles, nil)
+    if not (clearBotMinX and clearBotMaxX) then
+        clearBotMinX, clearBotMaxX = findClearWalkSpan(36, uiW - 36, FALLBACK_Y, obstacles, nil)
+    end
+    local bottomObstructed = not (clearBotMinX and clearBotMaxX)
     found[#found + 1] = {
         id = "bottom",
         label = "Screen Bottom",
         minX = clearBotMinX or botMinX,
         maxX = clearBotMaxX or botMaxX,
         y = FALLBACK_Y,
+        obstructed = bottomObstructed or nil,
     }
     return found
 end
 
 ---@param perches AzerotchiPerch[]
 ---@param desiredId? string
----@return AzerotchiPerch
+---@return AzerotchiPerch?
 local function selectTargetPerch(perches, desiredId)
     if desiredId then
         for i = 1, #perches do
             if perches[i].id == desiredId then
+                if perches[i].obstructed then
+                    return nil
+                end
                 return perches[i]
             end
         end
@@ -462,7 +523,11 @@ local function selectTargetPerch(perches, desiredId)
 
     local mode = ns.Store.GetSettings().roamPerch or "multi"
     if mode == "bottom" then
-        return perches[#perches]
+        local bot = perches[#perches]
+        if bot and bot.obstructed then
+            return nil
+        end
+        return bot
     end
     if mode == "actionbar" then
         for i = 1, #perches do
@@ -470,7 +535,11 @@ local function selectTargetPerch(perches, desiredId)
                 return perches[i]
             end
         end
-        return perches[1]
+        local fallback = perches[1]
+        if fallback and fallback.obstructed then
+            return nil
+        end
+        return fallback
     end
 
     -- "multi" (Explore UI): rotate only among discovered real UI perches so the pet never drops
@@ -482,7 +551,11 @@ local function selectTargetPerch(perches, desiredId)
         end
     end
     if #realPerches == 0 then
-        return perches[#perches]
+        local bot = perches[#perches]
+        if bot and bot.obstructed then
+            return nil
+        end
+        return bot
     end
 
     local curId = state.currentPerch and state.currentPerch.id or nil
@@ -789,6 +862,9 @@ function RoamUI.LetOut(manual)
 
     local perches = RoamUI.DiscoverPerches()
     local initialPerch = selectTargetPerch(perches, nil)
+    if not initialPerch then
+        return false, "obstructed"
+    end
     state.currentPerch = initialPerch
     state.posX = (initialPerch.minX + initialPerch.maxX) * 0.5
     state.posY = initialPerch.y
@@ -909,7 +985,7 @@ function RoamUI.Contain(reason, now)
     end
     if reason == "combat" or reason == "dead" then
         state.calmSince = nil
-    elseif reason == "manual" or reason == "instance" or reason == "setting" or reason == "cinematic" then
+    elseif reason == "manual" or reason == "instance" or reason == "setting" or reason == "cinematic" or reason == "obstructed" then
         state.calmSince = now or ns.Store.Now()
     end
     if wasOut then
@@ -1268,13 +1344,16 @@ function RoamUI.Step(dt)
                 break
             end
         end
-        if refreshed then
+        if refreshed and not refreshed.obstructed then
             state.currentPerch = refreshed
             state.posX = ns.Sim.Clamp(state.posX, refreshed.minX, refreshed.maxX)
             state.posY = refreshed.y
             applyRoamPosition()
         else
-            RoamUI.HopToPerch()
+            if not RoamUI.HopToPerch() then
+                RoamUI.Contain("obstructed")
+                return
+            end
             animator:Advance(dt)
             animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24, nil, cosmeticTex)
             return
