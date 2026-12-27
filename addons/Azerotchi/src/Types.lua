@@ -865,6 +865,8 @@ AzerotchiDB = nil
 ---@field SetPage fun(page: integer)
 ---@field GetPage fun(): integer
 ---@field StepPlaypen fun(dt: number)
+---@field TriggerPlaypenGreeting fun(idxA: integer, idxB: integer, iconId?: AzerotchiOverlayId): boolean
+---@field TriggerPlaypenToy fun(idx: integer, toyId?: AzerotchiToyId): boolean
 ---@field Refresh fun()
 ---@field Show fun()
 ---@field Hide fun()

@@ -15,6 +15,20 @@ local PLAYPEN_W = 452
 local PLAYPEN_H = 132
 -- Rendered Daycare actor sprite size; worn gear is projected from the 64px reference (#469)
 local PLAYPEN_SPRITE_PX = 38
+-- Ambient Daycare playpen pet-to-pet & toy interaction tuning (#503)
+local PLAYPEN_GREET_DIST_X = 46
+local PLAYPEN_GREET_DIST_Y = 18
+local PLAYPEN_GREET_DURATION = 2.4
+local PLAYPEN_GREET_COOLDOWN = 8.0
+local PLAYPEN_GREET_MISS_COOLDOWN = 2.5
+local PLAYPEN_GREET_CHANCE = 0.55
+local PLAYPEN_TOY_DURATION = 4.2
+local PLAYPEN_TOY_COOLDOWN = 12.0
+local PLAYPEN_TOY_CHANCE = 0.30
+local PLAYPEN_MAX_CONCURRENT_TOYS = 2
+local PLAYPEN_FADE_TAIL_SEC = 0.45
+---@type AzerotchiOverlayId[]
+local PLAYPEN_SOCIAL_ICONS = { "heart", "music", "sparkle", "wave", "star" }
 ---@type AzerotchiPaperdollPlacement
 ---@diagnostic disable-next-line: missing-fields
 local playpenPlacement = {}
@@ -178,7 +192,51 @@ local function showPlaypenActorTooltip(actor)
     else
         GameTooltip:AddLine("Visiting from " .. shortCharName(pet.ownerChar), 0.60, 0.78, 0.95, true)
     end
+    if actor.behavior == "toy" and actor.activeToyId and ns.Assets and ns.Assets.GetToyDef then
+        local tDef = ns.Assets.GetToyDef(actor.activeToyId)
+        if tDef and tDef.name then
+            GameTooltip:AddLine("Playing with " .. tDef.name, 1.0, 0.86, 0.42, true)
+        end
+    end
     GameTooltip:Show()
+end
+
+---@param actor table
+---@param resetBehavior? boolean
+local function clearActorInteraction(actor, resetBehavior)
+    if not actor then
+        return
+    end
+    actor.greetIcon = nil
+    actor.greetPartnerId = nil
+    actor.activeToyId = nil
+    actor.interactionElapsed = 0
+    actor.interactionDuration = 0
+    if actor.bubbleTex then
+        if actor.bubbleTex.SetAlpha then actor.bubbleTex:SetAlpha(1) end
+        actor.bubbleTex:Hide()
+    end
+    if actor.toyTex then
+        if actor.toyTex.SetAlpha then actor.toyTex:SetAlpha(1) end
+        actor.toyTex:Hide()
+    end
+    if resetBehavior and (actor.behavior == "greet" or actor.behavior == "toy") then
+        local isEgg = (actor.pet and actor.pet.stage == "egg")
+        actor.behavior = isEgg and "idle" or "wander"
+        actor.hopY = 0
+    end
+end
+
+---@return integer
+local function countActivePlaypenToys()
+    local count = 0
+    for i = 1, #playpenActors do
+        local a = playpenActors[i]
+        if a and a.pet and a.behavior == "toy" and a.activeToyId ~= nil then
+            count = count + 1
+        end
+    end
+    return count
 end
 
 ---@param parent any
@@ -198,10 +256,22 @@ local function createPlaypenActor(parent, index)
     cosTex:SetPoint("CENTER", tex, "CENTER", 0, 10)
     cosTex:Hide()
 
+    local bubbleTex = btn:CreateTexture(nil, "OVERLAY")
+    bubbleTex:SetSize(16, 16)
+    bubbleTex:SetPoint("CENTER", tex, "CENTER", 0, 22)
+    bubbleTex:Hide()
+
+    local toyTex = btn:CreateTexture(nil, "OVERLAY")
+    toyTex:SetSize(18, 18)
+    toyTex:SetPoint("CENTER", tex, "CENTER", 16, -6)
+    toyTex:Hide()
+
     local actor = {
         btn = btn,
         tex = tex,
         cosTex = cosTex,
+        bubbleTex = bubbleTex,
+        toyTex = toyTex,
         pet = nil,
         petId = nil,
         isMine = false,
@@ -213,6 +283,13 @@ local function createPlaypenActor(parent, index)
         behaviorTimer = 2.0 + (index * 0.7),
         animAccum = 0,
         animFrame = 1,
+        socialCooldown = 2.0 + (index * 0.5),
+        toyCooldown = 3.0 + (index * 0.6),
+        interactionElapsed = 0,
+        interactionDuration = 0,
+        greetIcon = nil,
+        greetPartnerId = nil,
+        activeToyId = nil,
     }
 
     btn:SetScript("OnEnter", function()
@@ -245,6 +322,18 @@ local function updatePlaypenActorVisual(actor)
             state = "sleep"
         elseif actor.behavior == "hop" then
             state = "happy"
+        elseif actor.behavior == "greet" then
+            state = "walk_side"
+            flipX = (actor.dir < 0)
+        elseif actor.behavior == "toy" then
+            if actor.activeToyId == "target_dummy" then
+                state = "work_side"
+                flipX = (actor.dir < 0)
+            elseif actor.activeToyId == "arcane_sparkler" then
+                state = "dance"
+            else
+                state = "happy"
+            end
         else
             state = "walk_side"
             flipX = (actor.dir < 0)
@@ -257,7 +346,7 @@ local function updatePlaypenActorVisual(actor)
     local eqId = (not isEgg) and pet.equippedCosmetic or nil
     if eqId and ns.Store.IsCosmeticUnlocked(eqId) and ns.Milestones and ns.Milestones.GetCosmeticDef then
         local cDef = ns.Milestones.GetCosmeticDef(eqId)
-        local isSide = (state == "walk_side")
+        local isSide = (state == "walk_side" or state == "work_side")
         local cTex, u1, u2, v1, v2, cFilter = ns.Assets.GetCosmeticTexCoords(eqId, isSide, flipX)
         if cDef and cTex then
             local placed = ns.Paperdoll.PlaceCosmetic(cDef, pet.species, pet.stage, state, actor.animFrame, flipX, isSide, playpenPlacement)
@@ -272,11 +361,175 @@ local function updatePlaypenActorVisual(actor)
         actor.cosTex:Hide()
     end
 
+    -- Render floating non-verbal icon bubble during peer-to-peer greeting (#503)
+    if actor.bubbleTex then
+        if not isEgg and actor.behavior == "greet" and actor.greetIcon and ns.Assets and ns.Assets.GetOverlayTexCoords then
+            local bTex, bu1, bu2, bv1, bv2, bFilter = ns.Assets.GetOverlayTexCoords(actor.greetIcon, false)
+            if bTex then
+                local t = actor.interactionElapsed or 0
+                local remaining = math.max(0, (actor.interactionDuration or PLAYPEN_GREET_DURATION) - t)
+                local alpha = (remaining < PLAYPEN_FADE_TAIL_SEC) and math.max(0, remaining / PLAYPEN_FADE_TAIL_SEC) or 1
+                local bobY = 22 + math.sin(t * math.pi * 2.2) * 2.5
+                actor.bubbleTex:SetTexture(bTex, "CLAMP", "CLAMP", bFilter or "LINEAR")
+                actor.bubbleTex:SetTexCoord(bu1, bu2, bv1, bv2)
+                actor.bubbleTex:SetSize(16, 16)
+                if actor.bubbleTex.SetAlpha then actor.bubbleTex:SetAlpha(alpha) end
+                actor.bubbleTex:ClearAllPoints()
+                actor.bubbleTex:SetPoint("CENTER", actor.tex, "CENTER", 0, math.floor(bobY + 0.5))
+                actor.bubbleTex:Show()
+            else
+                actor.bubbleTex:Hide()
+            end
+        else
+            actor.bubbleTex:Hide()
+        end
+    end
+
+    -- Render spontaneous unlocked toy prop during ambient play (#503)
+    if actor.toyTex then
+        if not isEgg and actor.behavior == "toy" and actor.activeToyId and ns.Assets and ns.Assets.GetToyTexCoords then
+            local t = actor.interactionElapsed or 0
+            local alt = (actor.activeToyId == "arcane_sparkler" or actor.activeToyId == "target_dummy")
+                and ((math.floor(t * 4) % 2) == 1)
+                or false
+            local tTex, tu1, tu2, tv1, tv2, tFilter = ns.Assets.GetToyTexCoords(actor.activeToyId, alt, actor.dir < 0)
+            if tTex then
+                local remaining = math.max(0, (actor.interactionDuration or PLAYPEN_TOY_DURATION) - t)
+                local alpha = (remaining < PLAYPEN_FADE_TAIL_SEC) and math.max(0, remaining / PLAYPEN_FADE_TAIL_SEC) or 1
+                local dir = (actor.dir < 0) and -1 or 1
+                local ox, oy = dir * 13, -7
+                if actor.activeToyId == "yarn_ball" then
+                    ox = dir * (15 + math.sin(t * 3.2) * 5)
+                    oy = -8 + math.abs(math.sin(t * 5.2)) * 9
+                elseif actor.activeToyId == "paper_zeppelin" then
+                    ox = math.sin(t * 2.4) * 15
+                    oy = 16 + math.cos(t * 4.8) * 3.5
+                elseif actor.activeToyId == "steam_tonk" then
+                    ox = dir * (13 + math.sin(t * 3.0) * 7)
+                    oy = -10
+                elseif actor.activeToyId == "arcane_sparkler" then
+                    ox = dir * 14
+                    oy = 6 + math.sin(t * 4.0) * 3
+                elseif actor.activeToyId == "target_dummy" then
+                    ox = dir * 18 + (alt and (dir * 2) or 0)
+                    oy = -6
+                else
+                    oy = -7 + math.abs(math.sin(t * 4.0)) * 5
+                end
+                actor.toyTex:SetTexture(tTex, "CLAMP", "CLAMP", tFilter or "LINEAR")
+                actor.toyTex:SetTexCoord(tu1, tu2, tv1, tv2)
+                actor.toyTex:SetSize(18, 18)
+                if actor.toyTex.SetAlpha then actor.toyTex:SetAlpha(alpha) end
+                actor.toyTex:ClearAllPoints()
+                actor.toyTex:SetPoint("CENTER", actor.tex, "CENTER", math.floor(ox + 0.5), math.floor(oy + 0.5))
+                actor.toyTex:Show()
+            else
+                actor.toyTex:Hide()
+            end
+        else
+            actor.toyTex:Hide()
+        end
+    end
+
     actor.btn:ClearAllPoints()
     actor.btn:SetPoint("BOTTOMLEFT", playpenFrame, "BOTTOMLEFT", math.floor(actor.x + 0.5), math.floor(actor.baseY + actor.hopY + 0.5))
 end
 
----Advances the animated shared playpen (wandering, hopping, napping) by `dt` seconds.
+---@param a table
+---@param b table
+---@param iconOverride? AzerotchiOverlayId
+---@return boolean
+local function startPlaypenGreeting(a, b, iconOverride)
+    if not a or not b or a == b or not a.pet or not b.pet then
+        return false
+    end
+    if a.pet.stage == "egg" or b.pet.stage == "egg" then
+        return false
+    end
+    local icon = iconOverride or PLAYPEN_SOCIAL_ICONS[math.random(1, #PLAYPEN_SOCIAL_ICONS)]
+    clearActorInteraction(a, false)
+    clearActorInteraction(b, false)
+
+    a.dir = (b.x >= a.x) and 1 or -1
+    b.dir = -a.dir
+
+    a.behavior = "greet"
+    a.behaviorTimer = PLAYPEN_GREET_DURATION
+    a.interactionElapsed = 0
+    a.interactionDuration = PLAYPEN_GREET_DURATION
+    a.greetIcon = icon
+    a.greetPartnerId = b.petId
+    a.socialCooldown = PLAYPEN_GREET_COOLDOWN
+
+    b.behavior = "greet"
+    b.behaviorTimer = PLAYPEN_GREET_DURATION
+    b.interactionElapsed = 0
+    b.interactionDuration = PLAYPEN_GREET_DURATION
+    b.greetIcon = icon
+    b.greetPartnerId = a.petId
+    b.socialCooldown = PLAYPEN_GREET_COOLDOWN
+
+    updatePlaypenActorVisual(a)
+    updatePlaypenActorVisual(b)
+    return true
+end
+
+---@param a table
+---@param toyIdOverride? AzerotchiToyId
+---@return boolean
+local function startPlaypenToy(a, toyIdOverride)
+    if not a or not a.pet or a.pet.stage == "egg" then
+        return false
+    end
+    local unlocked = (ns.Store and ns.Store.GetUnlockedToys) and ns.Store.GetUnlockedToys() or {}
+    if #unlocked == 0 then
+        return false
+    end
+    ---@type AzerotchiToyId?
+    local chosenId = nil
+    if toyIdOverride ~= nil then
+        for i = 1, #unlocked do
+            if unlocked[i].id == toyIdOverride then
+                chosenId = unlocked[i].id
+                break
+            end
+        end
+        if not chosenId then
+            return false
+        end
+    else
+        chosenId = unlocked[math.random(1, #unlocked)].id
+    end
+
+    clearActorInteraction(a, false)
+    a.behavior = "toy"
+    a.behaviorTimer = PLAYPEN_TOY_DURATION
+    a.interactionElapsed = 0
+    a.interactionDuration = PLAYPEN_TOY_DURATION
+    a.activeToyId = chosenId
+    a.toyCooldown = PLAYPEN_TOY_COOLDOWN
+    updatePlaypenActorVisual(a)
+    return true
+end
+
+---Starts a non-verbal greeting beat between two playpen actors by index (hatched pets only).
+---@param idxA integer
+---@param idxB integer
+---@param iconId? AzerotchiOverlayId
+---@return boolean
+function MenagerieUI.TriggerPlaypenGreeting(idxA, idxB, iconId)
+    return startPlaypenGreeting(playpenActors[idxA], playpenActors[idxB], iconId)
+end
+
+---Starts an ambient unlocked-toy play animation for a playpen actor by index (hatched pets only).
+---@param idx integer
+---@param toyId? AzerotchiToyId
+---@return boolean
+function MenagerieUI.TriggerPlaypenToy(idx, toyId)
+    return startPlaypenToy(playpenActors[idx], toyId)
+end
+
+---Advances the animated shared playpen (wandering, hopping, napping, greetings & toy play) by `dt` seconds.
 ---@param dt number
 function MenagerieUI.StepPlaypen(dt)
     if not frame or not playpenFrame or type(dt) ~= "number" or dt <= 0 then
@@ -305,18 +558,42 @@ function MenagerieUI.StepPlaypen(dt)
                 a.animFrame = (a.animFrame % 4) + 1
             end
 
+            if a.socialCooldown and a.socialCooldown > 0 then
+                a.socialCooldown = math.max(0, a.socialCooldown - dt)
+            end
+            if a.toyCooldown and a.toyCooldown > 0 then
+                a.toyCooldown = math.max(0, a.toyCooldown - dt)
+            end
+            if a.behavior == "greet" or a.behavior == "toy" then
+                a.interactionElapsed = (a.interactionElapsed or 0) + dt
+            end
+
             a.behaviorTimer = a.behaviorTimer - dt
             if a.behaviorTimer <= 0 then
                 if a.pet.stage == "egg" then
+                    clearActorInteraction(a, false)
                     a.behavior = (a.behavior == "hop") and "idle" or "hop"
                     a.behaviorTimer = 2.4 + ((i * 0.45) % 2.0)
                 else
-                    if a.behavior == "wander" then
+                    if a.behavior == "greet" or a.behavior == "toy" then
+                        clearActorInteraction(a, false)
+                        a.behavior = "wander"
+                        a.dir = (a.x > (PLAYPEN_W * 0.5)) and -1 or 1
+                        a.behaviorTimer = 3.0 + ((i * 0.5) % 2.2)
+                    elseif a.behavior == "wander" then
                         a.behavior = "hop"
                         a.behaviorTimer = 1.6
                     elseif a.behavior == "hop" then
-                        a.behavior = "nap"
-                        a.behaviorTimer = 3.2
+                        if (a.toyCooldown or 0) <= 0
+                            and countActivePlaypenToys() < PLAYPEN_MAX_CONCURRENT_TOYS
+                            and math.random() <= PLAYPEN_TOY_CHANCE
+                            and startPlaypenToy(a)
+                        then
+                            -- Started ambient toy play
+                        else
+                            a.behavior = "nap"
+                            a.behaviorTimer = 3.2
+                        end
                     else
                         a.behavior = "wander"
                         a.dir = (a.x > (PLAYPEN_W * 0.5)) and -1 or 1
@@ -337,11 +614,43 @@ function MenagerieUI.StepPlaypen(dt)
                 a.hopY = math.abs(math.sin(a.animAccum * math.pi * 2.4)) * 3
             elseif a.behavior == "hop" then
                 a.hopY = math.abs(math.sin(a.animAccum * math.pi * 2.4)) * 9
+            elseif a.behavior == "greet" then
+                a.hopY = math.abs(math.sin(a.animAccum * math.pi * 2.4)) * 5
+            elseif a.behavior == "toy" then
+                a.hopY = (a.activeToyId == "target_dummy") and 0 or (math.abs(math.sin(a.animAccum * math.pi * 2.4)) * 4)
             else
                 a.hopY = 0
             end
 
             updatePlaypenActorVisual(a)
+        end
+    end
+
+    -- Check hatched pairs in proximity for brief non-verbal peer greetings (#503)
+    for i = 1, #playpenActors - 1 do
+        local a = playpenActors[i]
+        if a.pet and a.pet.stage ~= "egg"
+            and (a.socialCooldown or 0) <= 0
+            and a.behavior ~= "greet" and a.behavior ~= "toy" and a.behavior ~= "nap"
+        then
+            for j = i + 1, #playpenActors do
+                local b = playpenActors[j]
+                if b.pet and b.pet.stage ~= "egg"
+                    and (b.socialCooldown or 0) <= 0
+                    and b.behavior ~= "greet" and b.behavior ~= "toy" and b.behavior ~= "nap"
+                    and (a.behavior == "wander" or b.behavior == "wander")
+                    and math.abs(a.x - b.x) <= PLAYPEN_GREET_DIST_X
+                    and math.abs(a.baseY - b.baseY) <= PLAYPEN_GREET_DIST_Y
+                then
+                    if math.random() <= PLAYPEN_GREET_CHANCE then
+                        startPlaypenGreeting(a, b)
+                    else
+                        a.socialCooldown = PLAYPEN_GREET_MISS_COOLDOWN
+                        b.socialCooldown = PLAYPEN_GREET_MISS_COOLDOWN
+                    end
+                    break
+                end
+            end
         end
     end
 end
@@ -530,6 +839,14 @@ function MenagerieUI.Init()
     frame:SetScript("OnUpdate", function(_, elapsed)
         if frame and frame:IsShown() then
             MenagerieUI.StepPlaypen(elapsed)
+        end
+    end)
+    frame:SetScript("OnHide", function()
+        for i = 1, #playpenActors do
+            clearActorInteraction(playpenActors[i], true)
+        end
+        if playpenSkyRenderer then
+            playpenSkyRenderer:HideAll()
         end
     end)
 
@@ -889,6 +1206,7 @@ function MenagerieUI.Refresh()
             a.petId = p.id
             a.isMine = (p.ownerChar == charKey)
             if changed then
+                clearActorInteraction(a, false)
                 if shownPlaypen == 1 then
                     a.x = math.floor((PLAYPEN_W - 44) * 0.5)
                 else
@@ -899,14 +1217,39 @@ function MenagerieUI.Refresh()
                 a.dir = (i % 2 == 0) and 1 or -1
                 a.behavior = (p.stage == "egg") and "idle" or ((i % 3 == 0) and "nap" or ((i % 2 == 0) and "wander" or "hop"))
                 a.behaviorTimer = 1.8 + (i * 0.6)
+                a.socialCooldown = 2.0 + (i * 0.5)
+                a.toyCooldown = 3.0 + (i * 0.6)
+            elseif p.stage == "egg" and (a.behavior == "greet" or a.behavior == "toy") then
+                clearActorInteraction(a, true)
             end
             updatePlaypenActorVisual(a)
             a.btn:Show()
         else
+            clearActorInteraction(a, false)
             a.pet = nil
             a.petId = nil
             a.isMine = false
             a.btn:Hide()
+        end
+    end
+
+    local actorByPetId = {}
+    for i = 1, #playpenActors do
+        local a = playpenActors[i]
+        if a.pet and a.petId then
+            actorByPetId[a.petId] = a
+        end
+    end
+    for i = 1, #playpenActors do
+        local a = playpenActors[i]
+        if a.pet and a.behavior == "greet" then
+            local partner = a.greetPartnerId and actorByPetId[a.greetPartnerId] or nil
+            if not partner or not partner.pet or partner.pet.stage == "egg"
+                or partner.behavior ~= "greet" or partner.greetPartnerId ~= a.petId
+            then
+                clearActorInteraction(a, true)
+                updatePlaypenActorVisual(a)
+            end
         end
     end
 
@@ -1026,6 +1369,9 @@ function MenagerieUI.Show()
 end
 
 function MenagerieUI.Hide()
+    for i = 1, #playpenActors do
+        clearActorInteraction(playpenActors[i], true)
+    end
     if playpenSkyRenderer then
         playpenSkyRenderer:HideAll()
     end
