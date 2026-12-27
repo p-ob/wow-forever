@@ -1213,7 +1213,7 @@ return function(T)
                 local clock = 100.0
                 _G.GetTime = function() return clock end
                 _G.PlaySoundFile = function(path)
-                    played[#played + 1] = path
+                    played[#played + 1] = { path = path, at = clock }
                     return true
                 end
 
@@ -1230,13 +1230,17 @@ return function(T)
                     end
                 end
 
-                local function hasSound(substr)
-                    for i = 1, #played do
-                        if string.find(played[i], substr, 1, true) then
-                            return true
+                local function findSound(substr, startIdx)
+                    for i = (startIdx or 1), #played do
+                        if string.find(played[i].path, substr, 1, true) then
+                            return i, played[i]
                         end
                     end
-                    return false
+                    return nil, nil
+                end
+
+                local function hasSound(substr)
+                    return findSound(substr) ~= nil
                 end
 
                 local peer = {
@@ -1285,14 +1289,55 @@ return function(T)
                 T.assertTrue(hasSound("Species\\moonkin\\voice_eat.mp3"), "snack playdate plays visitor eat voice")
                 ns.Playdate.CancelActiveCameo()
 
-                -- 5. RPS playdate: plays reveal hop + outcome voices
-                played = {}
-                ns.Sound.ResetThrottleForTest()
-                T.assertTrue(ns.Playdate.StartLocalCameo(peer, "rps", 40400), "rps playdate starts")
-                stepSeconds(6.5, 0.1)
-                T.assertTrue(hasSound("voice_hop.mp3"), "rps playdate plays reveal hop voice")
-                T.assertTrue(hasSound("voice_happy.mp3"), "rps playdate plays winner/tie happy voice")
-                ns.Playdate.CancelActiveCameo()
+                -- 5. RPS playdate: deterministic win, loss, tie, and Round 2 tie-breaker with exact species, order, and 0.25s stagger
+                local rpsCases = {
+                    { label = "win", wantOutcome = "win", wantTiedFirst = false, primary = "Species\\gryphon\\voice_happy.mp3", reply = "Species\\moonkin\\voice_sad.mp3" },
+                    { label = "loss", wantOutcome = "loss", wantTiedFirst = false, primary = "Species\\moonkin\\voice_happy.mp3", reply = "Species\\gryphon\\voice_sad.mp3" },
+                    { label = "tie (Round 2 tie-breaker)", wantOutcome = "tie", wantTiedFirst = true, primary = "Species\\gryphon\\voice_happy.mp3", reply = "Species\\moonkin\\voice_happy.mp3" },
+                    { label = "win after Round 2 tie-breaker", wantOutcome = "win", wantTiedFirst = true, primary = "Species\\gryphon\\voice_happy.mp3", reply = "Species\\moonkin\\voice_sad.mp3" },
+                }
+                for caseIdx = 1, #rpsCases do
+                    local rc = rpsCases[caseIdx]
+                    local matchedSeed = nil
+                    for s = 1, 500 do
+                        local p = ns.Playdate.BuildCameoPlan("rps", s, false)
+                        if p.rpsPlan and p.rpsPlan.outcome == rc.wantOutcome and p.rpsPlan.tiedFirst == rc.wantTiedFirst then
+                            matchedSeed = s
+                            break
+                        end
+                    end
+                    T.assertNotNil(matchedSeed, "found deterministic RPS seed for " .. rc.label)
+
+                    played = {}
+                    ns.Sound.ResetThrottleForTest()
+                    T.assertTrue(
+                        ns.Playdate.StartVisit(peer, { scene = "rps", seed = matchedSeed, syncPeer = false, now = 40400 + caseIdx * 20 }),
+                        "rps playdate (" .. rc.label .. ") starts"
+                    )
+                    stepSeconds(6.5, 0.05)
+
+                    local r1Idx = findSound("Species\\gryphon\\voice_hop.mp3")
+                    T.assertNotNil(r1Idx, "rps (" .. rc.label .. ") plays host Round 1 reveal hop")
+
+                    local afterRevealIdx = r1Idx + 1
+                    if rc.wantTiedFirst then
+                        local r2Idx = findSound("Species\\moonkin\\voice_hop.mp3", afterRevealIdx)
+                        T.assertNotNil(r2Idx, "rps (" .. rc.label .. ") plays visitor Round 2 reveal hop after Round 1")
+                        afterRevealIdx = r2Idx + 1
+                    else
+                        T.assertEqual(findSound("Species\\moonkin\\voice_hop.mp3"), nil, "rps (" .. rc.label .. ") skips Round 2 hop when not tied")
+                    end
+
+                    local primIdx, primEvt = findSound(rc.primary, afterRevealIdx)
+                    T.assertNotNil(primIdx, "rps (" .. rc.label .. ") plays primary outcome voice " .. rc.primary)
+
+                    local repIdx, repEvt = findSound(rc.reply, primIdx + 1)
+                    T.assertNotNil(repIdx, "rps (" .. rc.label .. ") plays reply voice " .. rc.reply .. " after primary")
+                    local stagger = repEvt.at - primEvt.at
+                    T.assertTrue(stagger >= 0.249 and stagger <= 0.36, "rps (" .. rc.label .. ") staggers reply by ~0.25s (got " .. tostring(stagger) .. "s)")
+
+                    ns.Playdate.CancelActiveCameo()
+                end
 
                 -- 6. All 6 toy playdates play both host and visitor species voices
                 local toys = { "yarn_ball", "target_dummy", "arcane_sparkler", "steam_tonk", "paper_zeppelin", "murloc_plush" }
