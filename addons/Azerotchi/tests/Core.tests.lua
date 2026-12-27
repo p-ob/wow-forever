@@ -911,12 +911,12 @@ return function(T)
                     T.assertEqual(eggAnim:GetActiveIdleAnim(), nil, "egg stays on egg sprite without idle variants")
                 end
 
-                -- Happy baseState dwells on neutral idle (preserving sparkle overlay, zero bob snap) and transitions smoothly
+                -- Happy baseState dwells on neutral idle (clean resting look with no permanent sparkle overlay, zero bob snap) and transitions smoothly
                 local happyAnim = ns.Animator.Create({ species = "galestrider", stage = "adult", baseState = "happy" })
                 happyAnim.idleDwellRemaining = 2.0
                 local hDwell = happyAnim:Step(0.2)
                 T.assertEqual(hDwell.reactionId, "happy", "happy mood identity preserved")
-                T.assertEqual(hDwell.overlayId, "sparkle", "happy sparkle overlay preserved during dwell")
+                T.assertEqual(hDwell.overlayId, nil, "happy baseState stays uncluttered without permanent sparkle overlay")
                 T.assertTrue(math.abs(hDwell.v1 - petPadV) < eps, "happy dwell renders neutral idle row 0 for seamless transitions")
                 T.assertEqual(hDwell.offsetY, 0, "happy dwell has zero bobbing snap before/after idle variant")
                 happyAnim.idleDwellRemaining = 0.05
