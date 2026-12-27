@@ -1035,19 +1035,21 @@ local function buildFrame(parent)
         end
     end
 
+    local lastTimedKey = nil
     f:SetScript("OnUpdate", function(_, dt)
         local step = dt or 0
         if f:IsShown() then
             local isCombat = (currentMode == "combat")
             local bgId = isCombat and "dungeon" or ((ns.ShellUI and ns.ShellUI.GetBackdrop and ns.ShellUI.GetBackdrop()) or "forest")
             syncPreviewBackdrop(bgId)
-            skyTintAccum = skyTintAccum + step
-            if skyTintAccum >= 0.25 then
-                skyTintAccum = 0
-                applyPreviewBackdropTint()
-            end
             if previewSkyRenderer then
                 previewSkyRenderer:Step(step, bgId)
+            else
+                skyTintAccum = skyTintAccum + step
+                if skyTintAccum >= 0.25 then
+                    skyTintAccum = 0
+                    applyPreviewBackdropTint()
+                end
             end
             WardrobeUI.StepPreview(step)
             statusRefreshAccum = statusRefreshAccum + step
@@ -1055,11 +1057,22 @@ local function buildFrame(parent)
                 statusRefreshAccum = 0
                 local activePet = ns.Store.GetActivePet()
                 local now = ns.Store.Now()
-                local hasTimed = activePet ~= nil
-                    and (ns.Sim.IsAnnoyed(activePet, now) or ns.Sim.IsCampfireRested(activePet, now) or ns.Sim.IsIncubating(activePet, now))
-                if hasTimed or hadTimedStatus then
+                local isAnnoyed = activePet ~= nil and ns.Sim.IsAnnoyed(activePet, now)
+                local restedMin = (activePet ~= nil and ns.Sim.IsCampfireRested(activePet, now))
+                    and math.ceil(math.max(0, (activePet.campfireRestedUntil or 0) - now) / 60)
+                    or 0
+                local incubMin = (activePet ~= nil and ns.Sim.IsIncubating(activePet, now))
+                    and math.ceil(math.max(0, (activePet.warmedUntil or 0) - now) / 60)
+                    or 0
+                local timedKey = (isAnnoyed and 1 or 0) + restedMin * 2 + incubMin * 256
+                local hasTimed = isAnnoyed or restedMin > 0 or incubMin > 0
+                if isAnnoyed or (lastTimedKey ~= nil and timedKey ~= lastTimedKey) or (not hasTimed and hadTimedStatus) then
                     hadTimedStatus = hasTimed
+                    lastTimedKey = timedKey
                     WardrobeUI.Refresh()
+                else
+                    hadTimedStatus = hasTimed
+                    lastTimedKey = timedKey
                 end
             end
         end

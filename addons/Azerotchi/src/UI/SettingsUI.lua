@@ -578,7 +578,7 @@ function SettingsUI.Init()
         return
     end
 
-    local panel = buildCanvasPanel()
+    local panel = state.panel or buildCanvasPanel()
     ---@type any
     local settingsApi = _G.Settings
     if type(settingsApi) == "table"

@@ -499,15 +499,18 @@ function visit.step(dt, activePet)
                     end
                 end
             elseif isToyScene and ns.Toys and ns.Toys.StepVisitToyScene then
+                local tctx = visit.toyCtx
+                if not tctx then
+                    tctx = { reactionPriority = visit.REACTION_PRIORITY }
+                    visit.toyCtx = tctx
+                end
+                tctx.va = va
+                tctx.screen = screen
+                tctx.sharedPropTex = visit.sharedPropTex
+                tctx.fx1Tex = visit.fx1Tex
+                tctx.fx2Tex = visit.fx2Tex
                 hostExtraX, hostExtraY, visExtraX, visExtraY = ns.Toys.StepVisitToyScene(
-                    me, midDur, cameo, activePet, animator, vAnim, {
-                        va = va,
-                        screen = screen,
-                        sharedPropTex = visit.sharedPropTex,
-                        fx1Tex = visit.fx1Tex,
-                        fx2Tex = visit.fx2Tex,
-                        reactionPriority = visit.REACTION_PRIORITY,
-                    }
+                    me, midDur, cameo, activePet, animator, vAnim, tctx
                 )
             elseif isSharedPropScene then
                 if not va.sceneStarted then
@@ -1454,11 +1457,15 @@ local function savePosition(frame)
     end
     local point, _, relPoint, x, y = frame:GetPoint(1)
     if point then
+        local scale = (frame.GetScale and frame:GetScale()) or 1.0
+        if type(scale) ~= "number" or scale <= 0 then
+            scale = 1.0
+        end
         local settings = ns.Store.GetSettings()
         settings.point = point
         settings.relPoint = relPoint
-        settings.x = x
-        settings.y = y
+        settings.x = x * scale
+        settings.y = y * scale
     end
 end
 
@@ -1466,7 +1473,11 @@ local function applySavedPosition(frame)
     local settings = ns.Store.GetSettings()
     frame:ClearAllPoints()
     if settings.point and settings.x and settings.y then
-        frame:SetPoint(settings.point, UIParent, settings.relPoint or settings.point, settings.x, settings.y)
+        local scale = (frame.GetScale and frame:GetScale()) or 1.0
+        if type(scale) ~= "number" or scale <= 0 then
+            scale = 1.0
+        end
+        frame:SetPoint(settings.point, UIParent, settings.relPoint or settings.point, settings.x / scale, settings.y / scale)
     else
         frame:SetPoint("CENTER", UIParent, "CENTER", 320, -40)
     end
@@ -2200,6 +2211,7 @@ local function buildShellFrame()
 
     local statusRefreshAccum = 0
     local hadCareThrottle = false
+    local lastLongBuffState = nil
     -- Live animation stepper (advances animator even while roaming so timed reactions expire instead of freezing)
     f:SetScript("OnUpdate", function(_, dt)
         if not animator then
@@ -2211,10 +2223,17 @@ local function buildShellFrame()
             statusRefreshAccum = 0
             local active = ns.Store.GetActivePet()
             local now = ns.Store.Now()
-            local hasThrottle = active ~= nil
-                and (ns.Sim.IsAnnoyed(active, now) or ns.Sim.GetFeedActionCooldown(active, now) > 0 or ns.Sim.IsIncubating(active, now) or ns.Sim.IsCampfireRested(active, now))
-            if hasThrottle or hadCareThrottle then
-                hadCareThrottle = hasThrottle
+            local hasShortThrottle = active ~= nil
+                and (ns.Sim.IsAnnoyed(active, now) or ns.Sim.GetFeedActionCooldown(active, now) > 0)
+            local longBuffState = 0
+            if active then
+                if ns.Sim.IsIncubating(active, now) then longBuffState = longBuffState + 1 end
+                if ns.Sim.IsCampfireRested(active, now) then longBuffState = longBuffState + 2 end
+            end
+            local longBuffChanged = (lastLongBuffState ~= nil and longBuffState ~= lastLongBuffState)
+            lastLongBuffState = longBuffState
+            if hasShortThrottle or hadCareThrottle or longBuffChanged then
+                hadCareThrottle = hasShortThrottle
                 ShellUI.Refresh()
             end
             if ns.Playdate and ns.Playdate.Tick then
@@ -2500,6 +2519,7 @@ function ShellUI.ApplyScale()
     local scale = ns.Sim.Clamp(settings.shellScale or 1.0, 0.6, 1.6)
     if shellFrame and shellFrame.SetScale then
         shellFrame:SetScale(scale)
+        applySavedPosition(shellFrame)
     end
 end
 
@@ -2512,8 +2532,10 @@ function ShellUI.TriggerReaction(reactionId, durationOverride, priorityOverride)
     end
     animator:TriggerReaction(reactionId, durationOverride, priorityOverride)
     local snap = nil
-    if shellFrame and petTex and not roamHidden then
-        snap = animator:ApplyToTextures(petTex, overlayTex, nil, 0, 4, 38, 26, 26, cosmeticTex)
+    if shellFrame and petTex and not roamHidden
+        and not ceremony.state and not visit.soloSession and not visit.active
+    then
+        snap = animator:ApplyToTextures(petTex, overlayTex, visit.screen, 0, 4, 38, 26, 26, cosmeticTex)
     end
     syncDisplayedBackdrop(snap)
 end

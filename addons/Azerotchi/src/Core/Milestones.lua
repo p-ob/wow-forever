@@ -73,7 +73,13 @@ local function countAccountAdultSpecies(starterOnly)
             end
         end
     end
-    if ns.Store and ns.Store.ListAccountPets then
+    if ns.Store and ns.Store.ForEachAccountPet then
+        ns.Store.ForEachAccountPet(function(p)
+            if p and p.stage == STAGE.ADULT then
+                mark(p.species)
+            end
+        end)
+    elseif ns.Store and ns.Store.ListAccountPets then
         local pets = ns.Store.ListAccountPets()
         for i = 1, #pets do
             local p = pets[i]
@@ -99,7 +105,18 @@ end
 ---@param targetSpecies AzerotchiSpeciesId
 ---@return integer
 local function hasAccountAdultSpecies(targetSpecies)
-    if ns.Store and ns.Store.ListAccountPets then
+    if ns.Store and ns.Store.ForEachAccountPet then
+        local found = false
+        ns.Store.ForEachAccountPet(function(p)
+            if p and p.species == targetSpecies and p.stage == STAGE.ADULT then
+                found = true
+                return true
+            end
+        end)
+        if found then
+            return 1
+        end
+    elseif ns.Store and ns.Store.ListAccountPets then
         local pets = ns.Store.ListAccountPets()
         for i = 1, #pets do
             local p = pets[i]
@@ -1785,7 +1802,7 @@ end
 ---@param linkData? any
 ---@return string?
 function Milestones.ParseChatLink(linkData)
-    if type(linkData) ~= "string" then
+    if (POBCore and POBCore.Safe and POBCore.Safe.IsSecret(linkData)) or type(linkData) ~= "string" then
         return nil
     end
     if string.sub(linkData, 1, #MILESTONE_LINK_PREFIX) ~= MILESTONE_LINK_PREFIX then
@@ -1980,7 +1997,7 @@ local function tryAward(milestoneDef, pet, now)
                 ns.Print(rar.name .. " milestone unlocked: " .. chatLink .. bang)
             end
             if ns.Sound then
-                ns.Sound.Play("fanfare", { milestone = true, now = ts })
+                ns.Sound.Play("fanfare", { milestone = true })
             end
         else
             ns.Print(pet.name .. " also earned the " .. chatLink .. " milestone!")
@@ -2004,6 +2021,13 @@ function Milestones.EvaluateAll(pet, now)
     local earned = 0
     for i = 1, #Milestones.CATALOG do
         if tryAward(Milestones.CATALOG[i], active, now) then
+            earned = earned + 1
+        end
+    end
+    -- Re-check account-count meta-milestone if any later catalog entry unlocked in this pass.
+    if earned > 0 then
+        local insaneDef = Milestones.Get("the_insane")
+        if insaneDef and tryAward(insaneDef, active, now) then
             earned = earned + 1
         end
     end

@@ -293,7 +293,12 @@ end
 ---@param zone? string
 ---@return "boat"|"zeppelin"|nil
 function Biomes.ResolveTransport(subZone, zone)
-    local combined = string.lower((type(subZone) == "string" and subZone or "") .. " " .. (type(zone) == "string" and zone or ""))
+    local safeSub = (not Safe.IsSecret(subZone) and type(subZone) == "string") and subZone or ""
+    local safeZone = (not Safe.IsSecret(zone) and type(zone) == "string") and zone or ""
+    if safeSub == "" and safeZone == "" then
+        return nil
+    end
+    local combined = string.lower(safeSub .. " " .. safeZone)
     for i = 1, #ZEPPELIN_SUBZONE_PATTERNS do
         if string.find(combined, ZEPPELIN_SUBZONE_PATTERNS[i], 1, true) then
             return "zeppelin"

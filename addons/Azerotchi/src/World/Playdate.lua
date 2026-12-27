@@ -244,6 +244,9 @@ function Playdate.CanStartPlaydate()
     if ns.ShellUI and ns.ShellUI.CanHostVisit and not ns.ShellUI.CanHostVisit() then
         return false
     end
+    if ns.RoamUI and ns.RoamUI.IsCeremonyActive and ns.RoamUI.IsCeremonyActive() then
+        return false
+    end
     return true
 end
 
@@ -396,6 +399,12 @@ function Playdate.CancelActiveCameo()
     state.activeCameo = nil
     state.activeHostPet = nil
     state.activePeer = nil
+    if prev then
+        local ts = (ns.Store and ns.Store.Now and ns.Store.Now()) or 0
+        if not state.nextVisitAt or state.nextVisitAt < ts + Playdate.RETRY_DELAY_SECONDS then
+            state.nextVisitAt = ts + Playdate.RETRY_DELAY_SECONDS
+        end
+    end
     if ns.ShellUI and ns.ShellUI.StopVisitorCameo then
         ns.ShellUI.StopVisitorCameo()
     end
@@ -482,7 +491,7 @@ function Playdate.StartVisit(peer, opts)
         ns.ShellUI.StartVisitorCameo(cameo)
     end
     if ns.Sound and ns.Sound.Play then
-        ns.Sound.Play("portal_out", { now = ts, cooldownKey = "portal_out" })
+        ns.Sound.Play("portal_out", { cooldownKey = "portal_out" })
     end
 
     local shouldSync = (opts == nil) or (opts.syncPeer ~= false and not isInboundSync)
@@ -518,7 +527,7 @@ function Playdate.SendVisitorHome(now)
     local ts = now or (ns.Store and ns.Store.Now and ns.Store.Now()) or 0
     state.activeCameo.dismissedEarly = true
     if ns.Sound and ns.Sound.Play then
-        ns.Sound.Play("portal_in", { manual = true, now = ts, cooldownKey = "portal_in" })
+        ns.Sound.Play("portal_in", { manual = true, cooldownKey = "portal_in" })
     end
     if ns.ShellUI and ns.ShellUI.DismissVisitorCameo then
         ns.ShellUI.DismissVisitorCameo()

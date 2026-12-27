@@ -342,6 +342,10 @@ function Toys.CancelSoloPlay()
     if not prev then
         return
     end
+    local ts = (ns.Store and ns.Store.Now and ns.Store.Now()) or 0
+    if not state.nextPlayAt or state.nextPlayAt < ts + Toys.RETRY_DELAY_SECONDS then
+        state.nextPlayAt = ts + Toys.RETRY_DELAY_SECONDS
+    end
     if ns.ShellUI and ns.ShellUI.StopSoloToyPlay then
         ns.ShellUI.StopSoloToyPlay()
     end
@@ -421,7 +425,7 @@ function Toys.StartSoloPlay(toyIdOverride, now, seedOverride)
 
     if ns.Sound and ns.Sound.PlayVoice then
         local mood = (chosen.id == "arcane_sparkler" or chosen.id == "murloc_plush") and "happy" or "hop"
-        ns.Sound.PlayVoice(mood, { pet = pet, cooldownKey = "toy_play", now = ts })
+        ns.Sound.PlayVoice(mood, { pet = pet, cooldownKey = "toy_play" })
     end
     return true
 end

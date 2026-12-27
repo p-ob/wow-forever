@@ -38,6 +38,8 @@ end
 
 local Safe = POBCore.Safe
 local cachedCharKey = nil
+local cachedCharName = nil
+local cachedCharRealm = nil
 
 ---@param v any
 ---@return boolean
@@ -63,8 +65,12 @@ local function getResolvedCharKey()
         realm = nil
     end
 
-    if type(name) == "string" and name ~= "" and type(realm) == "string" and realm ~= "" then
-        cachedCharKey = name .. "-" .. realm
+    if type(name) == "string" and name ~= "" and name ~= "Unknown" and type(realm) == "string" and realm ~= "" then
+        if name ~= cachedCharName or realm ~= cachedCharRealm or not cachedCharKey then
+            cachedCharName = name
+            cachedCharRealm = realm
+            cachedCharKey = name .. "-" .. realm
+        end
         return cachedCharKey
     end
     if cachedCharKey then
@@ -340,6 +346,11 @@ end
 ---@param charKey? string
 ---@return AzerotchiPet?
 function Store.ActivateSessionPet(now, charKey)
+    -- If player identity is not yet available (e.g. cold ADDON_LOADED before PLAYER_LOGIN),
+    -- do not pause or clear db.lastActivePetId so offline decay is preserved on PLAYER_LOGIN.
+    if charKey == nil and getResolvedCharKey() == nil then
+        return nil
+    end
     local db = Store.GetDB()
     local ts = now or Store.Now()
     local active = Store.GetActivePet(charKey)
@@ -373,6 +384,8 @@ end
 ---@return AzerotchiDB
 function Store.Init(now)
     cachedCharKey = nil
+    cachedCharName = nil
+    cachedCharRealm = nil
     if type(AzerotchiDB) ~= "table" then
         AzerotchiDB = defaultDB()
     else
@@ -430,6 +443,21 @@ function Store.ListPets(charKey)
         end
     end
     return out
+end
+
+---Iterates account-wide companion records in order without deep-copying (read-only callers only).
+---@param fn fun(pet: AzerotchiPet): boolean?
+function Store.ForEachAccountPet(fn)
+    if type(fn) ~= "function" then
+        return
+    end
+    local db = Store.GetDB()
+    for i = 1, #db.petOrder do
+        local pet = db.pets[db.petOrder[i]]
+        if pet and fn(pet) == true then
+            return
+        end
+    end
 end
 
 ---Returns detached read-only deep copies of account-wide companion records (preserving ownerChar metadata for future cross-character interactions).
@@ -557,6 +585,9 @@ function Store.SendToDaycare(petId, now, charKey)
 
     if ns.RoamUI and ns.RoamUI.IsUncontained and ns.RoamUI.IsUncontained() then
         ns.RoamUI.Contain("daycare")
+    end
+    if ns.Events then
+        ns.Events.Emit(EV.ON_ACTIVE_PET_CHANGED, nil, ts)
     end
     if ns.ShellUI then ns.ShellUI.Refresh() end
     if ns.MenagerieUI and ns.MenagerieUI.IsShown and ns.MenagerieUI.IsShown() then

@@ -541,7 +541,7 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
         if showStars then
             for i = 1, #stars do
                 local st = stars[i]
-                local twinkle = 0.45 + 0.55 * math.sin(animClock * st.speed + st.phase)
+                local twinkle = 0.45 + 0.55 * (0.5 + 0.5 * math.sin(animClock * st.speed + st.phase))
                 if st.tex.SetAlpha then
                     st.tex:SetAlpha(dn.starAlpha * twinkle * transitionAlpha)
                 end

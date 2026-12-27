@@ -1135,6 +1135,56 @@ return function(T)
                 T.assertEqual(aFang.greetIcon, nil, "MenagerieUI.Hide() clears greetIcon")
             end,
         },
+        {
+            name = "audit regressions: SkyRenderer non-negative star alpha and MinimapButton OnHide drag cleanup",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 30000 })
+                -- 1. SkyRenderer stars never pass negative alpha to SetAlpha across a full twinkle cycle at night
+                local origHour = ns.Environment.GetEffectiveHour
+                ns.Environment.GetEffectiveHour = function() return 1.0 end
+                local host = CreateFrame("Frame", nil, UIParent)
+                host:SetSize(160, 120)
+                local bgTex = host:CreateTexture(nil, "BACKGROUND")
+                local minAlpha = 1.0
+                local origCreateTex = host.CreateTexture
+                host.CreateTexture = function(self, ...)
+                    local tex = origCreateTex(self, ...)
+                    local origSetAlpha = tex.SetAlpha
+                    tex.SetAlpha = function(t, a)
+                        if type(a) == "number" and a < minAlpha then
+                            minAlpha = a
+                        end
+                        if origSetAlpha then origSetAlpha(t, a) end
+                    end
+                    return tex
+                end
+                local sr = ns.SkyRenderer.Create(host, bgTex, 160, 120)
+                sr:Apply("forest")
+                for _ = 1, 100 do
+                    sr:Step(0.1, "forest")
+                end
+                ns.Environment.GetEffectiveHour = origHour
+                T.assertTrue(minAlpha >= 0, "SkyRenderer star alpha never drops below 0 (min=" .. tostring(minAlpha) .. ")")
+
+                -- 2. MinimapButton OnHide resets drag state and clears OnUpdate if hidden mid-drag
+                local origMinimap = _G.Minimap
+                if not _G.Minimap then
+                    local mm = CreateFrame("Frame", "Minimap", UIParent)
+                    mm.GetWidth = function() return 140 end
+                    mm.GetHeight = function() return 140 end
+                    _G.Minimap = mm
+                end
+                local okInit, errInit = pcall(ns.MinimapButton.Init)
+                _G.Minimap = origMinimap
+                if not okInit then error(errInit, 0) end
+                local btn = env.frames.AzerotchiMinimapButton
+                T.assertNotNil(btn, "MinimapButton exists")
+                if btn.scripts.OnDragStart then btn.scripts.OnDragStart(btn) end
+                T.assertNotNil(btn.scripts.OnUpdate, "OnDragStart attaches OnUpdate")
+                if btn.scripts.OnHide then btn.scripts.OnHide(btn) end
+                T.assertEqual(btn.scripts.OnUpdate, nil, "OnHide clears OnUpdate when hidden mid-drag")
+            end,
+        },
     })
 
 end

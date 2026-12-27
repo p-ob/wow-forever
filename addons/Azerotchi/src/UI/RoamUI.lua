@@ -779,7 +779,7 @@ end
 ---@param durationOverride? number
 ---@param priorityOverride? integer
 function RoamUI.TriggerReaction(reactionId, durationOverride, priorityOverride)
-    if not state.uncontained or not animator or isShellOnlyReaction(reactionId) then
+    if not state.uncontained or not animator or roamCeremony ~= nil or isShellOnlyReaction(reactionId) then
         return
     end
     local accepted = animator:TriggerReaction(reactionId, durationOverride, priorityOverride)
@@ -1069,7 +1069,7 @@ function RoamUI.Step(dt)
 end
 
 function RoamUI.Refresh()
-    if not state.initialized then
+    if not state.initialized or roamCeremony ~= nil then
         return
     end
     local pet = ns.Store.GetActivePet()

@@ -102,19 +102,29 @@ local function playPath(path, opts)
         if isMilestone then
             -- Let the dedicated evolution fanfare finish cleanly without being stepped on by a
             -- simultaneous PLAYER_LEVEL_UP / milestone fanfare (#381).
-            if lastMilestonePath == Sound.FILES.evolve and (now - lastMilestonePlayAt) < 3.2 then
+            if lastMilestonePath == Sound.FILES.evolve
+                and now >= lastMilestonePlayAt
+                and (now - lastMilestonePlayAt) < 3.2
+            then
                 return false
             end
-            if path == lastMilestonePath and (now - lastMilestonePlayAt) < Sound.MILESTONE_THROTTLE_SECONDS then
+            if path == lastMilestonePath
+                and now >= lastMilestonePlayAt
+                and (now - lastMilestonePlayAt) < Sound.MILESTONE_THROTTLE_SECONDS
+            then
                 return false
             end
         else
-            if not (opts and opts.paired == true) and (now - lastAutoPlayAt) < Sound.THROTTLE_SECONDS then
+            if not (opts and opts.paired == true)
+                and now >= lastAutoPlayAt
+                and (now - lastAutoPlayAt) < Sound.THROTTLE_SECONDS
+            then
                 return false
             end
             if cooldownKey then
                 local cd = (opts and opts.cooldownSec) or Sound.CUE_COOLDOWNS[cooldownKey]
-                if cd and cd > 0 and (now - (lastCuePlayAt[cooldownKey] or -999)) < cd then
+                local prevCueAt = lastCuePlayAt[cooldownKey] or -999
+                if cd and cd > 0 and now >= prevCueAt and (now - prevCueAt) < cd then
                     return false
                 end
             end

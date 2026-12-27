@@ -1266,6 +1266,67 @@ return function(T)
                 T.assertTrue(math.abs(tickAff.growthXP - 18.0) < 1e-6, "affinity 1h passive tick gains 18 XP (15 * 1.2)")
             end,
         },
+        {
+            name = "audit regressions: sound clock jump, Feed/Nap lastTickAt, SendToDaycare event, ParseChatLink secret",
+            fn = function()
+                local ns = loadAzerotchi()
+                local Sim = ns.Sim
+                -- 1. Sound.Play survives mixed epoch/monotonic timestamps without permanently mutating auto SFX
+                local Sound = ns.Sound
+                local playedPaths = {}
+                local origPlaySoundFile = _G.PlaySoundFile
+                _G.PlaySoundFile = function(path)
+                    playedPaths[#playedPaths + 1] = path
+                    return true
+                end
+                local okEpoch = Sound.Play("fanfare", { milestone = true, now = 1770000000 })
+                local okMono = Sound.Play("celebrate", { now = 120.5 })
+                _G.PlaySoundFile = origPlaySoundFile
+                T.assertTrue(okEpoch, "initial fanfare plays")
+                T.assertTrue(okMono, "subsequent monotonic auto SFX still plays after epoch timestamp")
+                T.assertEqual(#playedPaths, 2, "both sound cues played")
+
+                -- 2. Sim.Feed and Sim.Nap preserve pet.lastTickAt so elapsed tick time is not discarded
+                local pet = Sim.CreatePet({ id = "p_tick_keep", species = "gryphon", now = 1000 })
+                pet.stage = "baby"
+                pet.fullness = 50
+                pet.energy = 50
+                Sim.Feed(pet, 10, 1055)
+                T.assertEqual(pet.lastTickAt, 1000, "Sim.Feed preserves lastTickAt")
+                Sim.Nap(pet, 10, 1058)
+                T.assertEqual(pet.lastTickAt, 1000, "Sim.Nap preserves lastTickAt")
+
+                -- 3. Store.SendToDaycare emits ON_ACTIVE_PET_CHANGED and cold ActivateSessionPet preserves lastActivePetId
+                local changedCalls = 0
+                local unsub = ns.Events.On(ns.C.EVENT.ON_ACTIVE_PET_CHANGED, function()
+                    changedCalls = changedCalls + 1
+                end)
+                local active = ns.Store.AdoptEgg("gryphon", "Scout", 2000)
+                T.assertNotNil(active, "adopted pet for daycare event test")
+                local sent = ns.Store.SendToDaycare(active.id, 2010)
+                if type(unsub) == "function" then unsub() end
+                T.assertTrue(sent, "SendToDaycare succeeds")
+                T.assertTrue(changedCalls >= 2, "SendToDaycare emits ON_ACTIVE_PET_CHANGED")
+
+                local active2 = ns.Store.AdoptEgg("wolf", "Timber", 3000)
+                local db = ns.Store.GetDB()
+                local savedLast = db.lastActivePetId
+                local origUnitName = _G.UnitName
+                _G.UnitName = function() return nil end
+                ns.Store.Init(3100)
+                _G.UnitName = origUnitName
+                T.assertEqual(db.lastActivePetId, savedLast, "cold ADDON_LOADED without UnitName preserves lastActivePetId")
+                T.assertFalse(active2.paused == true, "cold ADDON_LOADED without UnitName does not pause active pet")
+
+                -- 4. Milestones.ParseChatLink safely ignores 12.0 secret strings
+                local secretStr = "addon:Azerotchi:milestone:first_pet"
+                local origIsSecret = _G.issecretvalue
+                _G.issecretvalue = function(v) return v == secretStr end
+                local parsed = ns.Milestones.ParseChatLink(secretStr)
+                _G.issecretvalue = origIsSecret
+                T.assertEqual(parsed, nil, "ParseChatLink returns nil for secret string")
+            end,
+        },
     })
 
 end
