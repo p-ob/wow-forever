@@ -1271,12 +1271,12 @@ return function(T)
                 T.assertTrue(hasSound("campfire.mp3"), "campfire playdate plays campfire.mp3")
                 ns.Playdate.CancelActiveCameo()
 
-                -- 3. Dance playdate: plays celebrate.mp3 + visitor happy voice
+                -- 3. Dance playdate: plays dance.mp3 + visitor happy voice
                 played = {}
                 ns.Sound.ResetThrottleForTest()
                 T.assertTrue(ns.Playdate.StartLocalCameo(peer, "dance", 40200), "dance playdate starts")
                 stepSeconds(3.5, 0.1)
-                T.assertTrue(hasSound("celebrate.mp3"), "dance playdate plays celebrate.mp3")
+                T.assertTrue(hasSound("dance.mp3"), "dance playdate plays dance.mp3")
                 T.assertTrue(hasSound("Species\\moonkin\\voice_happy.mp3"), "dance playdate plays visitor happy voice")
                 ns.Playdate.CancelActiveCameo()
 

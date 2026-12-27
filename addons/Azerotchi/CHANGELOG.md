@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Dedicated Ceremony, Milestone & Loot SFX (#511):** Replaced shared cues with bespoke WoW-toned ElevenLabs audio across Azerotchi's centerpiece moments: `egg_crack.mp3` and `hatch.mp3` for egg hatching ceremonies, a seamless 5-second `evolve.mp3` starting at Beat 1 for Baby → Adult evolution, warm French-horn & Celtic-harp `legendary_loot.mp3` for Legendary loot celebrations, `dance.mp3` tavern jig stinger for `/dance` and Disco Ball playdates, and `milestone.mp3` for milestone unlocks.
 - **Additional WoW Holiday Themes & Seasonal Milestones (#325):**
   - Expanded Azerotchi's seasonal calendar beyond **Feast of Winter Veil** to include **Brewfest** (Sep 20 – Oct 6), **Hallow's End** (Oct 18 – Nov 1), and **Lunar Festival** (Jan 20 – Feb 18).
   - Added 3 seasonal milestones (**Brewfest Reveler**, **Hallowed Companion**, and **Lunar Elder**) with Storybook 3-view Wardrobe cosmetics (**Festive Brewfest Hat**, **Hallowed Pumpkin Hat**, and **Lunar Jade Medallion** necklace), staying strictly tied to calendar `auto` mode and never auto-equipping hats.

@@ -1650,7 +1650,7 @@ function Hooks.HandleLootItem(itemLinkOrText, now)
     if ns.Sound then
         if quality >= 5 then
             if ns.Sound.Play then
-                ns.Sound.Play("celebrate", { cooldownKey = "legendary_loot" })
+                ns.Sound.Play("legendary_loot", { cooldownKey = "legendary_loot" })
             end
             if ns.Sound.PlayVoice then
                 ns.Sound.PlayVoice("happy", { paired = true, cooldownKey = "legendary_loot_voice", cooldownSec = 8 })
