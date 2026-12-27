@@ -242,9 +242,9 @@ local function adoptChoice(choice)
         ns.HubUI.Refresh()
     end
     if prevActive then
-        ns.Print("Adopted " .. pet.name .. "! " .. prevActive.name .. " is now relaxing in Companion Daycare.")
+        ns.Print("Welcomed " .. pet.name .. "'s egg into your shell! " .. prevActive.name .. " trotted off to snooze in Companion Daycare.")
     else
-        ns.Print("Adopted " .. pet.name .. "! Keep adventuring to help your egg hatch.")
+        ns.Print("Welcomed " .. pet.name .. "'s egg into your shell! Keep adventuring (or cozy up by a campfire) to help it hatch.")
     end
 end
 

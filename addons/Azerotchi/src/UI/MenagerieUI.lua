@@ -909,7 +909,7 @@ function MenagerieUI.Init()
         if ns.Sound then ns.Sound.Play("button", { manual = true }) end
         local ok, pet = ns.Store.SendToDaycare()
         if ok and pet then
-            ns.Print(pet.name .. " is now relaxing in Companion Daycare.")
+            ns.Print(pet.name .. " trotted off to snooze in Companion Daycare.")
             MenagerieUI.Refresh()
         end
     end)

@@ -186,16 +186,16 @@ function ns.OnPetUpdated(pet, result)
             didHatch = true
             local info = ns.Species.Get(pet.species)
             local label = (info and info.name) or tostring(pet.species)
-            ns.Print(pet.name .. " hatched into a baby " .. label .. "!")
+            ns.Print(pet.name .. " cracked right out of its egg — it's a baby " .. label .. "!")
         end
         if result.evolved then
             didEvolve = true
             local info = ns.Species.Get(pet.species)
             local label = (info and info.name) or tostring(pet.species)
-            ns.Print(pet.name .. " grew into an adult " .. label .. "!")
+            ns.Print(pet.name .. " is all grown up into a full-fledged " .. label .. "!")
         end
         if result.becameGrumpy then
-            ns.Print(pet.name .. " is grumpy — time for a snack or a pet.")
+            ns.Print(pet.name .. " is pouting in the corner — a snack or a boop might cheer them up!")
         end
     end
     if ns.ShellUI then
@@ -386,7 +386,7 @@ local function registerEventSubscribers()
     E.On(EV.ON_BACKDROP_DISCOVERED, function(pet, backdropId, info, ts)
         local label = (info and info.name) or tostring(backdropId)
         if pet then
-            ns.Print(pet.name .. " discovered the " .. label .. " backdrop!")
+            ns.Print(pet.name .. " sketched a postcard from " .. label .. " — new travel scenery unlocked!")
             ns.Store.AddLog(pet, LOG_CAT.MILESTONE, "Discovered " .. label .. " scenery", "New travel backdrop unlocked", ts)
         end
         if ns.BackdropUI and ns.BackdropUI.IsShown() then

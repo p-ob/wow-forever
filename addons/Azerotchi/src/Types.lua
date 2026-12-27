@@ -813,6 +813,7 @@ AzerotchiDB = nil
 ---@field minX number
 ---@field maxX number
 ---@field y number
+---@field obstructed? boolean
 
 ---@class AzerotchiRoamUIModule
 ---@field Init fun()

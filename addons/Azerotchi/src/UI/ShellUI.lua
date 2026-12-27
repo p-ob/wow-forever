@@ -1244,16 +1244,16 @@ local function createStatusJewel(parent, x, y)
 end
 
 local DISABLED_TOOLTIPS = {
-    [DISABLED_REASON.EGG]      = { "Egg Stage", "Hatch by questing or adventuring." },
-    [DISABLED_REASON.ROAMING]  = { "Out Roaming", "Call your companion home to use shell actions." },
-    [DISABLED_REASON.DEAD]     = { "Spirit Form" },
-    [DISABLED_REASON.COMBAT]   = { "In Combat" },
-    [DISABLED_REASON.FLIGHT]   = { "In Flight" },
-    [DISABLED_REASON.BOAT]     = { "At Sea" },
-    [DISABLED_REASON.SWIMMING] = { "Swimming" },
-    [DISABLED_REASON.FALLING]  = { "Falling" },
-    [DISABLED_REASON.TELEPORT] = { "Teleporting" },
-    [DISABLED_REASON.CEREMONY] = { "Busy" },
+    [DISABLED_REASON.EGG]      = { "Egg Stage", "Keep adventuring (or cozy up by a campfire) to help %s hatch." },
+    [DISABLED_REASON.ROAMING]  = { "Out Roaming", "Right-click %s to call them home for shell care." },
+    [DISABLED_REASON.DEAD]     = { "Spirit Form", "%s waits quietly while you're a spirit." },
+    [DISABLED_REASON.COMBAT]   = { "In Combat", "%s is peeking nervously from behind the glass!" },
+    [DISABLED_REASON.FLIGHT]   = { "In Flight", "%s is holding on tight up in the clouds!" },
+    [DISABLED_REASON.BOAT]     = { "At Sea", "%s is busy watching the waves go by." },
+    [DISABLED_REASON.SWIMMING] = { "Swimming", "%s is paddling along — no snacks underwater!" },
+    [DISABLED_REASON.FALLING]  = { "Falling", "%s is flailing wildly — hang on!" },
+    [DISABLED_REASON.TELEPORT] = { "Teleporting", "%s is swirling through the Twisting Nether!" },
+    [DISABLED_REASON.CEREMONY] = { "Busy", "%s is having a big moment right now!" },
 }
 
 ---@param pet? AzerotchiPet
@@ -1285,28 +1285,31 @@ local function showCareButtonTooltip(btn)
         return
     end
     GameTooltip:SetOwner(btn, "ANCHOR_TOP")
+    local pet = ns.Store.GetActivePet()
+    local rawName = (pet and type(pet.name) == "string" and pet.name ~= "") and pet.name or nil
+    local petName = rawName or "Your companion"
     if btn._disabled then
         local info = (btn._disabledReason and DISABLED_TOOLTIPS[btn._disabledReason])
             or DISABLED_TOOLTIPS[DISABLED_REASON.EGG]
         GameTooltip:SetText(info[1], 1, 0.88, 0.45)
         if info[2] then
-            GameTooltip:AddLine(info[2], 0.9, 0.93, 0.98, true)
+            local subject = (btn._disabledReason == DISABLED_REASON.EGG) and (rawName or "your egg") or petName
+            GameTooltip:AddLine(string.format(info[2], subject), 0.9, 0.93, 0.98, true)
         end
     else
         GameTooltip:SetText(btn._tooltipTitle or "", 1, 0.88, 0.45)
         GameTooltip:AddLine(btn._tooltipBody or "", 0.9, 0.93, 0.98, true)
-        local pet = ns.Store.GetActivePet()
         if pet then
             local now = ns.Store.Now()
             if ns.Sim.IsAnnoyed(pet, now) then
                 local rem = math.max(1, math.ceil(ns.Sim.GetAnnoyedRemaining(pet, now)))
-                GameTooltip:AddLine(string.format("Annoyed (%ds)", rem), 1.0, 0.55, 0.52, true)
+                GameTooltip:AddLine(string.format("%s needs a moment! (%ds)", petName, rem), 1.0, 0.55, 0.52, true)
             elseif btn._action == CARE.FEED then
                 local cd = ns.Sim.GetFeedActionCooldown(pet, now)
                 if cd > 0 then
                     GameTooltip:AddLine(string.format("Cooldown: %ds", math.max(1, math.ceil(cd))), 0.95, 0.78, 0.40, true)
                 elseif ns.Sim.IsStuffed(pet) then
-                    GameTooltip:AddLine("Already stuffed.", 0.95, 0.78, 0.40, true)
+                    GameTooltip:AddLine(petName .. " is too full for another bite!", 0.95, 0.78, 0.40, true)
                 end
             end
         end
@@ -1399,24 +1402,29 @@ local function toggleRoamAction()
     if not ns.RoamUI then
         return
     end
+    local pet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+    local rawName = (pet and type(pet.name) == "string" and pet.name ~= "") and pet.name or nil
+    local petName = rawName or "Your companion"
     if ns.RoamUI.IsUncontained() then
         ns.RoamUI.Contain("manual")
-        ns.Print("Called your companion back into its shell.")
+        ns.Print("Called " .. petName .. " back into its shell.")
     else
         local ok, reason = ns.RoamUI.LetOut(true)
         if not ok then
             if reason == "contained_only" then
                 ns.Print("Contained Mode Only is enabled in AddOn Settings.")
             elseif reason == "instance" then
-                ns.Print("Your companion stays inside its shell during dungeons.")
+                ns.Print(petName .. " is too nervous to leave its shell in a dungeon.")
             elseif reason == "combat" then
-                ns.Print("Your companion stays inside its shell during combat.")
+                ns.Print(petName .. " is too afraid to leave its shell during combat!")
             elseif reason == "dead" then
-                ns.Print("Your companion stays inside its shell while you are a spirit.")
+                ns.Print(petName .. " stays curled up in its shell while you are a spirit.")
             elseif reason == "cinematic" then
-                ns.Print("Your companion stays inside its shell during cinematics.")
+                ns.Print(petName .. " stays cozy inside its shell during cinematics.")
+            elseif reason == "obstructed" then
+                ns.Print(petName .. " couldn't find an open spot to perch — close a window and try again!")
             elseif reason == "egg" then
-                ns.Print("Your egg needs to hatch before it can roam outside!")
+                ns.Print((rawName or "Your egg") .. " needs to hatch before it can roam outside!")
             end
         end
     end
