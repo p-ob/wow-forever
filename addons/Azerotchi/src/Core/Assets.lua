@@ -237,7 +237,7 @@ do
         { id = "firelord_helm",       row = 20, size = 42, sideSize = 35 },
         { id = "pumpkin_hat",         row = 21, size = 38, sideSize = 31 },
         { id = "brewfest_alpine_hat", row = 22, size = 40, sideSize = 33 },
-        { id = "lunar_dragon_crown",  row = 23, size = 42, sideSize = 35 },
+        { id = "lunar_jade_medallion", row = 23, size = 33, sideSize = 30, ox = 0, oy = -16, sx = 4, sy = -13 },
     }
     for i = 1, #COS_ROWS do
         local c = COS_ROWS[i]
@@ -1064,13 +1064,22 @@ Assets.REACTIONS = {
         overlayY = 24,
         overlaySize = 32,
     },
+    holiday_winter_veil_preview = {
+        anim = "happy",
+        overlay = "holiday_gingerbread",
+        motion = "hop",
+        fps = 6,
+        duration = 3.5,
+        priority = 22,
+        overlayMode = "corner",
+    },
     holiday_brewfest = {
         anim = "happy",
         overlay = "holiday_pretzel",
         motion = "hop",
         fps = 6,
         duration = 3.5,
-        priority = 20,
+        priority = 22,
         overlayMode = "corner",
     },
     holiday_hallows_end = {
@@ -1079,7 +1088,7 @@ Assets.REACTIONS = {
         motion = "hop",
         fps = 6,
         duration = 3.5,
-        priority = 20,
+        priority = 22,
         overlayMode = "corner",
     },
     holiday_lunar_festival = {

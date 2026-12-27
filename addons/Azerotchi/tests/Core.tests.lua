@@ -1182,7 +1182,7 @@ return function(T)
                     "artisan_loupe", "kobold_candle", "elder_starlight", "legend_solar_crown",
                     "paper_partyhat", "brewfest_hat", "gear_tank", "gear_healer",
                     "gear_caster", "gear_hunter", "gear_dualwield", "gear_twohand",
-                    "firelord_helm", "pumpkin_hat", "brewfest_alpine_hat", "lunar_dragon_crown",
+                    "firelord_helm", "pumpkin_hat", "brewfest_alpine_hat", "lunar_jade_medallion",
                 }
                 for _, cosId in ipairs(allWearables) do
                     T.assertTrue(ns.Assets.STORYBOOK_COSMETICS[cosId].canonicalRim == true, cosId .. " marked canonicalRim")

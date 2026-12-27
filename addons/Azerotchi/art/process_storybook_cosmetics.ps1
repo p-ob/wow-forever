@@ -879,7 +879,7 @@ $WEARABLES = @(
     @{ id = "firelord_helm";       sheet = "cosmetics_m8_master.png";   cols = 3; rows = 3; srcRow = 0; cells = @(80, 81, 82); fill = 0.90; mannequin = $true;  socket = "crown" },
     @{ id = "pumpkin_hat";         sheet = "cosmetics_m8_master.png";   cols = 3; rows = 3; srcRow = 1; cells = @(84, 85, 86); fill = 0.88; mannequin = $true;  socket = "crown" },
     @{ id = "brewfest_alpine_hat"; sheet = "cosmetics_m8_master.png";   cols = 3; rows = 3; srcRow = 2; cells = @(88, 89, 90); fill = 0.88; mannequin = $true;  socket = "crown" },
-    @{ id = "lunar_dragon_crown";  sheet = "cosmetics_m9_master.png";   cols = 3; rows = 3; srcRow = 0; cells = @(92, 93, 94); fill = 0.90; mannequin = $true;  socket = "crown" }
+    @{ id = "lunar_jade_medallion"; sheet = "lunar_jade_medallion_master.png"; cols = 3; rows = 1; srcRow = 0; cells = @(92, 93, 94); fill = 0.72; mannequin = $false; socket = "neck" }
 )
 
 foreach ($w in $WEARABLES) {

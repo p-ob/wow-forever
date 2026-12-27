@@ -509,7 +509,7 @@ if (-not $SkipGlobalAtlases) {
         @{ id = "firelord_helm";       row = 20; socket = "crown"; floating = $false; ovCell = -1 },
         @{ id = "pumpkin_hat";         row = 21; socket = "crown"; floating = $false; ovCell = -1 },
         @{ id = "brewfest_alpine_hat"; row = 22; socket = "crown"; floating = $false; ovCell = -1 },
-        @{ id = "lunar_dragon_crown";  row = 23; socket = "crown"; floating = $false; ovCell = -1 }
+        @{ id = "lunar_jade_medallion"; row = 23; socket = "neck";  floating = $false; ovCell = -1 }
     )
 
     $cosBmp = if (Test-Path -LiteralPath $cosPath -PathType Leaf) { [StorybookCutoutBaker]::LoadTgaAny($cosPath) } else { $null }

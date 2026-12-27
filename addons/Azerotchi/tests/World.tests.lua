@@ -7300,7 +7300,7 @@ return function(T)
                     T.assertEqual(flt, "LINEAR", ovId .. " uses LINEAR filter")
                     T.assertTrue(u2 > u1 and v2 > v1, ovId .. " has valid UV bounds")
                 end
-                for _, cosId in ipairs({ "pumpkin_hat", "brewfest_alpine_hat", "lunar_dragon_crown" }) do
+                for _, cosId in ipairs({ "pumpkin_hat", "brewfest_alpine_hat", "lunar_jade_medallion" }) do
                     for _, view in ipairs({ "front", "side", "back" }) do
                         local cTex, cu1, cu2, cv1, cv2, cFlt = ns.Assets.GetCosmeticTexCoords(cosId, view)
                         T.assertEqual(cTex, ns.Assets.TEXTURES.cosmetics, cosId .. " [" .. view .. "] resolves cosmetics_storybook.tga")
@@ -7357,9 +7357,22 @@ return function(T)
                 ns.Assets.GetCurrentDate = function() return 2, 1 end
                 ns.Events.Emit("OnHolidayActive", pet, "lunar_festival", 1350040)
                 T.assertTrue(ns.Store.IsMilestoneUnlocked("lunar_elder"), "Feb 1 unlocks Lunar Elder")
-                T.assertTrue(ns.Store.IsCosmeticUnlocked("lunar_dragon_crown"), "Lunar Elder unlocks Lunar Dragon Crown")
+                T.assertTrue(ns.Store.IsCosmeticUnlocked("lunar_jade_medallion"), "Lunar Elder unlocks Lunar Jade Medallion")
+                T.assertEqual(ns.Milestones.GetCosmeticDef("lunar_jade_medallion").socket, "neck", "Lunar Jade Medallion attaches to neck socket")
 
-                -- 5. SettingsUI Holiday Themes selector exposes all 6 options and previews cleanly
+                -- 5. All 4 holiday previews share priority 22 & corner mode so switching themes replaces the previous preview even while roaming
+                anim:TriggerReaction("holiday_lunar_firework")
+                T.assertEqual(anim:Step(0.1).overlayId, "holiday_firework", "Lunar preview activates firework")
+                anim:TriggerReaction("holiday_brewfest")
+                T.assertEqual(anim:Step(0.1).overlayId, "holiday_pretzel", "Brewfest preview immediately replaces Lunar preview")
+                anim:TriggerReaction("holiday_hallows_end")
+                T.assertEqual(anim:Step(0.1).overlayId, "holiday_candy_corn", "Hallow's End preview immediately replaces Brewfest preview")
+                anim:TriggerReaction("holiday_winter_veil_preview")
+                local wvPreview = anim:Step(0.1)
+                T.assertEqual(wvPreview.overlayId, "holiday_gingerbread", "Winter Veil preview immediately replaces Hallow's End preview")
+                T.assertEqual(wvPreview.overlayMode, "corner", "Winter Veil preview uses corner mode so roaming pets show it too")
+
+                -- 6. SettingsUI Holiday Themes selector exposes all 6 options and previews cleanly
                 ns.SettingsUI.Init()
                 local panel = ns.SettingsUI.GetPanel()
                 T.assertNotNil(panel, "SettingsUI panel initializes")

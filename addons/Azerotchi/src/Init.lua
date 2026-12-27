@@ -458,14 +458,15 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
             if ns.Hooks and ns.Hooks.SyncPersistentReaction then
                 ns.Hooks.SyncPersistentReaction()
             end
+            local loginFireworkReactionId = nil
             if ns.Assets and ns.Assets.GetActiveHoliday then
                 local visualHolidayId = ns.Assets.GetActiveHoliday()
                 local hDef = visualHolidayId and ns.Assets.GetHolidayDef(visualHolidayId) or nil
                 if hDef and hDef.soundCue and ns.Sound then
                     ns.Sound.Play(hDef.soundCue)
                 end
-                if hDef and hDef.fireworkOverlay and pet.stage ~= "egg" and ns.ShellUI and ns.ShellUI.TriggerReaction then
-                    ns.ShellUI.TriggerReaction(hDef.reactionId)
+                if hDef and hDef.fireworkOverlay and pet.stage ~= "egg" then
+                    loginFireworkReactionId = hDef.reactionId
                 end
                 local calendarHolidayId = ns.Assets.GetActiveHoliday(nil, "auto")
                 if calendarHolidayId and ns.Events then
@@ -475,8 +476,30 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
             if ns.ShellUI then ns.ShellUI.Show() end
             local persistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
             local inCombat = ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat() or false
+            local didPowerOn = false
             if shouldPowerOn and not inCombat and persistent ~= "death" and ns.ShellUI and ns.ShellUI.PlayPowerOnSequence then
                 ns.ShellUI.PlayPowerOnSequence()
+                didPowerOn = true
+            end
+            if loginFireworkReactionId and not inCombat and persistent ~= "death" and ns.ShellUI and ns.ShellUI.TriggerReaction then
+                if didPowerOn and C_Timer and C_Timer.After then
+                    local queuedReaction = loginFireworkReactionId
+                    C_Timer.After(5.3, function()
+                        local curPet = ns.Store and ns.Store.GetActivePet and ns.Store.GetActivePet() or nil
+                        local curInCombat = ns.Hooks and ns.Hooks.IsInCombat and ns.Hooks.IsInCombat() or false
+                        local curPersistent = ns.Hooks and ns.Hooks.GetPersistentReaction and ns.Hooks.GetPersistentReaction() or nil
+                        if curPet and curPet.stage ~= "egg" and not curInCombat and curPersistent ~= "death" then
+                            if ns.ShellUI and ns.ShellUI.TriggerReaction then
+                                ns.ShellUI.TriggerReaction(queuedReaction)
+                            end
+                            if ns.RoamUI and ns.RoamUI.TriggerReaction then
+                                ns.RoamUI.TriggerReaction(queuedReaction)
+                            end
+                        end
+                    end)
+                else
+                    ns.ShellUI.TriggerReaction(loginFireworkReactionId)
+                end
             end
         else
             if not ns.Store.GetSettings().welcomeSeen and ns.WelcomeUI then
