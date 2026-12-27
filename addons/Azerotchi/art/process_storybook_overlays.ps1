@@ -44,7 +44,7 @@ $cosDir  = Join-Path $artDir "cosmetics"
 $outPath = Join-Path (Join-Path (Split-Path -Parent $artDir) "src\Textures") "overlays_storybook.tga"
 
 $cols = 4
-$rows = 19
+$rows = 20
 $inner = $CellSize - ($GutterPx * 2)
 $atlas = [System.Drawing.Bitmap]::new($cols * $CellSize, $rows * $CellSize, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
 $ga = [System.Drawing.Graphics]::FromImage($atlas)
@@ -188,7 +188,7 @@ $sheetFiles = @(
     @{ file = "overlays_sheet2_master.png"; baseIdx = 16; count = 16 },
     @{ file = "overlays_sheet3_master.png"; baseIdx = 32; count = 16 },
     @{ file = "overlays_sheet4_master.png"; baseIdx = 48; count = 15 },
-    @{ file = "overlays_sheet5_master.png"; baseIdx = 63; count = 13 }
+    @{ file = "overlays_sheet5_master.png"; baseIdx = 63; count = 16 }
 )
 $hullPath = Join-Path $ovDir "lifering_master.png"
 $mannequinWorn = @(

@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Additional WoW Holiday Themes & Seasonal Milestones (#325):**
+  - Expanded Azerotchi's seasonal calendar beyond **Feast of Winter Veil** to include **Brewfest** (Sep 20 – Oct 6), **Hallow's End** (Oct 18 – Nov 1), and **Lunar Festival** (Jan 20 – Feb 18).
+  - Added 3 seasonal milestones (**Brewfest Reveler**, **Hallowed Companion**, and **Lunar Elder**) with Storybook 3-view Wardrobe cosmetics (**Festive Brewfest Hat**, **Hallowed Pumpkin Hat**, and **Lunar Jade Medallion** necklace), staying strictly tied to calendar `auto` mode and never auto-equipping hats.
+  - Added festive holiday overlays: **Brewfest Pretzel** and **Hallow's End Candy Corn** (alongside **Winter Veil Gingerbread**) appear during feeding snacks when their holiday theme is active, and **Lunar Festival** adds a bursting **Lunar Firework** sparkle reaction.
+  - Expanded the **Holiday Themes** selector in **Options → AddOns → Azerotchi** into a two-row picker (`Auto`, `Winter Veil`, `Brewfest`, `Hallow's End`, `Lunar Festival`, `Off`) with live festive previews.
 - **Playdate Audio Pass (#514):** Wired visitor species voices and scene audio cues across all 6 playdate scenes (**Icon Chat** two-way host & visitor chirps with staggered final duet, **Rock, Paper, Scissors** reveal & win/loss/tie reactions, **Disco Dance Party** celebration chime & visitor cheer, **Shared Snack** host & visitor crunching, **Campfire** crackle, host & visitor voice beats across all 6 **Toy** playdates, and `portal_in` on natural visitor departure).
 - **Unlock Provenance Tooltips & Backdrop Exploration Milestones:**
   - Hovering over unlocked or locked **Shell Finishes**, **Travel Scenery** backdrops, **Wardrobe** cosmetics (both in the gear bag and equipped Casual/Combat slots), and **Toy Box** toys now consistently shows the milestone name and action that unlocked (or unlocks) each item.

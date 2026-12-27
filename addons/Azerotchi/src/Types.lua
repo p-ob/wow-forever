@@ -7,13 +7,13 @@
 ---@alias AzerotchiEggChoice AzerotchiSpeciesId|"mystery"
 ---@alias AzerotchiMoodState "grumpy"|"sleepy"|"hungry"|"happy"|"content"
 ---@alias AzerotchiAnimRow "idle"|"happy"|"eat"|"sleep"|"scared"|"grumpy"|"walk"|"emote"|"work_side"|"walk_side"|"sit_side"|"fly_side"|"idle_back"|"dance"|"death"|"spirit"|"idle_look"|"idle_stretch"|"idle_fidget"|"idle_groom"
----@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"|"campfire"|"wind"|"lifering"|"bubbles"|"stealth"|"hearth"|"mail"|"coin"|"gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"|"food_bowl"|"water_bowl"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"craft_smith_2"|"craft_tailor_2"|"craft_alchemy_2"|"craft_cooking_2"|"craft_engineer_2"|"craft_enchant_2"|"gather_mining"|"gather_herb"|"gather_skinning"|"gather_mining_2"|"gather_herb_2"|"gather_skinning_2"|"holiday_winter_hat"|"holiday_gingerbread"|"tumbleweed"|"tumbleseaweed"|"tumblesnowball"|"tumbleember"|"portal_1"|"portal_2"|"rotate_arrow"|"hearth_flame"|"spirit_wisp"|"spooky_mist"|"lock_closed"|"chat_bubble"|"rps_rock"|"rps_paper"|"rps_scissors"|"disco_ball"|"toy_yarn"|"toy_dummy"|"toy_dummy_hit"|"toy_sparkler"|"toy_sparkler_2"|"toy_tonk"|"toy_zeppelin"|"toy_plush"
+---@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"|"campfire"|"wind"|"lifering"|"bubbles"|"stealth"|"hearth"|"mail"|"coin"|"gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"|"food_bowl"|"water_bowl"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"craft_smith_2"|"craft_tailor_2"|"craft_alchemy_2"|"craft_cooking_2"|"craft_engineer_2"|"craft_enchant_2"|"gather_mining"|"gather_herb"|"gather_skinning"|"gather_mining_2"|"gather_herb_2"|"gather_skinning_2"|"holiday_winter_hat"|"holiday_gingerbread"|"holiday_candy_corn"|"holiday_pretzel"|"holiday_firework"|"tumbleweed"|"tumbleseaweed"|"tumblesnowball"|"tumbleember"|"portal_1"|"portal_2"|"rotate_arrow"|"hearth_flame"|"spirit_wisp"|"spooky_mist"|"lock_closed"|"chat_bubble"|"rps_rock"|"rps_paper"|"rps_scissors"|"disco_ball"|"toy_yarn"|"toy_dummy"|"toy_dummy_hit"|"toy_sparkler"|"toy_sparkler_2"|"toy_tonk"|"toy_zeppelin"|"toy_plush"
 ---@alias AzerotchiToyId "yarn_ball"|"murloc_plush"|"arcane_sparkler"|"steam_tonk"|"paper_zeppelin"|"target_dummy"
 ---@alias AzerotchiBackdropId "forest"|"inn"|"snow"|"dungeon"|"sky"|"ocean"|"underwater"|"camp"|"desert"|"jungle"|"spooky"|"volcanic"|"coastal"|"graveyard"|"zephras"
 ---@alias AzerotchiRoamPerchMode "multi"|"actionbar"|"bottom"
 ---@alias AzerotchiCombatShellMode "stay"|"fade"|"minimize"|"hide"
----@alias AzerotchiHolidayId "winter_veil"
----@alias AzerotchiHolidayMode "auto"|"winter_veil"|"off"
+---@alias AzerotchiHolidayId "winter_veil"|"brewfest"|"hallows_end"|"lunar_festival"
+---@alias AzerotchiHolidayMode "auto"|"winter_veil"|"brewfest"|"hallows_end"|"lunar_festival"|"off"
 ---@alias AzerotchiSocialMode "all"|"party"|"off"
 ---@alias AzerotchiRpsOutcome "win"|"loss"|"tie"
 ---@alias AzerotchiPlaydateScene "chat"|"rps"|"dance"|"snack"|"campfire"|"toy"
@@ -55,7 +55,7 @@
 ---@field b number
 
 ---@alias AzerotchiStarterCombatId "gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"
----@alias AzerotchiCosmeticId "winter_hat"|"laurel_wreath"|"champion_halo"|"explorer_goggles"|"adventurer_cap"|"dungeon_crown"|"angler_hat"|"artisan_loupe"|"kobold_candle"|"tavern_scarf"|"elder_starlight"|"legend_solar_crown"|"paper_partyhat"|"brewfest_hat"|"firelord_helm"|"shell_stormwind"|"shell_orgrimmar"|"shell_dalaran"|"shell_emerald"|AzerotchiStarterCombatId
+---@alias AzerotchiCosmeticId "winter_hat"|"pumpkin_hat"|"brewfest_alpine_hat"|"lunar_jade_medallion"|"laurel_wreath"|"champion_halo"|"explorer_goggles"|"adventurer_cap"|"dungeon_crown"|"angler_hat"|"artisan_loupe"|"kobold_candle"|"tavern_scarf"|"elder_starlight"|"legend_solar_crown"|"paper_partyhat"|"brewfest_hat"|"firelord_helm"|"shell_stormwind"|"shell_orgrimmar"|"shell_dalaran"|"shell_emerald"|AzerotchiStarterCombatId
 ---@alias AzerotchiCombatCosmeticChoice "auto"|"none"|AzerotchiCosmeticId
 ---@alias AzerotchiEventName "OnEating"|"OnDrinking"|"OnCampfire"|"OnCampfireWarmEgg"|"OnSickChanged"|"OnDeath"|"OnResurrect"|"OnFalling"|"OnGliding"|"OnFlightStart"|"OnLanding"|"OnTransportZone"|"OnHearthstone"|"OnCrafting"|"OnCraftComplete"|"OnGathering"|"OnGatherComplete"|"OnFishCaught"|"OnQuestComplete"|"OnPetHatched"|"OnPetEvolved"|"OnActivePetChanged"|"OnHolidayActive"|"OnMilestoneUnlocked"|"OnCosmeticChanged"|"OnBackdropDiscovered"|"OnPetReleased"|"OnPlaydateComplete"|"OnToyPlayComplete"|"OnSocialBoopSent"|"OnSocialInteractionReceived"|"OnSocialTreatSent"|"OnLevelUp"|"OnBossKill"|"OnDungeonClear"|"OnCombatStart"|"OnCombatEnd"|"OnCare"|"OnCareBlocked"|"OnRoamStart"|"OnWeatherObserved"|"OnAnnoyed"|"OnDance"|"OnSleep"|"OnSwimStart"|"OnPeerPresence"|"OnPeerMessage"|"OnReaction"|"OnClearReaction"|"OnMilestone"|"OnMoodChanged"
 
@@ -71,7 +71,7 @@
 ---@field kind AzerotchiLogKind
 ---@field text string
 ---@field reason? string
----@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"sleep_mirror"|"afk_wait"|"afk_nap"|"grumpy"|"annoyed"|"walk"|"eat"|"drink"|"death_faint"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"jump_mimic"|"toy_spar"|"fishing"|"swimming"|"boat"|"flight"|"landing"|"campfire"|"stealth"|"hearthstone"|"teleport"|"mail"|"shopping"|"epic_loot"|"legendary_loot"|"combat_tank"|"combat_healer"|"combat_caster"|"combat_hunter"|"combat_dualwield"|"combat_twohand"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"gather_mining"|"gather_herb"|"gather_skinning"|"holiday_winter_veil"|"hatch"|"evolve"
+---@alias AzerotchiReactionId "idle"|"happy"|"sleep"|"sleep_mirror"|"afk_wait"|"afk_nap"|"grumpy"|"annoyed"|"walk"|"eat"|"drink"|"death_faint"|"death"|"sick"|"falling"|"dungeon_clear"|"boss_kill"|"boss_pull"|"quest_complete"|"level_up"|"thanks"|"wave"|"dance"|"pet_boop"|"jump_mimic"|"toy_spar"|"fishing"|"swimming"|"boat"|"flight"|"landing"|"campfire"|"stealth"|"hearthstone"|"teleport"|"mail"|"shopping"|"epic_loot"|"legendary_loot"|"combat_tank"|"combat_healer"|"combat_caster"|"combat_hunter"|"combat_dualwield"|"combat_twohand"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"gather_mining"|"gather_herb"|"gather_skinning"|"holiday_winter_veil"|"holiday_winter_veil_preview"|"holiday_brewfest"|"holiday_hallows_end"|"holiday_lunar_festival"|"holiday_lunar_firework"|"hatch"|"evolve"
 
 ---@class AzerotchiSpecies
 ---@field id AzerotchiSpeciesId
@@ -511,8 +511,11 @@ AzerotchiDB = nil
 ---@field endMonth integer
 ---@field endDay integer
 ---@field reactionId AzerotchiReactionId
----@field hatOverlay AzerotchiOverlayId
+---@field previewReactionId? AzerotchiReactionId
+---@field cosmeticId? AzerotchiCosmeticId
+---@field hatOverlay? AzerotchiOverlayId
 ---@field snackOverlay? AzerotchiOverlayId
+---@field fireworkOverlay? AzerotchiOverlayId
 ---@field soundCue? AzerotchiSoundCue
 
 ---@class AzerotchiStorybookPetEntry

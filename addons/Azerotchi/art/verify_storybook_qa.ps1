@@ -506,7 +506,10 @@ if (-not $SkipGlobalAtlases) {
         @{ id = "gear_hunter";        row = 17; socket = "crown"; floating = $false; ovCell = 27 },
         @{ id = "gear_dualwield";     row = 18; socket = "crown"; floating = $false; ovCell = 28 },
         @{ id = "gear_twohand";       row = 19; socket = "crown"; floating = $false; ovCell = 29 },
-        @{ id = "firelord_helm";      row = 20; socket = "crown"; floating = $false; ovCell = -1 }
+        @{ id = "firelord_helm";       row = 20; socket = "crown"; floating = $false; ovCell = -1 },
+        @{ id = "pumpkin_hat";         row = 21; socket = "crown"; floating = $false; ovCell = -1 },
+        @{ id = "brewfest_alpine_hat"; row = 22; socket = "crown"; floating = $false; ovCell = -1 },
+        @{ id = "lunar_jade_medallion"; row = 23; socket = "neck";  floating = $false; ovCell = -1 }
     )
 
     $cosBmp = if (Test-Path -LiteralPath $cosPath -PathType Leaf) { [StorybookCutoutBaker]::LoadTgaAny($cosPath) } else { $null }
@@ -515,10 +518,10 @@ if (-not $SkipGlobalAtlases) {
         if ($null -eq $cosBmp) { Add-Err "Missing cosmetics_storybook.tga: $cosPath" }
         if ($null -eq $ovBmp)  { Add-Err "Missing overlays_storybook.tga: $ovPath" }
         if ($null -ne $cosBmp -and $null -ne $ovBmp) {
-            if (-not [StorybookCutoutBaker]::VerifyCellGuttersTransparent($cosBmp, 4, 21, 64, 2)) {
+            if (-not [StorybookCutoutBaker]::VerifyCellGuttersTransparent($cosBmp, 4, 24, 64, 2)) {
                 Add-Err "cosmetics_storybook.tga failed 2px transparent gutter check"
             }
-            if (-not [StorybookCutoutBaker]::VerifyCellGuttersTransparent($ovBmp, 4, 19, 64, 2)) {
+            if (-not [StorybookCutoutBaker]::VerifyCellGuttersTransparent($ovBmp, 4, 20, 64, 2)) {
                 Add-Err "overlays_storybook.tga failed 2px transparent gutter check"
             }
 
@@ -606,12 +609,12 @@ if (-not $SkipGlobalAtlases) {
             }
 
             if ($cosIssues -eq 0) {
-                Add-Pass "cosmetics_storybook.tga: all 63 cells (21 wearables x Front/Side/Back) pass chroma, mannequin, rim-contact & centering checks"
+                Add-Pass "cosmetics_storybook.tga: all 72 cells (24 wearables x Front/Side/Back) pass chroma, mannequin, rim-contact & centering checks"
             }
 
-            # Check all 76 cells of overlays_storybook.tga
+            # Check all 79 cells of overlays_storybook.tga
             $ovIssues = 0
-            for ($idx = 0; $idx -lt 76; $idx++) {
+            for ($idx = 0; $idx -lt 79; $idx++) {
                 $oc = $idx % 4; $or = [int][Math]::Floor($idx / 4)
                 $om = [StorybookQaScanner]::AnalyzeCell($ovBuf, $ovStride, $oc * 64, $or * 64, 64, 64, 2, 2)
                 if ($om.OpaqueCount -lt 35) {
@@ -638,7 +641,7 @@ if (-not $SkipGlobalAtlases) {
                 }
             }
             if ($ovIssues -eq 0) {
-                Add-Pass "overlays_storybook.tga: all 76 cells (including 10 canonical-rim worn overlays & 8 companion toy sprites) pass occupancy, chroma & rim checks"
+                Add-Pass "overlays_storybook.tga: all 79 cells (including 10 canonical-rim worn overlays, 8 companion toy sprites & 3 holiday overlays) pass occupancy, chroma & rim checks"
             }
         }
     } finally {
