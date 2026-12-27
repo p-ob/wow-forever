@@ -32,6 +32,8 @@ local roamHidden = false
 local userHidden = false
 local inCombatState = false
 local combatFadeAlpha = 0.35
+---@type AzerotchiCareDisabledReasonConst?
+local lastCareDisabledReason = nil
 
 local screenBgTex = nil
 ---@type any
@@ -922,6 +924,9 @@ function ceremony.step(dt, activePet, screen)
         if petTex then petTex:SetSize(64, 64) end
         ceremony.state = nil
         snap = animator:ApplyToTextures(petTex, overlayTex, screen, 0, 4, 38, 26, 26, cosmeticTex)
+        if ShellUI.Refresh then
+            ShellUI.Refresh()
+        end
     end
     return true, snap
 end
@@ -1238,6 +1243,42 @@ local function createStatusJewel(parent, x, y)
     return btn
 end
 
+local DISABLED_TOOLTIPS = {
+    [DISABLED_REASON.EGG]      = { "Egg Stage", "Hatch by questing or adventuring." },
+    [DISABLED_REASON.ROAMING]  = { "Out Roaming", "Call your companion home to use shell actions." },
+    [DISABLED_REASON.DEAD]     = { "Spirit Form" },
+    [DISABLED_REASON.COMBAT]   = { "In Combat" },
+    [DISABLED_REASON.FLIGHT]   = { "In Flight" },
+    [DISABLED_REASON.BOAT]     = { "At Sea" },
+    [DISABLED_REASON.SWIMMING] = { "Swimming" },
+    [DISABLED_REASON.FALLING]  = { "Falling" },
+    [DISABLED_REASON.TELEPORT] = { "Teleporting" },
+    [DISABLED_REASON.CEREMONY] = { "Busy" },
+}
+
+---@param pet? AzerotchiPet
+---@return AzerotchiCareDisabledReasonConst?
+local function resolveCareDisabledReason(pet)
+    if not pet then
+        return nil
+    end
+    if pet.stage == STAGE.EGG then
+        return DISABLED_REASON.EGG
+    end
+    local isRoaming = roamHidden or (ns.RoamUI and ns.RoamUI.IsUncontained and ns.RoamUI.IsUncontained()) or false
+    if isRoaming then
+        return DISABLED_REASON.ROAMING
+    end
+    if ceremony.state ~= nil then
+        return DISABLED_REASON.CEREMONY
+    end
+    local hookReason = ns.Hooks and ns.Hooks.GetCareDisabledReason and ns.Hooks.GetCareDisabledReason() or nil
+    if hookReason then
+        return hookReason
+    end
+    return nil
+end
+
 ---@param btn any
 local function showCareButtonTooltip(btn)
     if not GameTooltip or not btn then
@@ -1245,12 +1286,11 @@ local function showCareButtonTooltip(btn)
     end
     GameTooltip:SetOwner(btn, "ANCHOR_TOP")
     if btn._disabled then
-        if btn._disabledReason == DISABLED_REASON.ROAMING then
-            GameTooltip:SetText("Out Roaming", 1, 0.88, 0.45)
-            GameTooltip:AddLine("Call your companion home to use shell actions.", 0.9, 0.93, 0.98, true)
-        else
-            GameTooltip:SetText("Egg Stage", 1, 0.88, 0.45)
-            GameTooltip:AddLine("Hatch by questing or adventuring.", 0.9, 0.93, 0.98, true)
+        local info = (btn._disabledReason and DISABLED_TOOLTIPS[btn._disabledReason])
+            or DISABLED_TOOLTIPS[DISABLED_REASON.EGG]
+        GameTooltip:SetText(info[1], 1, 0.88, 0.45)
+        if info[2] then
+            GameTooltip:AddLine(info[2], 0.9, 0.93, 0.98, true)
         end
     else
         GameTooltip:SetText(btn._tooltipTitle or "", 1, 0.88, 0.45)
@@ -2325,7 +2365,15 @@ local function buildShellFrame()
         if not animator then
             return
         end
+        local prevReaction = animator.activeReaction
         animator:Advance(dt)
+        local reactionChanged = (animator.activeReaction ~= prevReaction)
+        if reactionChanged then
+            local curDisabled = resolveCareDisabledReason(ns.Store.GetActivePet())
+            if curDisabled ~= lastCareDisabledReason then
+                ShellUI.Refresh()
+            end
+        end
         statusRefreshAccum = statusRefreshAccum + (dt or 0)
         if statusRefreshAccum >= 1.0 then
             statusRefreshAccum = 0
@@ -2340,7 +2388,8 @@ local function buildShellFrame()
             end
             local longBuffChanged = (lastLongBuffState ~= nil and longBuffState ~= lastLongBuffState)
             lastLongBuffState = longBuffState
-            if hasShortThrottle or hadCareThrottle or longBuffChanged then
+            local disabledChanged = (resolveCareDisabledReason(active) ~= lastCareDisabledReason)
+            if hasShortThrottle or hadCareThrottle or longBuffChanged or disabledChanged then
                 hadCareThrottle = hasShortThrottle
                 ShellUI.Refresh()
             end
@@ -2646,6 +2695,12 @@ function ShellUI.TriggerReaction(reactionId, durationOverride, priorityOverride)
         snap = animator:ApplyToTextures(petTex, overlayTex, visit.screen, 0, 4, 38, 26, 26, cosmeticTex)
     end
     syncDisplayedBackdrop(snap)
+    if shellFrame then
+        local curDisabled = resolveCareDisabledReason(ns.Store.GetActivePet())
+        if curDisabled ~= lastCareDisabledReason then
+            ShellUI.Refresh()
+        end
+    end
 end
 
 ---@return AzerotchiAnimatorInstance?
@@ -2748,11 +2803,13 @@ function ShellUI.OnCombatStart()
         ns.Toys.CancelSoloPlay()
     end
     ShellUI.ApplyCombatState()
+    ShellUI.Refresh()
 end
 
 function ShellUI.OnCombatEnd()
     inCombatState = false
     ShellUI.ApplyCombatState()
+    ShellUI.Refresh()
 end
 
 ---@param minimized boolean
@@ -2976,6 +3033,7 @@ function ShellUI.PlayStageCeremony(kind, pet, opts)
     end
     if cosmeticTex then cosmeticTex:Hide() end
     if overlayTex then overlayTex:Hide() end
+    ShellUI.Refresh()
     return true
 end
 
@@ -3075,6 +3133,7 @@ function ShellUI.Refresh()
     end
     if not pet then
         renderedPetId = nil
+        lastCareDisabledReason = nil
         cancelPowerOnSequence(false)
         ceremony.cancel(false)
         syncDisplayedBackdrop(nil)
@@ -3166,9 +3225,9 @@ function ShellUI.Refresh()
     end
 
     local now = ns.Store.Now()
-    local isEgg = (pet.stage == STAGE.EGG)
-    local isRoaming = roamHidden or (ns.RoamUI and ns.RoamUI.IsUncontained and ns.RoamUI.IsUncontained()) or false
-    local isCareDisabled = isEgg or isRoaming
+    local disabledReason = resolveCareDisabledReason(pet)
+    local isCareDisabled = (disabledReason ~= nil)
+    lastCareDisabledReason = disabledReason
     local isIncubating = ns.Sim.IsIncubating(pet, now)
     local isAnnoyed = ns.Sim.IsAnnoyed(pet, now)
     local feedBlocked = (not isCareDisabled) and (isAnnoyed or ns.Sim.GetFeedActionCooldown(pet, now) > 0 or ns.Sim.IsStuffed(pet))
@@ -3176,7 +3235,7 @@ function ShellUI.Refresh()
     for i = 1, #careButtons do
         local btn = careButtons[i]
         btn._disabled = isCareDisabled
-        btn._disabledReason = isEgg and DISABLED_REASON.EGG or (isRoaming and DISABLED_REASON.ROAMING or nil)
+        btn._disabledReason = disabledReason
         local dimmed = isCareDisabled or isAnnoyed or (btn._action == CARE.FEED and feedBlocked)
         if btn._icon then
             if btn._icon.SetAlpha then

@@ -601,6 +601,167 @@ return function(T)
             end,
         },
         {
+            name = "disables shell care buttons and blocks care actions while flying or in comparable busy states",
+            fn = function()
+                local ns = loadAzerotchi({ now = 760000 })
+                ns.Store.Init(760000)
+                ns.ShellUI.Init()
+                ns.Hooks.Init()
+                ns.Hooks.ResetStateForTest()
+
+                local pet = ns.Store.AdoptEgg("gryphon", "Sir Poopsalot", 760000)
+                pet.stage = "baby"
+                pet.fullness = 60
+                pet.mood = 60
+                pet.energy = 60
+                ns.Store.GetSettings().combatShellMode = "stay"
+                ns.Store.SetEquippedCombatCosmetic(pet, "none")
+                ns.ShellUI.Show()
+                ns.ShellUI.Refresh()
+
+                local shell = _G.AzerotchiShellFrame
+                local btns = shell._careButtons
+                local tipLines = {}
+                _G.GameTooltip = {
+                    SetOwner = function() tipLines = {} end,
+                    SetText = function(_, txt) tipLines[#tipLines + 1] = txt end,
+                    AddLine = function(_, txt) tipLines[#tipLines + 1] = txt end,
+                    Show = function() end,
+                    Hide = function() end,
+                }
+
+                local function assertButtonsDisabled(expectedReason, expectedTitle)
+                    for i = 1, #btns do
+                        T.assertTrue(btns[i]._disabled, "care button " .. i .. " disabled for " .. expectedReason)
+                        T.assertEqual(btns[i]._disabledReason, expectedReason, "disabled reason is " .. expectedReason)
+                        btns[i].scripts.OnEnter(btns[i])
+                        T.assertEqual(#tipLines, 1, "busy tooltip is title-only for " .. expectedReason)
+                        T.assertEqual(tipLines[1], expectedTitle, "tooltip title matches " .. expectedTitle)
+                    end
+                end
+
+                local function assertButtonsEnabled(ctx)
+                    for i = 1, #btns do
+                        T.assertFalse(btns[i]._disabled, "care button " .. i .. " enabled (" .. ctx .. ")")
+                        T.assertEqual(btns[i]._disabledReason, nil, "no disabled reason (" .. ctx .. ")")
+                    end
+                end
+
+                assertButtonsEnabled("baseline idle")
+
+                -- 1. Flight path (UnitOnTaxi) disables all care buttons and blocks clicks / PerformCareAction
+                _G.UnitOnTaxi = function() return true end
+                ns.Hooks.PollMovement(760001, 1.0)
+                assertButtonsDisabled("flight", "In Flight")
+                for i = 1, #btns do
+                    btns[i].scripts.OnClick(btns[i], "LeftButton")
+                end
+                T.assertEqual(pet.fullness, 60, "disabled Snack ignored in flight")
+                T.assertEqual(pet.mood, 60, "disabled Pet ignored in flight")
+                T.assertEqual(pet.energy, 60, "disabled Nap ignored in flight")
+                local flightCare = ns.PerformCareAction(pet, "pet", 760001)
+                T.assertFalse(flightCare.ok, "PerformCareAction blocked in flight")
+                T.assertEqual(flightCare.reason, "busy", "PerformCareAction reason is busy")
+                T.assertEqual(flightCare.disabledReason, "flight", "PerformCareAction disabledReason is flight")
+
+                -- Landing re-enables care buttons immediately
+                _G.UnitOnTaxi = function() return false end
+                ns.Hooks.PollMovement(760002, 2.0)
+                assertButtonsEnabled("landed from taxi")
+
+                -- 2. Direct flying mount (IsFlying)
+                _G.IsFlying = function() return true end
+                ns.ShellUI.Refresh()
+                assertButtonsDisabled("flight", "In Flight")
+                _G.IsFlying = function() return false end
+                ns.ShellUI.Refresh()
+                assertButtonsEnabled("landed from flying mount")
+
+                -- 3. Boat transit
+                _G.GetSubZoneText = function() return "The Maiden's Virtue" end
+                _G.GetZoneText = function() return "The Great Sea" end
+                ns.Hooks.UpdateInstanceAndZone({ immediate = true, monoNow = 3.0 })
+                assertButtonsDisabled("boat", "At Sea")
+                _G.GetSubZoneText = function() return "Goldshire" end
+                _G.GetZoneText = function() return "Elwynn Forest" end
+                ns.Hooks.UpdateInstanceAndZone({ immediate = true, monoNow = 4.0 })
+                assertButtonsEnabled("left boat")
+
+                -- 4. Swimming (after enter threshold)
+                _G.IsSwimming = function() return true end
+                ns.Hooks.PollMovement(760005, 5.0)
+                ns.Hooks.PollMovement(760007, 7.0)
+                assertButtonsDisabled("swimming", "Swimming")
+                _G.IsSwimming = function() return false end
+                ns.Hooks.PollMovement(760008, 8.0)
+                ns.Hooks.PollMovement(760009, 9.0)
+                assertButtonsEnabled("exited water")
+
+                -- 5. Combat (even with combat cosmetic = "none" and stay mode)
+                ns.Hooks.HandleEvent("PLAYER_REGEN_DISABLED")
+                assertButtonsDisabled("combat", "In Combat")
+                ns.Hooks.HandleEvent("PLAYER_REGEN_ENABLED")
+                assertButtonsEnabled("left combat")
+
+                -- 6. Dead / Spirit form
+                _G.UnitIsDeadOrGhost = function() return true end
+                ns.Hooks.HandleEvent("PLAYER_DEAD")
+                assertButtonsDisabled("dead", "Spirit Form")
+                _G.UnitIsDeadOrGhost = function() return false end
+                ns.Hooks.HandleEvent("PLAYER_UNGHOST")
+                assertButtonsEnabled("resurrected")
+
+                -- 7. Hearthstone / Teleport casting
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_START", "player", "cast-1", 8690)
+                assertButtonsDisabled("teleport", "Teleporting")
+                ns.Hooks.HandleEvent("UNIT_SPELLCAST_STOP", "player", "cast-1", 8690)
+                assertButtonsEnabled("stopped hearthstone")
+
+                -- 8. Short jump does NOT disable care buttons, sustained fall DOES, and landing re-enables immediately
+                _G.IsFalling = function() return true end
+                ns.Hooks.PollMovement(760020, 20.0)
+                assertButtonsEnabled("short jump")
+                ns.Hooks.PollMovement(760023, 23.0)
+                assertButtonsDisabled("falling", "Falling")
+                -- Landing detected on StepMovementFrame clears isFalling even if next poll is a short jump
+                _G.IsFalling = function() return false end
+                ns.Hooks.StepMovementFrame(0.05, 760024, 24.0)
+                assertButtonsEnabled("landed from fall via StepMovementFrame")
+                _G.IsFalling = function() return true end
+                ns.Hooks.PollMovement(760024, 24.1)
+                assertButtonsEnabled("subsequent short jump stays enabled")
+                _G.IsFalling = function() return false end
+                ns.Hooks.PollMovement(760025, 25.0)
+                assertButtonsEnabled("landed from short jump")
+
+                -- 9. Active stage ceremonies (shell & roaming) disable care buttons and block PerformCareAction
+                T.assertTrue(ns.ShellUI.PlayStageCeremony("evolve", pet), "started shell evolve ceremony")
+                assertButtonsDisabled("ceremony", "Busy")
+                local shellCeremonyCare = ns.PerformCareAction(pet, "pet", 760026)
+                T.assertFalse(shellCeremonyCare.ok, "PerformCareAction blocked during shell ceremony")
+                T.assertEqual(shellCeremonyCare.reason, "busy", "shell ceremony block reason is busy")
+                T.assertEqual(shellCeremonyCare.disabledReason, "ceremony", "shell ceremony disabledReason is ceremony")
+
+                ns.RoamUI.Init()
+                T.assertTrue(ns.RoamUI.LetOut(true), "let out companion for roaming ceremony check")
+                T.assertTrue(ns.RoamUI.PlayEvolutionCeremony(pet), "started roaming evolve ceremony")
+                local roamCeremonyCare = ns.PerformCareAction(pet, "pet", 760027)
+                T.assertFalse(roamCeremonyCare.ok, "PerformCareAction blocked during roaming ceremony")
+                T.assertEqual(roamCeremonyCare.reason, "busy", "roaming ceremony block reason is busy")
+                T.assertEqual(roamCeremonyCare.disabledReason, "ceremony", "roaming ceremony disabledReason is ceremony")
+                ns.RoamUI.Contain("manual")
+
+                _G.UnitOnTaxi = nil
+                _G.IsFlying = nil
+                _G.IsSwimming = nil
+                _G.IsFalling = nil
+                _G.UnitIsDeadOrGhost = nil
+                _G.GetSubZoneText = nil
+                _G.GetZoneText = nil
+                _G.GameTooltip = nil
+            end,
+        },
+        {
             name = "shell care buttons use embossed metallic atlas and tint per shell finish",
             fn = function()
                 local ns = loadAzerotchi({ now = 800000 })

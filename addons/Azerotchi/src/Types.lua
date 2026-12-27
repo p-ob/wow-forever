@@ -288,7 +288,8 @@ AzerotchiDB = nil
 
 ---@class AzerotchiCareResult
 ---@field ok boolean
----@field reason? "egg"|"annoyed"|"debounced"|"cooldown"|"stuffed"
+---@field reason? "egg"|"annoyed"|"debounced"|"cooldown"|"stuffed"|"busy"
+---@field disabledReason? AzerotchiCareDisabledReasonConst
 ---@field remaining? number
 ---@field justAnnoyed? boolean
 ---@field annoyedReason? string
@@ -947,6 +948,7 @@ AzerotchiDB = nil
 ---@field StopSleeping fun()
 ---@field CheckPlayerAFK fun(now?: number, monoNow?: number)
 ---@field GetPersistentReaction fun(): AzerotchiReactionId?
+---@field GetCareDisabledReason fun(): AzerotchiCareDisabledReasonConst?
 ---@field SyncPersistentReaction fun()
 ---@field CheckPlayerAuras fun(now?: number, monoNow?: number)
 ---@field TriggerDungeonClear fun(now?: number)
