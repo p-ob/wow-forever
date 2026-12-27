@@ -827,8 +827,9 @@ return function(T)
                         T.assertTrue(btns[i]._disabled, "care button " .. i .. " disabled for " .. expectedReason)
                         T.assertEqual(btns[i]._disabledReason, expectedReason, "disabled reason is " .. expectedReason)
                         btns[i].scripts.OnEnter(btns[i])
-                        T.assertEqual(#tipLines, 1, "busy tooltip is title-only for " .. expectedReason)
+                        T.assertEqual(#tipLines, 2, "busy tooltip includes whimsical companion line for " .. expectedReason)
                         T.assertEqual(tipLines[1], expectedTitle, "tooltip title matches " .. expectedTitle)
+                        T.assertTrue(tipLines[2]:find(pet.name, 1, true) ~= nil, "busy tooltip names companion for " .. expectedReason)
                     end
                 end
 
