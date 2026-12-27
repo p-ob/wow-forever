@@ -113,8 +113,15 @@ function ns.PerformCareAction(pet, action, now, monoNow)
     if not pet or not ns.Sim then
         return nil
     end
-    if pet.stage ~= STAGE.EGG and ns.Hooks and ns.Hooks.GetCareDisabledReason then
-        local busyReason = ns.Hooks.GetCareDisabledReason()
+    if pet.stage ~= STAGE.EGG then
+        local busyReason = nil
+        if (ns.ShellUI and ns.ShellUI.IsCeremonyActive and ns.ShellUI.IsCeremonyActive())
+            or (ns.RoamUI and ns.RoamUI.IsCeremonyActive and ns.RoamUI.IsCeremonyActive())
+        then
+            busyReason = C.CARE_DISABLED_REASON.CEREMONY
+        elseif ns.Hooks and ns.Hooks.GetCareDisabledReason then
+            busyReason = ns.Hooks.GetCareDisabledReason()
+        end
         if busyReason then
             return {
                 ok = false,

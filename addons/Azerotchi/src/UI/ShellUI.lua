@@ -1276,9 +1276,6 @@ local function resolveCareDisabledReason(pet)
     if hookReason then
         return hookReason
     end
-    if animator and animator:GetCurrentReactionId() == "falling" then
-        return DISABLED_REASON.FALLING
-    end
     return nil
 end
 

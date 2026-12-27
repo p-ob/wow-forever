@@ -717,24 +717,39 @@ return function(T)
                 ns.Hooks.HandleEvent("UNIT_SPELLCAST_STOP", "player", "cast-1", 8690)
                 assertButtonsEnabled("stopped hearthstone")
 
-                -- 8. Short jump does NOT disable care buttons, sustained fall DOES
+                -- 8. Short jump does NOT disable care buttons, sustained fall DOES, and landing re-enables immediately
                 _G.IsFalling = function() return true end
                 ns.Hooks.PollMovement(760020, 20.0)
-                ns.ShellUI.Refresh()
                 assertButtonsEnabled("short jump")
                 ns.Hooks.PollMovement(760023, 23.0)
-                ns.ShellUI.Refresh()
                 assertButtonsDisabled("falling", "Falling")
+                -- Landing detected on StepMovementFrame clears isFalling even if next poll is a short jump
                 _G.IsFalling = function() return false end
-                ns.Hooks.PollMovement(760024, 24.0)
-                local anim = ns.ShellUI.GetAnimator()
-                if anim then anim:ClearReaction() end
-                ns.ShellUI.Refresh()
-                assertButtonsEnabled("landed from fall")
+                ns.Hooks.StepMovementFrame(0.05, 760024, 24.0)
+                assertButtonsEnabled("landed from fall via StepMovementFrame")
+                _G.IsFalling = function() return true end
+                ns.Hooks.PollMovement(760024, 24.1)
+                assertButtonsEnabled("subsequent short jump stays enabled")
+                _G.IsFalling = function() return false end
+                ns.Hooks.PollMovement(760025, 25.0)
+                assertButtonsEnabled("landed from short jump")
 
-                -- 9. Active stage ceremony disables care buttons
-                T.assertTrue(ns.ShellUI.PlayStageCeremony("evolve", pet), "started evolve ceremony")
+                -- 9. Active stage ceremonies (shell & roaming) disable care buttons and block PerformCareAction
+                T.assertTrue(ns.ShellUI.PlayStageCeremony("evolve", pet), "started shell evolve ceremony")
                 assertButtonsDisabled("ceremony", "Busy")
+                local shellCeremonyCare = ns.PerformCareAction(pet, "pet", 760026)
+                T.assertFalse(shellCeremonyCare.ok, "PerformCareAction blocked during shell ceremony")
+                T.assertEqual(shellCeremonyCare.reason, "busy", "shell ceremony block reason is busy")
+                T.assertEqual(shellCeremonyCare.disabledReason, "ceremony", "shell ceremony disabledReason is ceremony")
+
+                ns.RoamUI.Init()
+                T.assertTrue(ns.RoamUI.LetOut(true), "let out companion for roaming ceremony check")
+                T.assertTrue(ns.RoamUI.PlayEvolutionCeremony(pet), "started roaming evolve ceremony")
+                local roamCeremonyCare = ns.PerformCareAction(pet, "pet", 760027)
+                T.assertFalse(roamCeremonyCare.ok, "PerformCareAction blocked during roaming ceremony")
+                T.assertEqual(roamCeremonyCare.reason, "busy", "roaming ceremony block reason is busy")
+                T.assertEqual(roamCeremonyCare.disabledReason, "ceremony", "roaming ceremony disabledReason is ceremony")
+                ns.RoamUI.Contain("manual")
 
                 _G.UnitOnTaxi = nil
                 _G.IsFlying = nil

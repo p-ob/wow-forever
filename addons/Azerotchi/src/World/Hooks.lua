@@ -1871,22 +1871,29 @@ function Hooks.PollMovement(now, fallNow)
         if not state.fallingSince then
             state.fallingSince = fallTs
         end
-        if (fallTs - state.fallingSince) >= Hooks.FALL_PANIC_MIN_SECONDS then
-            state.isFalling = true
-            if (fallTs - state.lastFallAt) >= 4 then
-                state.lastFallAt = fallTs
-                if Hooks.RollChance(Hooks.TRIGGER_CHANCE.falling) then
-                    triggerVisual("falling", 2.0)
-                    if ns.Events then
-                        ns.Events.Emit(EV.ON_FALLING, pet, ts)
-                    end
+        local nextFalling = (fallTs - state.fallingSince) >= Hooks.FALL_PANIC_MIN_SECONDS
+        local fallingChanged = (nextFalling ~= state.isFalling)
+        state.isFalling = nextFalling
+        if nextFalling and (fallTs - state.lastFallAt) >= 4 then
+            state.lastFallAt = fallTs
+            if Hooks.RollChance(Hooks.TRIGGER_CHANCE.falling) then
+                triggerVisual("falling", 2.0)
+                if ns.Events then
+                    ns.Events.Emit(EV.ON_FALLING, pet, ts)
                 end
             end
         end
+        if fallingChanged and ns.ShellUI and ns.ShellUI.Refresh then
+            ns.ShellUI.Refresh()
+        end
         return
     else
+        local wasFalling = state.isFalling == true
         state.fallingSince = nil
         state.isFalling = false
+        if wasFalling and ns.ShellUI and ns.ShellUI.Refresh then
+            ns.ShellUI.Refresh()
+        end
     end
 
     if ns.RoamUI then
@@ -2537,13 +2544,18 @@ end
 ---@param now? number
 ---@param fallNow? number
 function Hooks.StepMovementFrame(dt, now, fallNow)
-    if state.fallingSince then
+    if state.fallingSince or state.isFalling then
         local notFalling = (type(IsFalling) ~= "function" or IsFalling() ~= true)
         local flying = (type(IsFlying) == "function" and IsFlying() == true)
         local swimming = (type(IsSwimming) == "function" and IsSwimming() == true)
             or (type(IsSubmerged) == "function" and IsSubmerged() == true)
         if notFalling or flying or swimming then
+            local wasFalling = state.isFalling == true
             state.fallingSince = nil
+            state.isFalling = false
+            if wasFalling and ns.ShellUI and ns.ShellUI.Refresh then
+                ns.ShellUI.Refresh()
+            end
         end
     end
     if state.craftHoldUntil then
