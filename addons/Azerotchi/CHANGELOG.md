@@ -26,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Cleaner Resting Happy Pose:** Removed the permanent floating `sparkle` corner icon from the resting `happy` mood state so thriving companions stay visually uncluttered inside the shell and on roaming perches while keeping sparkles for active reactions (`hatch`, `jump_mimic`, `landing`, `epic_loot`, playdates, and toys).
 
 ### Fixed
+- **Roaming Perch UI Overlap Avoidance (`RoamUI`):** Kept the `Screen Bottom` fallback perch (`y = 34`) out of **Explore UI** (`multi`) rotation whenever real UI perches exist, expanded action bar detection (`MultiBarBottomLeft`, `MultiBarBottomRight`, `MainMenuBarMaxLevelBar`), added 12.0 secret-safe `UIParent` clearance scanning to carve out obstructed horizontal spans and auto-dodge when panels open over the companion, and lowered `AzerotchiRoamFrame` strata from `HIGH` to `MEDIUM` so tooltips and dialogs render cleanly on top.
 - **Bug & Performance Audit Pass:**
   - Fixed night-sky star twinkling in `SkyRenderer` dipping to negative alpha (which throws an out-of-range Lua error in 12.0 `Region:SetAlpha`).
   - Fixed clock-domain mismatch between `Sound.lua` (`GetTime()`) and milestone/playdate/toy callers passing epoch timestamps that could permanently mute automatic SFX for the rest of a session.

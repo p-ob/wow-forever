@@ -477,6 +477,126 @@ return function(T)
             end,
         },
         {
+            name = "avoids overlapping UI frames, keeps bottom fallback out of multi-perch rotation, and auto-dodges newly opened panels",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 610000 })
+                local pet = ns.Store.AdoptEgg("moonkin", "Hoot", 610000)
+                pet.stage = "baby"
+                env.eventFrame.scripts.OnEvent(env.eventFrame, "PLAYER_LOGIN")
+
+                local prevPlayer, prevCluster, prevMinimap = _G.PlayerFrame, _G.MinimapCluster, _G.Minimap
+                local prevMainActionBar, prevChat = _G.MainActionBar, _G.SquawkerMainFrame
+                local prevGetChildren = _G.UIParent and _G.UIParent.GetChildren or nil
+                _G.PlayerFrame = nil
+                _G.MinimapCluster = nil
+                _G.Minimap = nil
+
+                local actionBar = {
+                    IsVisible = function() return true end,
+                    GetLeft = function() return 200 end,
+                    GetRight = function() return 1000 end,
+                    GetBottom = function() return 0 end,
+                    GetTop = function() return 54 end,
+                    GetEffectiveScale = function() return 1.0 end,
+                    GetNumRegions = function() return 2 end,
+                }
+                local chatFrame = {
+                    IsVisible = function() return true end,
+                    GetLeft = function() return 20 end,
+                    GetRight = function() return 340 end,
+                    GetBottom = function() return 120 end,
+                    GetTop = function() return 280 end,
+                    GetEffectiveScale = function() return 1.0 end,
+                    GetNumRegions = function() return 2 end,
+                }
+                -- Addon bar sitting directly above the left/center of the action bar (like a cast/meter bar)
+                local addonBar = {
+                    IsVisible = function() return true end,
+                    GetLeft = function() return 200 end,
+                    GetRight = function() return 620 end,
+                    GetBottom = function() return 60 end,
+                    GetTop = function() return 92 end,
+                    GetEffectiveScale = function() return 1.0 end,
+                    GetNumRegions = function() return 1 end,
+                }
+                -- Tooltip and full-screen container should be ignored and never block perches
+                local tooltipFrame = {
+                    IsVisible = function() return true end,
+                    GetName = function() return "GameTooltip" end,
+                    GetFrameStrata = function() return "TOOLTIP" end,
+                    GetLeft = function() return 0 end,
+                    GetRight = function() return 1280 end,
+                    GetBottom = function() return 0 end,
+                    GetTop = function() return 400 end,
+                    GetEffectiveScale = function() return 1.0 end,
+                    GetNumRegions = function() return 2 end,
+                }
+                local fullOverlay = {
+                    IsVisible = function() return true end,
+                    GetLeft = function() return 0 end,
+                    GetRight = function() return 1280 end,
+                    GetBottom = function() return 0 end,
+                    GetTop = function() return 720 end,
+                    GetEffectiveScale = function() return 1.0 end,
+                    GetNumRegions = function() return 1 end,
+                }
+                local blockingPanel = {
+                    shown = false,
+                    IsVisible = function(self) return self.shown end,
+                    GetLeft = function() return 180 end,
+                    GetRight = function() return 1050 end,
+                    GetBottom = function() return 40 end,
+                    GetTop = function() return 220 end,
+                    GetEffectiveScale = function() return 1.0 end,
+                    GetNumRegions = function() return 3 end,
+                }
+
+                _G.MainActionBar = actionBar
+                _G.SquawkerMainFrame = chatFrame
+                _G.UIParent.GetChildren = function()
+                    return actionBar, chatFrame, addonBar, tooltipFrame, fullOverlay, blockingPanel
+                end
+
+                -- 1. Action bar perch carves out the [200..620] addon bar (+28px pet half-width -> 648..976)
+                local perches = ns.RoamUI.DiscoverPerches()
+                T.assertEqual(perches[1].id, "actionbar", "actionbar perch discovered with partial clearance")
+                T.assertTrue(perches[1].minX >= 648, "carved actionbar minX clears addon bar (" .. tostring(perches[1].minX) .. ")")
+                T.assertTrue(perches[1].maxX <= 976, "actionbar maxX stays inside bar bounds")
+                T.assertEqual(perches[2].id, "chat", "chat perch unaffected by tooltip/fullscreen overlay")
+
+                -- 2. Roam frame uses MEDIUM strata (below tooltips/dialogs)
+                T.assertTrue(ns.RoamUI.LetOut(false), "released onto actionbar")
+                local roamFrame = _G.AzerotchiRoamFrame
+                T.assertEqual(roamFrame.frameStrata, "MEDIUM", "roam frame uses MEDIUM strata")
+                T.assertEqual(ns.RoamUI.GetCurrentPerchId(), "actionbar", "starts on actionbar")
+                T.assertTrue(ns.RoamUI.GetPosX() >= 648, "pet spawns on the unobstructed right segment")
+
+                -- 3. Multi-perch hops never drop onto bottom fallback when real perches exist
+                for _ = 1, 6 do
+                    ns.RoamUI.HopToPerch()
+                    ns.RoamUI.Step(0.70)
+                    T.assertTrue(ns.RoamUI.GetCurrentPerchId() ~= "bottom", "multi-perch never hops to bottom fallback")
+                end
+
+                -- 4. Opening a panel over the actionbar triggers an automatic hop away on perchSync
+                ns.RoamUI.HopToPerch("actionbar")
+                ns.RoamUI.Step(0.70)
+                T.assertEqual(ns.RoamUI.GetCurrentPerchId(), "actionbar", "back on actionbar before panel opens")
+                blockingPanel.shown = true
+                ns.RoamUI.Step(0.55)
+                T.assertTrue(ns.RoamUI.IsHopping(), "pet immediately hops away when panel covers current perch")
+                ns.RoamUI.Step(0.70)
+                T.assertEqual(ns.RoamUI.GetCurrentPerchId(), "chat", "auto-dodged onto unobstructed chat perch")
+
+                _G.MainActionBar = prevMainActionBar
+                _G.SquawkerMainFrame = prevChat
+                _G.PlayerFrame = prevPlayer
+                _G.MinimapCluster = prevCluster
+                _G.Minimap = prevMinimap
+                _G.UIParent.GetChildren = prevGetChildren
+            end,
+        },
+        {
             name = "handles combat reload, queued dungeon clear, persistent sick sync, and roaming evolution",
             fn = function()
                 local ns, env = loadAzerotchi({ now = 700000 })

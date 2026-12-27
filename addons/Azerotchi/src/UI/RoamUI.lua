@@ -16,14 +16,32 @@ local HOP_ARC_HEIGHT = 48
 local PERCH_STAY_SECONDS = 22.0
 local PERCH_PAD_X = 24
 local MIN_PERCH_WIDTH = 72
+local MIN_CLEAR_WALK_SPAN = 24
+local PET_CLEAR_HALF_W = 28
+local PET_CLEAR_HEIGHT = 56
+local PET_CLEAR_Y_EPS = 4
 local FALLBACK_Y = 34
 
 local PERCH_SOURCES = {
     {
         id = "actionbar",
         label = "Action Bar",
-        frames = { "MainActionBar", "MainMenuBar", "ElvUI_Bar1", "BT4Bar1", "DominosFrame1" },
-        topOverlays = { "MainStatusTrackingBarContainer", "StatusTrackingBarManager", "MainMenuExpBar", "ReputationWatchBar" },
+        frames = {
+            "MultiBarBottomLeft",
+            "MultiBarBottomRight",
+            "MainActionBar",
+            "MainMenuBar",
+            "ElvUI_Bar1",
+            "BT4Bar1",
+            "DominosFrame1",
+        },
+        topOverlays = {
+            "MainStatusTrackingBarContainer",
+            "StatusTrackingBarManager",
+            "MainMenuExpBar",
+            "MainMenuBarMaxLevelBar",
+            "ReputationWatchBar",
+        },
     },
     { id = "chat", label = "Chat Frame", frames = { "SquawkerMainFrame", "ChatFrame1" } },
     { id = "player", label = "Player Frame", frames = { "PlayerFrame" } },
@@ -95,97 +113,336 @@ local function getUIBounds()
     return uiW, uiH, uiScale
 end
 
----@param frameName string
+---@param v any
+---@return boolean
+local function isSafeNumber(v)
+    if type(issecretvalue) == "function" and issecretvalue(v) then
+        return false
+    end
+    return type(v) == "number"
+end
+
+---@param f any
 ---@param uiW number
 ---@param uiH number
 ---@param uiScale number
----@return number? minX, number? maxX, number? topY
-local function measureFrameTopPerch(frameName, uiW, uiH, uiScale)
-    local f = _G[frameName]
+---@return number? x1, number? x2, number? y1, number? y2
+local function measureFrameRect(f, uiW, uiH, uiScale)
     if type(f) ~= "table" then
-        return nil, nil, nil
+        return nil, nil, nil, nil
+    end
+    if type(f.IsForbidden) == "function" then
+        local okF, forbidden = pcall(f.IsForbidden, f)
+        if not okF or forbidden then
+            return nil, nil, nil, nil
+        end
     end
     if type(f.IsVisible) == "function" then
-        if f:IsVisible() ~= true then
-            return nil, nil, nil
+        local okV, visible = pcall(f.IsVisible, f)
+        if not okV or visible ~= true then
+            return nil, nil, nil, nil
         end
-    elseif type(f.IsShown) == "function" and f:IsShown() ~= true then
-        return nil, nil, nil
+    elseif type(f.IsShown) == "function" then
+        local okS, shown = pcall(f.IsShown, f)
+        if not okS or shown ~= true then
+            return nil, nil, nil, nil
+        end
     end
     if type(f.GetLeft) ~= "function" or type(f.GetRight) ~= "function" or type(f.GetTop) ~= "function" then
-        return nil, nil, nil
+        return nil, nil, nil, nil
     end
 
     local okL, left = pcall(f.GetLeft, f)
     local okR, right = pcall(f.GetRight, f)
     local okT, top = pcall(f.GetTop, f)
-    if not (okL and okR and okT) or type(left) ~= "number" or type(right) ~= "number" or type(top) ~= "number" then
-        return nil, nil, nil
+    if not (okL and okR and okT) or not (isSafeNumber(left) and isSafeNumber(right) and isSafeNumber(top)) then
+        return nil, nil, nil, nil
+    end
+    local bottom = 0
+    if type(f.GetBottom) == "function" then
+        local okB, b = pcall(f.GetBottom, f)
+        if okB and isSafeNumber(b) then
+            bottom = b
+        end
     end
 
     local fScale = uiScale
     if type(f.GetEffectiveScale) == "function" then
         local okS, s = pcall(f.GetEffectiveScale, f)
-        if okS and type(s) == "number" and s > 0 then
+        if okS and isSafeNumber(s) and s > 0 then
             fScale = s
         end
     end
     local ratio = fScale / uiScale
     local x1 = left * ratio
     local x2 = right * ratio
-    local yTop = top * ratio
+    local y1 = bottom * ratio
+    local y2 = top * ratio
+    if x2 <= x1 or y2 <= y1 then
+        return nil, nil, nil, nil
+    end
+    if x2 < 0 or x1 > uiW or y2 < 0 or y1 > uiH then
+        return nil, nil, nil, nil
+    end
+    return x1, x2, y1, y2
+end
+
+---@param frameName string
+---@param uiW number
+---@param uiH number
+---@param uiScale number
+---@return number? minX, number? maxX, number? topY, table? frameRef
+local function measureFrameTopPerch(frameName, uiW, uiH, uiScale)
+    local f = _G[frameName]
+    local x1, x2, _, yTop = measureFrameRect(f, uiW, uiH, uiScale)
+    if not (x1 and x2 and yTop) then
+        return nil, nil, nil, nil
+    end
 
     if (x2 - x1) < MIN_PERCH_WIDTH then
-        return nil, nil, nil
+        return nil, nil, nil, nil
     end
     if yTop < 16 or yTop > (uiH - 72) then
-        return nil, nil, nil
+        return nil, nil, nil, nil
     end
 
     local minX = ns.Sim.Clamp(x1 + PERCH_PAD_X, 36, uiW - 36)
     local maxX = ns.Sim.Clamp(x2 - PERCH_PAD_X, minX, uiW - 36)
-    return minX, maxX, yTop
+    return minX, maxX, yTop, f
+end
+
+---@alias AzerotchiUIObstacle { frame: table, x1: number, x2: number, y1: number, y2: number }
+
+---Collects visible top-level UIParent child rectangles that could obstruct a roaming companion.
+---@param uiW number
+---@param uiH number
+---@param uiScale number
+---@return AzerotchiUIObstacle[]
+local function collectVisibleUIObstacles(uiW, uiH, uiScale)
+    ---@type AzerotchiUIObstacle[]
+    local obstacles = {}
+    if not UIParent or type(UIParent.GetChildren) ~= "function" then
+        return obstacles
+    end
+    local okC, children = pcall(function()
+        return { UIParent:GetChildren() }
+    end)
+    if not okC or type(children) ~= "table" then
+        return obstacles
+    end
+
+    for i = 1, #children do
+        local f = children[i]
+        if type(f) == "table" and f ~= roamFrame then
+            local skip = false
+            if type(f.IsForbidden) == "function" then
+                local okF, forbidden = pcall(f.IsForbidden, f)
+                if not okF or forbidden then
+                    skip = true
+                end
+            end
+            if not skip and type(f.GetFrameStrata) == "function" then
+                local okSt, strata = pcall(f.GetFrameStrata, f)
+                if okSt and strata == "TOOLTIP" then
+                    skip = true
+                end
+            end
+            if not skip and type(f.GetName) == "function" then
+                local okN, name = pcall(f.GetName, f)
+                if okN and not (type(issecretvalue) == "function" and issecretvalue(name)) and type(name) == "string" then
+                    if name == "AzerotchiRoamFrame" or name:find("Tooltip", 1, true) then
+                        skip = true
+                    end
+                end
+            end
+            if not skip and type(f.GetEffectiveAlpha) == "function" then
+                local okA, alpha = pcall(f.GetEffectiveAlpha, f)
+                if okA and isSafeNumber(alpha) and alpha <= 0.05 then
+                    skip = true
+                end
+            elseif not skip and type(f.GetAlpha) == "function" then
+                local okA, alpha = pcall(f.GetAlpha, f)
+                if okA and isSafeNumber(alpha) and alpha <= 0.05 then
+                    skip = true
+                end
+            end
+            if not skip then
+                -- Skip empty non-interactive event/layout frames that have no regions or children.
+                local hasRegions = true
+                local hasChildren = true
+                if type(f.GetNumRegions) == "function" then
+                    local okNR, nr = pcall(f.GetNumRegions, f)
+                    if okNR and isSafeNumber(nr) then
+                        hasRegions = nr > 0
+                    end
+                end
+                if type(f.GetNumChildren) == "function" then
+                    local okNC, nc = pcall(f.GetNumChildren, f)
+                    if okNC and isSafeNumber(nc) then
+                        hasChildren = nc > 0
+                    end
+                end
+                if not hasRegions and not hasChildren then
+                    local mouseEnabled = false
+                    if type(f.IsMouseEnabled) == "function" then
+                        local okM, m = pcall(f.IsMouseEnabled, f)
+                        if okM and m == true then
+                            mouseEnabled = true
+                        end
+                    end
+                    if not mouseEnabled then
+                        skip = true
+                    end
+                end
+            end
+            if not skip then
+                local x1, x2, y1, y2 = measureFrameRect(f, uiW, uiH, uiScale)
+                if x1 and x2 and y1 and y2 then
+                    local w = x2 - x1
+                    local h = y2 - y1
+                    -- Ignore tiny anchors and full-screen layout/overlay containers.
+                    if w >= 12 and h >= 12 and not (w >= uiW * 0.85 and h >= uiH * 0.70) then
+                        obstacles[#obstacles + 1] = {
+                            frame = f,
+                            x1 = x1,
+                            x2 = x2,
+                            y1 = y1,
+                            y2 = y2,
+                        }
+                    end
+                end
+            end
+        end
+    end
+    return obstacles
+end
+
+---Carves out horizontal spans blocked by UI frames intersecting the companion's standing band
+---above `yTop` and returns the widest clear walkable span (or nil if completely obstructed).
+---@param minX number
+---@param maxX number
+---@param yTop number
+---@param obstacles AzerotchiUIObstacle[]
+---@param ignoreFrames table<table, boolean>?
+---@return number? clearMinX, number? clearMaxX
+local function findClearWalkSpan(minX, maxX, yTop, obstacles, ignoreFrames)
+    if not obstacles or #obstacles == 0 then
+        return minX, maxX
+    end
+    local bandBottom = yTop + PET_CLEAR_Y_EPS
+    local bandTop = yTop + PET_CLEAR_HEIGHT
+    local segments = { { minX, maxX } }
+    local clipped = false
+
+    for i = 1, #obstacles do
+        local obs = obstacles[i]
+        if (not ignoreFrames or not ignoreFrames[obs.frame])
+            and obs.y2 > bandBottom
+            and obs.y1 < bandTop
+        then
+            local bx1 = obs.x1 - PET_CLEAR_HALF_W
+            local bx2 = obs.x2 + PET_CLEAR_HALF_W
+            if bx2 > minX and bx1 < maxX then
+                local nextSegs = {}
+                for s = 1, #segments do
+                    local seg = segments[s]
+                    local s1, s2 = seg[1], seg[2]
+                    if bx2 <= s1 or bx1 >= s2 then
+                        nextSegs[#nextSegs + 1] = seg
+                    else
+                        clipped = true
+                        if bx1 > s1 then
+                            nextSegs[#nextSegs + 1] = { s1, bx1 }
+                        end
+                        if bx2 < s2 then
+                            nextSegs[#nextSegs + 1] = { bx2, s2 }
+                        end
+                    end
+                end
+                segments = nextSegs
+                if #segments == 0 then
+                    return nil, nil
+                end
+            end
+        end
+    end
+
+    if not clipped then
+        return minX, maxX
+    end
+
+    local bestMin, bestMax = nil, nil
+    local bestW = -1
+    for i = 1, #segments do
+        local seg = segments[i]
+        local w = seg[2] - seg[1]
+        if w > bestW then
+            bestW = w
+            bestMin = seg[1]
+            bestMax = seg[2]
+        end
+    end
+    if not bestMin or not bestMax or bestW < MIN_CLEAR_WALK_SPAN then
+        return nil, nil
+    end
+    return bestMin, bestMax
 end
 
 ---Discovers all currently visible UI surfaces (Action Bar, Chat Frame, Player Frame, Minimap, Screen Bottom).
 ---@return AzerotchiPerch[]
 function RoamUI.DiscoverPerches()
     local uiW, uiH, uiScale = getUIBounds()
+    local obstacles = collectVisibleUIObstacles(uiW, uiH, uiScale)
     ---@type AzerotchiPerch[]
     local found = {}
 
     for i = 1, #PERCH_SOURCES do
         local src = PERCH_SOURCES[i]
         for j = 1, #src.frames do
-            local minX, maxX, yTop = measureFrameTopPerch(src.frames[j], uiW, uiH, uiScale)
+            local minX, maxX, yTop, baseFrame = measureFrameTopPerch(src.frames[j], uiW, uiH, uiScale)
             if minX and maxX and yTop then
+                ---@type table<table, boolean>
+                local ignoreFrames = {}
+                if baseFrame then
+                    ignoreFrames[baseFrame] = true
+                end
                 -- If status/XP bars sit directly above the action bar, perch on top of them so feet aren't sunk inside.
                 if src.topOverlays then
                     for k = 1, #src.topOverlays do
-                        local _, _, overlayTop = measureFrameTopPerch(src.topOverlays[k], uiW, uiH, uiScale)
+                        local _, _, overlayTop, overlayFrame = measureFrameTopPerch(src.topOverlays[k], uiW, uiH, uiScale)
                         if overlayTop and overlayTop > yTop and (overlayTop - yTop) <= 48 then
                             yTop = overlayTop
+                            if overlayFrame then
+                                ignoreFrames[overlayFrame] = true
+                            end
                         end
                     end
                 end
-                found[#found + 1] = {
-                    id = src.id,
-                    label = src.label,
-                    minX = minX,
-                    maxX = maxX,
-                    y = yTop,
-                }
-                break
+                local clearMinX, clearMaxX = findClearWalkSpan(minX, maxX, yTop, obstacles, ignoreFrames)
+                if clearMinX and clearMaxX then
+                    found[#found + 1] = {
+                        id = src.id,
+                        label = src.label,
+                        minX = clearMinX,
+                        maxX = clearMaxX,
+                        y = yTop,
+                    }
+                    break
+                end
             end
         end
     end
 
-    -- Always include Screen Bottom as a safe fallback perch.
+    -- Always include Screen Bottom as a safe fallback perch (used only when no real perches exist
+    -- or when the player explicitly selects "Screen Bottom" in Settings).
+    local botMinX = math.max(36, (uiW * 0.5) - 260)
+    local botMaxX = math.min(uiW - 36, (uiW * 0.5) + 260)
+    local clearBotMinX, clearBotMaxX = findClearWalkSpan(botMinX, botMaxX, FALLBACK_Y, obstacles, nil)
     found[#found + 1] = {
         id = "bottom",
         label = "Screen Bottom",
-        minX = math.max(36, (uiW * 0.5) - 260),
-        maxX = math.min(uiW - 36, (uiW * 0.5) + 260),
+        minX = clearBotMinX or botMinX,
+        maxX = clearBotMaxX or botMaxX,
         y = FALLBACK_Y,
     }
     return found
@@ -213,16 +470,27 @@ local function selectTargetPerch(perches, desiredId)
                 return perches[i]
             end
         end
+        return perches[1]
+    end
+
+    -- "multi" (Explore UI): rotate only among discovered real UI perches so the pet never drops
+    -- onto the bottom-screen fallback (y = 34) over action bars / micro menu when real perches exist.
+    local realPerches = {}
+    for i = 1, #perches do
+        if perches[i].id ~= "bottom" then
+            realPerches[#realPerches + 1] = perches[i]
+        end
+    end
+    if #realPerches == 0 then
         return perches[#perches]
     end
 
-    -- "multi" (Explore UI): prefer cycling to a different visible perch when possible.
     local curId = state.currentPerch and state.currentPerch.id or nil
-    if #perches > 1 and curId then
+    if #realPerches > 1 and curId then
         local candidates = {}
-        for i = 1, #perches do
-            if perches[i].id ~= curId then
-                candidates[#candidates + 1] = perches[i]
+        for i = 1, #realPerches do
+            if realPerches[i].id ~= curId then
+                candidates[#candidates + 1] = realPerches[i]
             end
         end
         if #candidates > 0 then
@@ -230,7 +498,7 @@ local function selectTargetPerch(perches, desiredId)
             return pick
         end
     end
-    return perches[1]
+    return realPerches[1]
 end
 
 local function applyRoamPosition()
@@ -401,7 +669,7 @@ local function buildRoamFrame()
     local f = CreateFrame("Button", "AzerotchiRoamFrame", UIParent)
     f:SetSize(64, 64)
     if f.SetFrameStrata then
-        f:SetFrameStrata("HIGH")
+        f:SetFrameStrata("MEDIUM")
     end
     if f.SetFrameLevel then
         f:SetFrameLevel(20)
@@ -1036,7 +1304,14 @@ function RoamUI.Step(dt)
             if state.perchRemaining <= 0 then
                 state.perchRemaining = PERCH_STAY_SECONDS
                 local perches = RoamUI.DiscoverPerches()
-                if #perches > 1 then
+                local realCount = 0
+                for i = 1, #perches do
+                    if perches[i].id ~= "bottom" then
+                        realCount = realCount + 1
+                    end
+                end
+                local curId = state.currentPerch and state.currentPerch.id or nil
+                if realCount > 1 or (curId == "bottom" and realCount >= 1) then
                     RoamUI.HopToPerch()
                     animator:Advance(dt)
                     animator:ApplyToTextures(petTex, overlayTex, roamFrame, 0, 0, 22, 24, nil, cosmeticTex)
