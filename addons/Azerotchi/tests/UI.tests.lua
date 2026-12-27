@@ -1199,6 +1199,121 @@ return function(T)
                 T.assertEqual(btn.scripts.OnUpdate, nil, "OnHide clears OnUpdate when hidden mid-drag")
             end,
         },
+        {
+            name = "playdate audio pass (#514): visitor species voices, scene cues, toys, and exit portal",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 40000 })
+                local pet = ns.Store.AdoptEgg("gryphon", "Pip", 40000)
+                pet.stage = "adult"
+                ns.Store.SetActivePet(pet.id)
+                ns.ShellUI.Init()
+                ns.ShellUI.Show()
+
+                local played = {}
+                local clock = 100.0
+                _G.GetTime = function() return clock end
+                _G.PlaySoundFile = function(path)
+                    played[#played + 1] = path
+                    return true
+                end
+
+                local shellFrame = env.frames.AzerotchiShellFrame
+                local onUpdate = shellFrame and shellFrame.scripts and shellFrame.scripts.OnUpdate
+                T.assertNotNil(onUpdate, "ShellUI attaches OnUpdate")
+
+                local function stepSeconds(totalSec, dt)
+                    dt = dt or 0.1
+                    local steps = math.floor(totalSec / dt + 0.5)
+                    for _ = 1, steps do
+                        clock = clock + dt
+                        onUpdate(shellFrame, dt)
+                    end
+                end
+
+                local function hasSound(substr)
+                    for i = 1, #played do
+                        if string.find(played[i], substr, 1, true) then
+                            return true
+                        end
+                    end
+                    return false
+                end
+
+                local peer = {
+                    ownerKey = "Friend-Realm",
+                    ownerName = "Friend",
+                    species = "moonkin",
+                    stage = "adult",
+                    petName = "Hoot",
+                }
+
+                -- 1. Chat playdate: host & visitor species voices + natural portal_in on exit
+                played = {}
+                ns.Sound.ResetThrottleForTest()
+                ns.Playdate.StartLocalCameo(peer, "chat", 40000)
+                T.assertTrue(hasSound("portal_out.mp3"), "chat playdate plays portal_out on arrival")
+                stepSeconds(7.8, 0.1)
+                T.assertTrue(hasSound("Species\\gryphon\\voice_hop.mp3"), "chat playdate plays host hop voice")
+                T.assertTrue(hasSound("Species\\moonkin\\voice_hop.mp3"), "chat playdate plays visitor species hop voice")
+                T.assertTrue(hasSound("Species\\gryphon\\voice_happy.mp3"), "chat playdate plays host happy voice on final beat")
+                T.assertTrue(hasSound("Species\\moonkin\\voice_happy.mp3"), "chat playdate plays visitor happy voice on final beat")
+                T.assertTrue(hasSound("portal_in.mp3"), "chat playdate plays portal_in on natural departure")
+
+                -- 2. Campfire playdate: plays campfire.mp3
+                played = {}
+                ns.Sound.ResetThrottleForTest()
+                T.assertTrue(ns.Playdate.StartLocalCameo(peer, "campfire", 40100), "campfire playdate starts")
+                stepSeconds(1.2, 0.1)
+                T.assertTrue(hasSound("campfire.mp3"), "campfire playdate plays campfire.mp3")
+                ns.Playdate.CancelActiveCameo()
+
+                -- 3. Dance playdate: plays celebrate.mp3 + visitor happy voice
+                played = {}
+                ns.Sound.ResetThrottleForTest()
+                T.assertTrue(ns.Playdate.StartLocalCameo(peer, "dance", 40200), "dance playdate starts")
+                stepSeconds(3.5, 0.1)
+                T.assertTrue(hasSound("celebrate.mp3"), "dance playdate plays celebrate.mp3")
+                T.assertTrue(hasSound("Species\\moonkin\\voice_happy.mp3"), "dance playdate plays visitor happy voice")
+                ns.Playdate.CancelActiveCameo()
+
+                -- 4. Snack playdate: plays both host and visitor eat voices
+                played = {}
+                ns.Sound.ResetThrottleForTest()
+                T.assertTrue(ns.Playdate.StartLocalCameo(peer, "snack", 40300), "snack playdate starts")
+                stepSeconds(2.5, 0.1)
+                T.assertTrue(hasSound("Species\\gryphon\\voice_eat.mp3"), "snack playdate plays host eat voice")
+                T.assertTrue(hasSound("Species\\moonkin\\voice_eat.mp3"), "snack playdate plays visitor eat voice")
+                ns.Playdate.CancelActiveCameo()
+
+                -- 5. RPS playdate: plays reveal hop + outcome voices
+                played = {}
+                ns.Sound.ResetThrottleForTest()
+                T.assertTrue(ns.Playdate.StartLocalCameo(peer, "rps", 40400), "rps playdate starts")
+                stepSeconds(6.5, 0.1)
+                T.assertTrue(hasSound("voice_hop.mp3"), "rps playdate plays reveal hop voice")
+                T.assertTrue(hasSound("voice_happy.mp3"), "rps playdate plays winner/tie happy voice")
+                ns.Playdate.CancelActiveCameo()
+
+                -- 6. All 6 toy playdates play both host and visitor species voices
+                local toys = { "yarn_ball", "target_dummy", "arcane_sparkler", "steam_tonk", "paper_zeppelin", "murloc_plush" }
+                for i = 1, #toys do
+                    local toyId = toys[i]
+                    played = {}
+                    ns.Sound.ResetThrottleForTest()
+                    T.assertTrue(ns.Playdate.StartLocalCameo(peer, "toy", 40500 + i * 100, toyId), "toy playdate (" .. toyId .. ") starts")
+                    stepSeconds(3.5, 0.1)
+                    T.assertTrue(hasSound("Species\\gryphon\\voice_"), "toy playdate (" .. toyId .. ") plays host species voice")
+                    T.assertTrue(hasSound("Species\\moonkin\\voice_"), "toy playdate (" .. toyId .. ") plays visitor species voice")
+                    ns.Playdate.CancelActiveCameo()
+                end
+
+                -- 7. Sound.PlayVoice forwards paired=true even when mood is in CUE_COOLDOWNS
+                played = {}
+                ns.Sound.ResetThrottleForTest()
+                T.assertTrue(ns.Sound.Play("portal_out", { now = 500 }), "initial portal_out plays")
+                T.assertTrue(ns.Sound.PlayVoice("grumpy", { pet = pet, paired = true, now = 500.5 }), "paired grumpy voice bypasses global 1.5s throttle")
+            end,
+        },
     })
 
 end

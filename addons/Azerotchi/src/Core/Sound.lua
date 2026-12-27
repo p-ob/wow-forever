@@ -181,7 +181,7 @@ end
 
 ---Plays the active companion's species-specific voice chirp for the given mood.
 ---@param mood? AzerotchiVoiceMood
----@param opts? { manual?: boolean, milestone?: boolean, silent?: boolean, cooldownKey?: string, cooldownSec?: number, now?: number, pet?: AzerotchiPet }
+---@param opts? { manual?: boolean, milestone?: boolean, paired?: boolean, silent?: boolean, cooldownKey?: string, cooldownSec?: number, now?: number, pet?: AzerotchiPet }
 ---@return boolean played
 function Sound.PlayVoice(mood, opts)
     local pet = (opts and opts.pet) or ns.Store.GetActivePet()
@@ -191,6 +191,7 @@ function Sound.PlayVoice(mood, opts)
         effectiveOpts = {
             manual = opts and opts.manual,
             milestone = opts and opts.milestone,
+            paired = opts and opts.paired,
             silent = opts and opts.silent,
             cooldownKey = mood,
             cooldownSec = opts and opts.cooldownSec,
