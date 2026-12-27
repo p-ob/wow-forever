@@ -635,11 +635,8 @@ return function(T)
                         T.assertTrue(btns[i]._disabled, "care button " .. i .. " disabled for " .. expectedReason)
                         T.assertEqual(btns[i]._disabledReason, expectedReason, "disabled reason is " .. expectedReason)
                         btns[i].scripts.OnEnter(btns[i])
-                        local tip = table.concat(tipLines, "\n")
-                        T.assertTrue(
-                            string.find(tip, expectedTitle, 1, true) ~= nil,
-                            "tooltip mentions " .. expectedTitle .. " for " .. expectedReason
-                        )
+                        T.assertEqual(#tipLines, 1, "busy tooltip is title-only for " .. expectedReason)
+                        T.assertEqual(tipLines[1], expectedTitle, "tooltip title matches " .. expectedTitle)
                     end
                 end
 

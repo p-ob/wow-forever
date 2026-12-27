@@ -1246,14 +1246,14 @@ end
 local DISABLED_TOOLTIPS = {
     [DISABLED_REASON.EGG]      = { "Egg Stage", "Hatch by questing or adventuring." },
     [DISABLED_REASON.ROAMING]  = { "Out Roaming", "Call your companion home to use shell actions." },
-    [DISABLED_REASON.DEAD]     = { "Spirit Form", "Resurrect to care for your companion." },
-    [DISABLED_REASON.COMBAT]   = { "In Combat", "Care actions are unavailable during combat." },
-    [DISABLED_REASON.FLIGHT]   = { "In Flight", "Care actions are unavailable while flying." },
-    [DISABLED_REASON.BOAT]     = { "At Sea", "Care actions are unavailable while sailing." },
-    [DISABLED_REASON.SWIMMING] = { "Swimming", "Care actions are unavailable while swimming." },
-    [DISABLED_REASON.FALLING]  = { "Falling", "Care actions are unavailable while falling." },
-    [DISABLED_REASON.TELEPORT] = { "Teleporting", "Care actions are unavailable while teleporting." },
-    [DISABLED_REASON.CEREMONY] = { "Busy", "Wait for the celebration to finish." },
+    [DISABLED_REASON.DEAD]     = { "Spirit Form" },
+    [DISABLED_REASON.COMBAT]   = { "In Combat" },
+    [DISABLED_REASON.FLIGHT]   = { "In Flight" },
+    [DISABLED_REASON.BOAT]     = { "At Sea" },
+    [DISABLED_REASON.SWIMMING] = { "Swimming" },
+    [DISABLED_REASON.FALLING]  = { "Falling" },
+    [DISABLED_REASON.TELEPORT] = { "Teleporting" },
+    [DISABLED_REASON.CEREMONY] = { "Busy" },
 }
 
 ---@param pet? AzerotchiPet
@@ -1292,7 +1292,9 @@ local function showCareButtonTooltip(btn)
         local info = (btn._disabledReason and DISABLED_TOOLTIPS[btn._disabledReason])
             or DISABLED_TOOLTIPS[DISABLED_REASON.EGG]
         GameTooltip:SetText(info[1], 1, 0.88, 0.45)
-        GameTooltip:AddLine(info[2], 0.9, 0.93, 0.98, true)
+        if info[2] then
+            GameTooltip:AddLine(info[2], 0.9, 0.93, 0.98, true)
+        end
     else
         GameTooltip:SetText(btn._tooltipTitle or "", 1, 0.88, 0.45)
         GameTooltip:AddLine(btn._tooltipBody or "", 0.9, 0.93, 0.98, true)
