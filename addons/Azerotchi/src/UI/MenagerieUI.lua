@@ -323,7 +323,8 @@ local function updatePlaypenActorVisual(actor)
         elseif actor.behavior == "hop" then
             state = "happy"
         elseif actor.behavior == "greet" then
-            state = (actor.greetIcon == "music") and "dance" or "happy"
+            state = "walk_side"
+            flipX = (actor.dir < 0)
         elseif actor.behavior == "toy" then
             if actor.activeToyId == "target_dummy" then
                 state = "work_side"
@@ -840,6 +841,14 @@ function MenagerieUI.Init()
             MenagerieUI.StepPlaypen(elapsed)
         end
     end)
+    frame:SetScript("OnHide", function()
+        for i = 1, #playpenActors do
+            clearActorInteraction(playpenActors[i], true)
+        end
+        if playpenSkyRenderer then
+            playpenSkyRenderer:HideAll()
+        end
+    end)
 
     -- ===== SECTION 2: CURRENT CHARACTER'S ACTIVE COMPANION =====
     local activeHdr = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -1221,6 +1230,26 @@ function MenagerieUI.Refresh()
             a.petId = nil
             a.isMine = false
             a.btn:Hide()
+        end
+    end
+
+    local actorByPetId = {}
+    for i = 1, #playpenActors do
+        local a = playpenActors[i]
+        if a.pet and a.petId then
+            actorByPetId[a.petId] = a
+        end
+    end
+    for i = 1, #playpenActors do
+        local a = playpenActors[i]
+        if a.pet and a.behavior == "greet" then
+            local partner = a.greetPartnerId and actorByPetId[a.greetPartnerId] or nil
+            if not partner or not partner.pet or partner.pet.stage == "egg"
+                or partner.behavior ~= "greet" or partner.greetPartnerId ~= a.petId
+            then
+                clearActorInteraction(a, true)
+                updatePlaypenActorVisual(a)
+            end
         end
     end
 

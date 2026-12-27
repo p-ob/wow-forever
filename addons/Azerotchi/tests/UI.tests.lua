@@ -977,6 +977,9 @@ return function(T)
                 p2.growthXP = 250
                 local eggPet = ns.Store.AdoptEgg("moonkin", "StarEgg", 62003, "Thrall-Forever")
                 eggPet.stage = "egg"
+                ns.Store.UnlockMilestone("merrymaker", p1, 62004)
+                ns.Store.SetEquippedCosmetic("winter_hat", p1)
+                ns.Store.SetEquippedCosmetic("winter_hat", p2)
 
                 ns.MenagerieUI.Show()
                 local mf = env.frames["AzerotchiMenagerieFrame"]
@@ -1000,7 +1003,7 @@ return function(T)
                 T.assertFalse(ns.MenagerieUI.TriggerPlaypenGreeting(idxPip, idxEgg, "heart"), "egg cannot participate in playpen greeting")
                 T.assertFalse(aEgg.bubbleTex.shown, "egg bubbleTex stays hidden")
 
-                -- 2. Peer-to-peer greeting between hatched companions
+                -- 2. Peer-to-peer greeting between hatched companions (including rendered facing & side-profile cosmetics)
                 local xpBefore1, xpBefore2 = p1.growthXP, p2.growthXP
                 aPip.x = 80
                 aFang.x = 120
@@ -1009,6 +1012,11 @@ return function(T)
                 T.assertEqual(aFang.behavior, "greet", "Fang enters greet behavior")
                 T.assertEqual(aPip.dir, 1, "Pip turns right toward Fang")
                 T.assertEqual(aFang.dir, -1, "Fang turns left toward Pip")
+                T.assertTrue(aPip.tex.uv[1] < aPip.tex.uv[2], "Pip renders right-facing side sprite toward Fang")
+                T.assertTrue(aFang.tex.uv[1] > aFang.tex.uv[2], "Fang renders left-facing flipped side sprite toward Pip")
+                local _, _, _, sideHatV1 = ns.Assets.GetCosmeticTexCoords("winter_hat", true, false)
+                T.assertEqual(aPip.cosTex.uv[3], sideHatV1, "right-facing greeting pet uses side-profile hat")
+                T.assertEqual(aFang.cosTex.uv[3], sideHatV1, "left-facing greeting pet uses side-profile hat")
                 T.assertTrue(aPip.bubbleTex.shown, "Pip shows floating icon bubble")
                 T.assertTrue(aFang.bubbleTex.shown, "Fang shows floating icon bubble")
 
@@ -1081,14 +1089,50 @@ return function(T)
                 math.random = origRandom
                 if not okProx then error(errProx, 0) end
 
-                -- 5. Hide() cleans up active greeting & toy textures immediately
-                T.assertTrue(ns.MenagerieUI.TriggerPlaypenToy(idxPip, "target_dummy"), "restart toy before Hide")
-                T.assertTrue(aPip.toyTex.shown, "toyTex visible prior to Hide")
+                -- 5. Refresh cancels orphaned greeting when partner leaves playpen
+                T.assertTrue(ns.MenagerieUI.TriggerPlaypenGreeting(idxPip, idxFang, "star"), "start greeting before partner leaves")
+                T.assertTrue(aFang.bubbleTex.shown, "Fang bubble shown while greeting Pip")
+                ns.Store.SetActivePet(p1.id) -- Pip leaves playpen, Bramble enters
+                ns.MenagerieUI.Refresh()
+                local fangAfter = nil
+                for i = 1, #mf._playpenActors do
+                    if mf._playpenActors[i].petId == p2.id then
+                        fangAfter = mf._playpenActors[i]
+                        break
+                    end
+                end
+                T.assertNotNil(fangAfter, "Fang remains in playpen after Pip leaves")
+                T.assertTrue(fangAfter.behavior ~= "greet", "orphaned greeting cancelled on Refresh")
+                T.assertEqual(fangAfter.greetPartnerId, nil, "orphaned greetPartnerId cleared on Refresh")
+                T.assertFalse(fangAfter.bubbleTex.shown, "orphaned bubbleTex hidden on Refresh")
+
+                -- Restore Pip to playpen for hide tests
+                ns.Store.SetActivePet(activePet.id)
+                ns.MenagerieUI.Refresh()
+                for i = 1, #mf._playpenActors do
+                    local a = mf._playpenActors[i]
+                    if a.petId == p1.id then idxPip = i; aPip = a
+                    elseif a.petId == p2.id then idxFang = i; aFang = a
+                    end
+                end
+
+                -- 6. Direct frame Hide() (e.g. Escape via UISpecialFrames) cleans up via OnHide
+                T.assertTrue(ns.MenagerieUI.TriggerPlaypenToy(idxPip, "target_dummy"), "start toy before direct frame Hide")
+                T.assertTrue(aPip.toyTex.shown, "toyTex visible prior to direct frame Hide")
+                T.assertNotNil(mf.scripts.OnHide, "MenagerieFrame registers OnHide cleanup handler")
+                mf:Hide()
+                if mf.scripts.OnHide then mf.scripts.OnHide(mf) end
+                T.assertFalse(aPip.toyTex.shown, "direct frame OnHide hides active toyTex")
+                T.assertEqual(aPip.activeToyId, nil, "direct frame OnHide clears activeToyId")
+
+                -- 7. MenagerieUI.Hide() also cleans up active greeting & toy textures immediately
+                ns.MenagerieUI.Show()
+                T.assertTrue(ns.MenagerieUI.TriggerPlaypenGreeting(idxPip, idxFang, "heart"), "start greeting before MenagerieUI.Hide")
+                T.assertTrue(aFang.bubbleTex.shown, "bubbleTex visible prior to MenagerieUI.Hide")
                 ns.MenagerieUI.Hide()
-                T.assertFalse(aPip.toyTex.shown, "Hide() hides active toyTex")
-                T.assertFalse(aFang.bubbleTex.shown, "Hide() hides active bubbleTex")
-                T.assertEqual(aPip.activeToyId, nil, "Hide() clears activeToyId")
-                T.assertEqual(aFang.greetIcon, nil, "Hide() clears greetIcon")
+                T.assertFalse(aPip.bubbleTex.shown, "MenagerieUI.Hide() hides Pip bubbleTex")
+                T.assertFalse(aFang.bubbleTex.shown, "MenagerieUI.Hide() hides Fang bubbleTex")
+                T.assertEqual(aFang.greetIcon, nil, "MenagerieUI.Hide() clears greetIcon")
             end,
         },
     })
