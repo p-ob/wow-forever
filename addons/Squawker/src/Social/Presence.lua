@@ -700,9 +700,23 @@ function Actions.GetFriendInfo(playerKey, player)
         local bnetOnline = (liveBN and liveBN.isOnline) and true or false
         local charOnline = false
         if bnetOnline and liveBN and type(liveBN.characterName) == "string" and liveBN.characterName ~= "" then
-            local pName = (player and player.name) or (type(playerKey) == "string" and Util.StripRealm(playerKey)) or nil
-            if pName and liveBN.characterName:lower() == pName:lower() then
-                charOnline = true
+            local liveKey, liveIsLocal = Actions.ResolveBNetFriendPlayerKey(liveBN)
+            if liveKey and type(playerKey) == "string" and playerKey ~= "" then
+                local normTarget = Util.NormalizePlayer(playerKey)
+                if normTarget:lower() == liveKey:lower() then
+                    charOnline = true
+                end
+            end
+            if not charOnline then
+                local pName = (player and player.name) or (type(playerKey) == "string" and Util.StripRealm(playerKey)) or nil
+                if pName then
+                    local pShort = Util.StripRealm(pName)
+                    if liveBN.characterName:lower() == pName:lower()
+                        or (liveIsLocal and liveBN.characterName:lower() == pShort:lower())
+                    then
+                        charOnline = true
+                    end
+                end
             end
         end
         return {

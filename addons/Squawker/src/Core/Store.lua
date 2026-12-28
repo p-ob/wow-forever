@@ -734,17 +734,13 @@ function Store.GetKnownChannelNames()
     return out
 end
 
----@param guid? string
+---@param p? SquawkerPlayer
 ---@param bnetKey string
 ---@param battleTag? string
 ---@param accountName? string
 ---@return boolean linked
-function Store.LinkPlayerToBNet(guid, bnetKey, battleTag, accountName)
-    if not db or type(guid) ~= "string" or guid == "" or type(bnetKey) ~= "string" or bnetKey == "" then
-        return false
-    end
-    local _, p = Store.FindPlayerByGUID(guid)
-    if not p then
+function Store.LinkPlayerRecordToBNet(p, bnetKey, battleTag, accountName)
+    if type(p) ~= "table" or type(bnetKey) ~= "string" or bnetKey == "" then
         return false
     end
     local changed = false
@@ -761,6 +757,22 @@ function Store.LinkPlayerToBNet(guid, bnetKey, battleTag, accountName)
         changed = true
     end
     return changed
+end
+
+---@param guid string
+---@param bnetKey string
+---@param battleTag? string
+---@param accountName? string
+---@return boolean linked
+function Store.LinkPlayerToBNet(guid, bnetKey, battleTag, accountName)
+    if not db or type(guid) ~= "string" or guid == "" or type(bnetKey) ~= "string" or bnetKey == "" then
+        return false
+    end
+    local _, p = Store.FindPlayerByGUID(guid)
+    if not p then
+        return false
+    end
+    return Store.LinkPlayerRecordToBNet(p, bnetKey, battleTag, accountName)
 end
 
 ---@param name? string
@@ -797,6 +809,50 @@ function Store.BackfillPlayerFromGUID(playerKey)
         return false
     end
     return applyPlayerIdentity(p, Util.GetPlayerInfoFromGUID(p.guid))
+end
+
+---Reconciles a player record by GUID (handling character renames and recycled names).
+---@param playerKey string
+---@param guid? string
+---@param displayName? string
+---@return string resolvedKey, SquawkerPlayer? player
+function Store.ReconcilePlayerByGUID(playerKey, guid, displayName)
+    local activeDb = Store.GetDB()
+    if not activeDb or type(playerKey) ~= "string" or playerKey == "" then
+        return playerKey, nil
+    end
+    local validGuid = (type(guid) == "string" and guid ~= "") and guid or nil
+    local _, fallbackName = Util.NormalizePlayer(playerKey)
+    local effectiveDisplay = (type(displayName) == "string" and displayName ~= "") and displayName or fallbackName
+
+    ---@type SquawkerPlayer?
+    local p = activeDb.players[playerKey]
+    if p and validGuid and p.guid and p.guid ~= validGuid then
+        -- Another character previously used this name (renamed away and a new character claimed it)
+        local suffix = p.guid:match("([^%-]+)$") or p.guid
+        local archivedKey = playerKey .. "#" .. suffix:sub(-6)
+        Store.RenamePlayerKey(playerKey, archivedKey, p.name, false)
+        p = nil
+    end
+
+    if not p and validGuid then
+        local existingKey, existingPlayer = Store.FindPlayerByGUID(validGuid)
+        if existingKey and existingPlayer then
+            if existingKey:lower() ~= playerKey:lower() and not isSamePlayerSurnameVariant(existingPlayer.name, effectiveDisplay) then
+                if Store.RenamePlayerKey(existingKey, playerKey, effectiveDisplay, true) then
+                    p = activeDb.players[playerKey]
+                else
+                    playerKey = existingKey
+                    p = existingPlayer
+                end
+            else
+                playerKey = existingKey
+                p = existingPlayer
+            end
+        end
+    end
+
+    return playerKey, p
 end
 
 ---@param playerKey string
@@ -1089,32 +1145,8 @@ function Store.RecordMessage(text, playerName, channelBaseName, channelName, gui
     local validGuid = (type(guid) == "string" and guid ~= "") and guid or nil
 
     -- Persistent aggregate + rolling recent messages (GUID-authoritative across renames & recycled names)
-    ---@type SquawkerPlayer?
-    local p = db.players[playerKey]
-    if p and validGuid and p.guid and p.guid ~= validGuid then
-        -- Another character previously used this name (renamed away and a new character claimed it)
-        local suffix = p.guid:match("([^%-]+)$") or p.guid
-        local archivedKey = playerKey .. "#" .. suffix:sub(-6)
-        Store.RenamePlayerKey(playerKey, archivedKey, p.name, false)
-        p = nil
-    end
-
-    if not p and validGuid then
-        local existingKey, existingPlayer = Store.FindPlayerByGUID(validGuid)
-        if existingKey and existingPlayer then
-            if existingKey:lower() ~= playerKey:lower() and not isSamePlayerSurnameVariant(existingPlayer.name, displayName) then
-                if Store.RenamePlayerKey(existingKey, playerKey, displayName, true) then
-                    p = db.players[playerKey]
-                else
-                    playerKey = existingKey
-                    p = existingPlayer
-                end
-            else
-                playerKey = existingKey
-                p = existingPlayer
-            end
-        end
-    end
+    local p
+    playerKey, p = Store.ReconcilePlayerByGUID(playerKey, validGuid, displayName)
 
     local needsIdentity = (not p) or (not p.class) or (not p.race) or (not p.sex)
     local identity = (needsIdentity and validGuid) and Util.GetPlayerInfoFromGUID(validGuid) or nil

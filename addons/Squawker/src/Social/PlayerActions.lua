@@ -152,14 +152,21 @@ function Actions.FindGroupUnitToken(playerKey)
 end
 
 ---@param playerKey string
----@return SquawkerPlayer?
+---@return SquawkerPlayer? player, string? resolvedKey
 function Actions.HydratePlayerInfo(playerKey)
     if type(playerKey) ~= "string" or playerKey == "" then
-        return nil
+        return nil, nil
     end
+
+    local bn = Actions.FindOnlineBNetFriendByCharacter and Actions.FindOnlineBNetFriendByCharacter(playerKey) or nil
+    if bn and type(bn.playerGuid) == "string" and bn.playerGuid ~= "" and Store.ReconcilePlayerByGUID then
+        local _, defaultDisplay = Util.NormalizePlayer(playerKey)
+        playerKey = Store.ReconcilePlayerByGUID(playerKey, bn.playerGuid, defaultDisplay)
+    end
+
     local p = Store.EnsurePlayer(playerKey)
     if not p then
-        return nil
+        return nil, nil
     end
 
     local shortName = Util.StripRealm(p.name or playerKey)
@@ -243,26 +250,27 @@ function Actions.HydratePlayerInfo(playerKey)
     end
 
     -- 2b. Online Battle.net friend playing this character in the same WoW flavor
-    if Actions.FindOnlineBNetFriendByCharacter then
-        local bn = Actions.FindOnlineBNetFriendByCharacter(playerKey)
-        if bn then
-            if type(bn.playerGuid) == "string" and bn.playerGuid ~= "" then
-                p.guid = p.guid or bn.playerGuid
-                if Store.IndexPlayerGuid then Store.IndexPlayerGuid(playerKey, p.guid) end
-                Store.ApplyPlayerIdentity(p, Util.GetPlayerInfoFromGUID(bn.playerGuid))
-                if Store.LinkPlayerToBNet and bn.bnetKey then
-                    Store.LinkPlayerToBNet(bn.playerGuid, bn.bnetKey, bn.battleTag, bn.accountName)
-                end
+    if bn then
+        if type(bn.playerGuid) == "string" and bn.playerGuid ~= "" then
+            p.guid = bn.playerGuid
+            if Store.IndexPlayerGuid then Store.IndexPlayerGuid(playerKey, p.guid) end
+            Store.ApplyPlayerIdentity(p, Util.GetPlayerInfoFromGUID(bn.playerGuid))
+        end
+        if bn.bnetKey then
+            if Store.LinkPlayerRecordToBNet then
+                Store.LinkPlayerRecordToBNet(p, bn.bnetKey, bn.battleTag, bn.accountName)
+            elseif Store.LinkPlayerToBNet and type(bn.playerGuid) == "string" and bn.playerGuid ~= "" then
+                Store.LinkPlayerToBNet(bn.playerGuid, bn.bnetKey, bn.battleTag, bn.accountName)
             end
-            if not p.class and type(bn.classFilename) == "string" and bn.classFilename ~= "" then
-                p.class = bn.classFilename
-            end
-            if type(bn.characterLevel) == "number" and bn.characterLevel > 0 then
-                p.level = bn.characterLevel
-            end
-            if type(bn.areaName) == "string" and bn.areaName ~= "" then
-                p.lastArea = bn.areaName
-            end
+        end
+        if not p.class and type(bn.classFilename) == "string" and bn.classFilename ~= "" then
+            p.class = bn.classFilename
+        end
+        if type(bn.characterLevel) == "number" and bn.characterLevel > 0 then
+            p.level = bn.characterLevel
+        end
+        if type(bn.areaName) == "string" and bn.areaName ~= "" then
+            p.lastArea = bn.areaName
         end
     end
 
@@ -292,7 +300,7 @@ function Actions.HydratePlayerInfo(playerKey)
         end
     end
 
-    return p
+    return p, playerKey
 end
 
 ---@param playerKey string

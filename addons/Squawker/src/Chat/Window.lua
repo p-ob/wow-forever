@@ -1058,10 +1058,13 @@ function ChatWindow.OpenDM(playerKey)
     if type(playerKey) ~= "string" or playerKey == "" then
         return
     end
-    Store.UndismissDM(playerKey)
     if Actions.HydratePlayerInfo then
-        Actions.HydratePlayerInfo(playerKey)
+        local _, resolvedKey = Actions.HydratePlayerInfo(playerKey)
+        if type(resolvedKey) == "string" and resolvedKey ~= "" then
+            playerKey = resolvedKey
+        end
     end
+    Store.UndismissDM(playerKey)
     ChatWindow.Show()
     ChatUI.SelectThread("dm:" .. playerKey)
     if ui.composeInput and ui.inputWrap and ui.inputWrap:IsShown() then

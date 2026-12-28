@@ -1125,7 +1125,7 @@
 -- PlayerActions (Social/PlayerActions.lua)
 ---@field FindUnitToken fun(playerKey: string, displayName?: string, playerGuid?: string): UnitToken?
 ---@field FindGroupUnitToken fun(playerKey: string): UnitToken?
----@field HydratePlayerInfo fun(playerKey: string): SquawkerPlayer?
+---@field HydratePlayerInfo fun(playerKey: string): SquawkerPlayer?, string?
 ---@field InspectPlayer fun(playerKey: string, player?: SquawkerPlayer)
 ---@field WhisperPlayer fun(playerKey: string, player?: SquawkerPlayer)
 ---@field InvitePlayer fun(playerKey: string, player?: SquawkerPlayer)
