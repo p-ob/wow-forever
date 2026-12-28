@@ -188,6 +188,7 @@
 ---@field classFilename? string
 ---@field areaName? string
 ---@field realmName? string
+---@field factionName? string
 ---@field playerGuid? string
 ---@field gameAccountID? integer
 ---@field wowProjectID? integer
@@ -1171,6 +1172,8 @@
 ---@field FindOnlineBNetFriendByCharacter fun(playerKey: string): SquawkerBNetFriendInfo?
 ---@field SendBNetWhisper fun(bnetKey: string, text: string, fallbackAccountID?: integer, allowLeadingSlash?: boolean): boolean, string?
 ---@field IsBNetFriendInSameWoW fun(info?: SquawkerBNetFriendInfo): boolean
+---@field IsBNetFriendOppositeFaction fun(info?: SquawkerBNetFriendInfo): boolean
+---@field CanInviteBNetFriend fun(info?: SquawkerBNetFriendInfo): boolean, string?
 ---@field ResolveBNetFriendPlayerKey fun(info?: SquawkerBNetFriendInfo): string?, boolean
 ---@field InviteBNetFriend fun(bnetKey: string, fallbackAccountID?: integer): boolean
 ---@field GetFriendInfo fun(playerKey?: string, player?: SquawkerPlayer): SquawkerFriendStatus?

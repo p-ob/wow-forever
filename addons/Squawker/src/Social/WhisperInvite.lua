@@ -322,6 +322,9 @@ function WhisperInvite.OnBNetWhisper(text, bnetKey, displayName, bnSenderID)
         if ownProjectID and type(info.wowProjectID) == "number" and info.wowProjectID ~= ownProjectID then
             return false
         end
+        if ns.Actions.CanInviteBNetFriend and not ns.Actions.CanInviteBNetFriend(info) then
+            return false
+        end
         local fullChar = info.characterName
         if type(fullChar) == "string" then
             if type(info.realmName) == "string" and info.realmName ~= "" and not fullChar:find("-", 1, true) then

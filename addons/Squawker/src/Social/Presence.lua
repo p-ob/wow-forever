@@ -110,6 +110,7 @@ local function extractBNetFriendInfo(bn, friendIndex)
         classFilename = rawClass,
         areaName = ga and safeStr(ga.areaName) or nil,
         realmName = ga and (safeStr(ga.realmDisplayName) or safeStr(ga.realmName)) or nil,
+        factionName = ga and safeStr(ga.factionName) or nil,
         playerGuid = ga and safeStr(ga.playerGuid) or nil,
         gameAccountID = ga and Util.SafeNumber(ga.gameAccountID) or nil,
         wowProjectID = ga and Util.SafeNumber(ga.wowProjectID) or nil,
@@ -631,6 +632,45 @@ function Actions.ResolveBNetFriendPlayerKey(info)
     return existing or normKey, isLocalRealm
 end
 
+---Returns true when a Battle.net friend's active WoW character is known to be on the opposite faction.
+---@param info? SquawkerBNetFriendInfo
+---@return boolean
+function Actions.IsBNetFriendOppositeFaction(info)
+    if not info or type(info.factionName) ~= "string" or info.factionName == "" then
+        return false
+    end
+    local friendFaction = info.factionName
+    if friendFaction ~= "Alliance" and friendFaction ~= "Horde" then
+        return false
+    end
+    local selfFaction = UnitFactionGroup and Safe.TryString(UnitFactionGroup, "player") or nil
+    if selfFaction ~= "Alliance" and selfFaction ~= "Horde" then
+        return false
+    end
+    return friendFaction ~= selfFaction
+end
+
+---Returns whether the current player can invite this Battle.net friend to a party, plus an optional reason when blocked.
+---@param info? SquawkerBNetFriendInfo
+---@return boolean canInvite, string? reason
+function Actions.CanInviteBNetFriend(info)
+    if not Actions.IsBNetFriendInSameWoW(info)
+        or not info
+        or type(info.gameAccountID) ~= "number" or info.gameAccountID <= 0
+    then
+        return false, "Not online in World of Warcraft"
+    end
+    if Actions.IsBNetFriendOppositeFaction(info) then
+        local crossFactionAllowed = (C_PartyInfo and C_PartyInfo.CanFormCrossFactionParties)
+            and Safe.TryBool(C_PartyInfo.CanFormCrossFactionParties)
+            or false
+        if not crossFactionAllowed then
+            return false, "Opposite faction"
+        end
+    end
+    return true, nil
+end
+
 ---@param bnetKey string
 ---@param fallbackAccountID? integer
 ---@return boolean invited
@@ -647,6 +687,15 @@ function Actions.InviteBNetFriend(bnetKey, fallbackAccountID)
     end
     if ownProjectID and type(info.wowProjectID) == "number" and info.wowProjectID ~= ownProjectID then
         Util.Print("This Battle.net friend is playing a different version of World of Warcraft.")
+        return false
+    end
+    local canInvite, reason = Actions.CanInviteBNetFriend(info)
+    if not canInvite then
+        if reason == "Opposite faction" then
+            Util.Print("Cannot invite an opposite-faction character to your party.")
+        else
+            Util.Print("This Battle.net friend cannot be invited right now.")
+        end
         return false
     end
     if C_BattleNet and C_BattleNet.InviteFriend then
