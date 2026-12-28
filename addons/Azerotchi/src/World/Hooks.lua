@@ -1092,8 +1092,9 @@ local function seedTimedCampfireState(forceSeed)
         end
     end
 
+    local shouldSeed = forceSeed or state.pendingTimedCampfireSeed
     state.pendingTimedCampfireSeed = false
-    if forceSeed then
+    if shouldSeed then
         if sawTimed then
             state.hadTimedCampfire = true
             state.timedCampfireExp = maxExp

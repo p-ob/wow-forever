@@ -4182,6 +4182,20 @@ return function(T)
                 T.assertFalse(ns.Sim.IsCampfireRested(locPet, 96220), "secret-aura login seeds Camp Benefits silently after combat")
                 T.assertFalse(sawRelogCampfire, "secret-aura login does not emit ON_CAMPFIRE after combat")
 
+                -- Combat login with no active companion followed by a readable loading screen still seeds timed-buff state
+                ns.Hooks.ResetStateForTest()
+                local savedActivePet = ns.Store.GetActivePet
+                ns.Store.GetActivePet = function() return nil end
+                _G.C_Secrets = { ShouldAurasBeSecret = function() return true end }
+                ns.Hooks.HandleEvent("PLAYER_ENTERING_WORLD", true, false)
+                _G.C_Secrets = origSecrets
+                ns.Hooks.CheckPlayerAuras(96222, 822) -- returns early while no companion is active
+                ns.Hooks.HandleEvent("PLAYER_ENTERING_WORLD", false, false) -- readable loading screen fulfills pending seed
+                ns.Store.GetActivePet = savedActivePet
+                ns.Hooks.CheckPlayerAuras(96225, 825)
+                T.assertFalse(ns.Sim.IsCampfireRested(locPet, 96225), "loading screen after secret-aura login with no active pet still seeds Camp Benefits")
+                T.assertFalse(sawRelogCampfire, "loading screen after secret-aura login with no active pet does not emit ON_CAMPFIRE")
+
                 -- Genuinely refreshing Camp Benefits (higher expirationTime) DOES grant a fresh 20m Campfire Rested buff
                 buffs = {
                     { name = "Camp Benefits", spellId = 1229741, duration = 3600, expirationTime = 7800, auraInstanceID = 1001 },
