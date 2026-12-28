@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Toy Foley & UI/Travel/Social Polish SFX (#512, #513):** Added 11 WoW-toned ElevenLabs audio clips leveled to `-12 dB`:
+  - **Toy Foley (#512):** `toy_dummy_hit.mp3` (sparring thwack + wobble), `toy_tonk.mp3` (brass steam-tonk chug & whistle), `toy_sparkler.mp3` (arcane sparkler fizz), `toy_plush.mp3` (soft plush squeak), and `toy_zeppelin.mp3` (paper-glider whoosh) wired into both solo toy sessions and 2-companion playdate toy scenes with per-cue cooldowns.
+  - **UI, Travel & Social Polish (#513):** `equip.mp3` (leather/cloth rustle & brass clasp when equipping cosmetics or switching shell finishes), `adopt.mp3` (warm nest chime on egg adoption), `playdate_arrive.mp3` (welcoming portal + two-note chime distinct from Roam escapes and player teleports), `discover.mp3` (cartographer sparkle on new travel scenery unlocks), plus subtle `hearthstone.mp3` and `fishing_catch.mp3` (25s cooldown) world polish cues.
 - **Dedicated Ceremony, Milestone & Loot SFX (#511):** Replaced shared cues with bespoke WoW-toned ElevenLabs audio across Azerotchi's centerpiece moments: `egg_crack.mp3` and `hatch.mp3` for egg hatching ceremonies, a seamless 5-second `evolve.mp3` starting at Beat 1 for Baby → Adult evolution, warm French-horn & Celtic-harp `legendary_loot.mp3` for Legendary loot celebrations, `dance.mp3` tavern jig stinger for `/dance` and Disco Ball playdates, and `milestone.mp3` for milestone unlocks.
 - **Additional WoW Holiday Themes & Seasonal Milestones (#325):**
   - Expanded Azerotchi's seasonal calendar beyond **Feast of Winter Veil** to include **Brewfest** (Sep 20 – Oct 6), **Hallow's End** (Oct 18 – Nov 1), and **Lunar Festival** (Jan 20 – Feb 18).
@@ -27,6 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Cleaner Resting Happy Pose:** Removed the permanent floating `sparkle` corner icon from the resting `happy` mood state so thriving companions stay visually uncluttered inside the shell and on roaming perches while keeping sparkles for active reactions (`hatch`, `jump_mimic`, `landing`, `epic_loot`, playdates, and toys).
 
 ### Fixed
+- **Campfire Rested Timer Reset on Login / `/reload` (`Hooks`):** Seeded already-active timed campfire buffs (such as **Camp Benefits**) passively on `Hooks.Init()` and `PLAYER_ENTERING_WORLD` (including loading-screen `auraInstanceID` reassignments and secret-aura combat logins) so relogging or reloading UI while still carrying a campfire buff no longer resets **Campfire Rested** / **Toasty Egg** back to 20 minutes or re-triggers `ON_CAMPFIRE`.
 - **Roaming Perch UI Overlap Avoidance (`RoamUI`):** Kept the `Screen Bottom` fallback perch (`y = 34`) out of **Explore UI** (`multi`) rotation whenever real UI perches exist, expanded action bar detection (`MultiBarBottomLeft`, `MultiBarBottomRight`, `MainMenuBarMaxLevelBar`), added 12.0 secret-safe `UIParent` clearance scanning to carve out obstructed horizontal spans and auto-dodge when panels open over the companion, and lowered `AzerotchiRoamFrame` strata from `HIGH` to `MEDIUM` so tooltips and dialogs render cleanly on top.
 - **Bug & Performance Audit Pass:**
   - Fixed night-sky star twinkling in `SkyRenderer` dipping to negative alpha (which throws an out-of-range Lua error in 12.0 `Region:SetAlpha`).

@@ -1605,11 +1605,11 @@ return function(T)
                     petName = "Hoot",
                 }
 
-                -- 1. Chat playdate: host & visitor species voices + natural portal_in on exit
+                -- 1. Chat playdate: welcoming playdate_arrive + host & visitor species voices + natural portal_in on exit
                 played = {}
                 ns.Sound.ResetThrottleForTest()
                 ns.Playdate.StartLocalCameo(peer, "chat", 40000)
-                T.assertTrue(hasSound("portal_out.mp3"), "chat playdate plays portal_out on arrival")
+                T.assertTrue(hasSound("playdate_arrive.mp3"), "chat playdate plays playdate_arrive on arrival")
                 stepSeconds(7.8, 0.1)
                 T.assertTrue(hasSound("Species\\gryphon\\voice_hop.mp3"), "chat playdate plays host hop voice")
                 T.assertTrue(hasSound("Species\\moonkin\\voice_hop.mp3"), "chat playdate plays visitor species hop voice")
@@ -1693,20 +1693,87 @@ return function(T)
                     ns.Playdate.CancelActiveCameo()
                 end
 
-                -- 6. All 6 toy playdates play both host and visitor species voices
-                local toys = { "yarn_ball", "target_dummy", "arcane_sparkler", "steam_tonk", "paper_zeppelin", "murloc_plush" }
+                -- 6. All 6 toy playdates play both host and visitor species voices + bespoke toy foley (#512)
+                local toys = {
+                    { id = "yarn_ball", foley = nil },
+                    { id = "target_dummy", foley = "toy_dummy_hit.mp3" },
+                    { id = "arcane_sparkler", foley = "toy_sparkler.mp3" },
+                    { id = "steam_tonk", foley = "toy_tonk.mp3" },
+                    { id = "paper_zeppelin", foley = "toy_zeppelin.mp3" },
+                    { id = "murloc_plush", foley = "toy_plush.mp3" },
+                }
                 for i = 1, #toys do
-                    local toyId = toys[i]
+                    local toyId = toys[i].id
+                    local wantFoley = toys[i].foley
                     played = {}
                     ns.Sound.ResetThrottleForTest()
                     T.assertTrue(ns.Playdate.StartLocalCameo(peer, "toy", 40500 + i * 100, toyId), "toy playdate (" .. toyId .. ") starts")
                     stepSeconds(3.5, 0.1)
                     T.assertTrue(hasSound("Species\\gryphon\\voice_"), "toy playdate (" .. toyId .. ") plays host species voice")
                     T.assertTrue(hasSound("Species\\moonkin\\voice_"), "toy playdate (" .. toyId .. ") plays visitor species voice")
+                    if wantFoley then
+                        T.assertTrue(hasSound(wantFoley), "toy playdate (" .. toyId .. ") plays bespoke foley " .. wantFoley)
+                    end
                     ns.Playdate.CancelActiveCameo()
                 end
 
-                -- 7. Sound.PlayVoice forwards paired=true even when mood is in CUE_COOLDOWNS
+                -- 7. Solo toy sessions play bespoke foley for all 5 foley toys (#512)
+                for i = 1, #toys do
+                    local toyId = toys[i].id
+                    local wantFoley = toys[i].foley
+                    if wantFoley then
+                        local toyMs = ns.Milestones and ns.Milestones.GetByToy and ns.Milestones.GetByToy(toyId) or nil
+                        if toyMs then
+                            ns.Store.UnlockMilestone(toyMs.id, pet, 41000)
+                        end
+                        played = {}
+                        ns.Sound.ResetThrottleForTest()
+                        T.assertTrue(ns.Toys.StartSoloPlay(toyId, 41000 + i * 100, 123), "solo toy (" .. toyId .. ") starts")
+                        stepSeconds(2.5, 0.1)
+                        T.assertTrue(hasSound(wantFoley), "solo toy (" .. toyId .. ") plays bespoke foley " .. wantFoley)
+                        ns.Toys.CancelSoloPlay()
+                    end
+                end
+
+                -- 8. UI, Travel & World Polish SFX (#513): discover, hearthstone, fishing_catch cooldowns, equip, adopt
+                played = {}
+                ns.Sound.ResetThrottleForTest()
+                T.assertTrue(ns.Sound.PlayReaction("hearthstone", { now = 42000 }), "hearthstone reaction plays hearthstone.mp3")
+                T.assertTrue(hasSound("hearthstone.mp3"), "hearthstone resolves to hearthstone.mp3")
+                T.assertFalse(ns.Sound.PlayReaction("hearthstone", { now = 42005 }), "hearthstone respects 15s cooldown")
+                T.assertTrue(ns.Sound.PlayReaction("hearthstone", { now = 42016 }), "hearthstone plays again after 15s")
+
+                played = {}
+                ns.Sound.ResetThrottleForTest()
+                T.assertTrue(ns.Sound.PlayReaction("fishing", { now = 42100 }), "fishing reaction plays fishing_catch.mp3")
+                T.assertTrue(hasSound("fishing_catch.mp3"), "fishing resolves to fishing_catch.mp3")
+                T.assertFalse(ns.Sound.PlayReaction("fishing", { now = 42110 }), "fishing_catch respects 25s cooldown")
+                T.assertTrue(ns.Sound.PlayReaction("fishing", { now = 42126 }), "fishing_catch plays again after 25s")
+
+                played = {}
+                ns.Sound.ResetThrottleForTest()
+                ns.Events.Emit(ns.C.EVENT.ON_BACKDROP_DISCOVERED, pet, "snow", { name = "Dun Morogh" }, 42200)
+                T.assertTrue(hasSound("discover.mp3"), "ON_BACKDROP_DISCOVERED plays discover.mp3")
+
+                played = {}
+                ns.Sound.ResetThrottleForTest()
+                ns.AdoptionUI.Show()
+                ns.AdoptionUI.SelectChoice("wyvern")
+                local adoptFrame = _G.AzerotchiAdoptionFrame
+                adoptFrame._nameInput:SetText("Cinder")
+                adoptFrame._adoptBtn.scripts.OnClick(adoptFrame._adoptBtn)
+                T.assertTrue(hasSound("adopt.mp3"), "adopting an egg plays adopt.mp3")
+
+                played = {}
+                ns.Sound.ResetThrottleForTest()
+                ns.BackdropUI.Init()
+                local backdropFrame = _G.AzerotchiBackdropFrame
+                local bronzeRow = backdropFrame and backdropFrame._shellRows and backdropFrame._shellRows[1]
+                T.assertNotNil(bronzeRow, "BackdropUI bronze shell row exists")
+                bronzeRow.btn.scripts.OnClick(bronzeRow.btn)
+                T.assertTrue(hasSound("equip.mp3"), "switching shell finish plays equip.mp3")
+
+                -- 9. Sound.PlayVoice forwards paired=true even when mood is in CUE_COOLDOWNS
                 played = {}
                 ns.Sound.ResetThrottleForTest()
                 T.assertTrue(ns.Sound.Play("portal_out", { now = 500 }), "initial portal_out plays")

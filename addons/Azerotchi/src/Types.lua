@@ -17,7 +17,7 @@
 ---@alias AzerotchiSocialMode "all"|"party"|"off"
 ---@alias AzerotchiRpsOutcome "win"|"loss"|"tie"
 ---@alias AzerotchiPlaydateScene "chat"|"rps"|"dance"|"snack"|"campfire"|"toy"
----@alias AzerotchiSoundCue "button"|"nap"|"celebrate"|"fanfare"|"evolve"|"egg_crack"|"hatch"|"legendary_loot"|"dance"|"milestone"|"voice_egg"|"campfire"|"winter_veil"|"portal_out"|"portal_in"|"power_on"
+---@alias AzerotchiSoundCue "button"|"nap"|"celebrate"|"fanfare"|"evolve"|"egg_crack"|"hatch"|"legendary_loot"|"dance"|"milestone"|"voice_egg"|"campfire"|"winter_veil"|"portal_out"|"portal_in"|"power_on"|"toy_dummy_hit"|"toy_tonk"|"toy_sparkler"|"toy_plush"|"toy_zeppelin"|"equip"|"adopt"|"playdate_arrive"|"discover"|"hearthstone"|"fishing_catch"
 ---@alias AzerotchiVoiceMood "happy"|"sad"|"grumpy"|"annoyed"|"sick"|"eat"|"drink"|"hop"
 ---@alias AzerotchiSoundChannel "SFX"|"Dialog"|"Master"
 ---@alias AzerotchiMotionType "none"|"hop"|"victory_jump"|"shiver"|"chomp"|"bob"|"breathe"|"dance"|"soar"|"swim_float"|"tiptoe"|"swirl"|"float"
@@ -1284,6 +1284,7 @@ AzerotchiDB = nil
 ---@field duration number
 ---@field startedAt number
 ---@field elapsed number
+---@field lastFoleyBeat? integer
 
 ---@class AzerotchiToysModule
 ---@field SOLO_MIN_INTERVAL_SECONDS number

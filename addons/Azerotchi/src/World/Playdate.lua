@@ -491,7 +491,7 @@ function Playdate.StartVisit(peer, opts)
         ns.ShellUI.StartVisitorCameo(cameo)
     end
     if ns.Sound and ns.Sound.Play then
-        ns.Sound.Play("portal_out", { cooldownKey = "portal_out" })
+        ns.Sound.Play("playdate_arrive", { cooldownKey = "playdate_arrive" })
     end
 
     local shouldSync = (opts == nil) or (opts.syncPeer ~= false and not isInboundSync)

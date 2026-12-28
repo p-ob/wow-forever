@@ -569,6 +569,7 @@ local function renderSoloChoreography(session, pet, anim, anchor, propTex, fx1Te
         end
 
         local cyclePeriod = 1.15
+        local strikeIdx = math.floor(e / cyclePeriod) + 1
         local phase = e % cyclePeriod
         local lungeX = 0
         local isHit = false
@@ -585,6 +586,13 @@ local function renderSoloChoreography(session, pet, anim, anchor, propTex, fx1Te
             dummyOffsetX = math.sin(k * PI * 2) * (1.2 * (1 - k))
         end
 
+        if isHit and strikeIdx ~= session.lastFoleyBeat then
+            session.lastFoleyBeat = strikeIdx
+            if ns.Sound and ns.Sound.Play then
+                ns.Sound.Play("toy_dummy_hit", { paired = true, cooldownKey = "toy_dummy_hit" })
+            end
+        end
+
         petX = -18 + lungeX
         petY = -1
         local dummyOv = isHit and "toy_dummy_hit" or "toy_dummy"
@@ -596,6 +604,13 @@ local function renderSoloChoreography(session, pet, anim, anchor, propTex, fx1Te
     elseif toyId == "arcane_sparkler" then
         if anim:GetCurrentReactionId() ~= "dance" then
             anim:TriggerReaction("dance", rem, SOLO_REACTION_PRIORITY)
+        end
+        local sparkBeat = math.floor(e / 3.0) + 1
+        if sparkBeat ~= session.lastFoleyBeat then
+            session.lastFoleyBeat = sparkBeat
+            if ns.Sound and ns.Sound.Play then
+                ns.Sound.Play("toy_sparkler", { paired = true, cooldownKey = "toy_sparkler" })
+            end
         end
         local snap = anim:GetRenderSnapshot()
         local sparkOv = (math.floor(e * 10) % 2 == 0) and "toy_sparkler" or "toy_sparkler_2"
@@ -614,6 +629,13 @@ local function renderSoloChoreography(session, pet, anim, anchor, propTex, fx1Te
     elseif toyId == "steam_tonk" then
         -- Triangle-wave patrol left and right with 14 Hz clockwork chassis chug & rising exhaust puff
         local period = 3.2
+        local tonkBeat = math.floor(e / period) + 1
+        if tonkBeat ~= session.lastFoleyBeat then
+            session.lastFoleyBeat = tonkBeat
+            if ns.Sound and ns.Sound.Play then
+                ns.Sound.Play("toy_tonk", { paired = true, cooldownKey = "toy_tonk" })
+            end
+        end
         local u = (e % period) / period
         local goingRight = u < 0.5
         local frac = goingRight and (u * 2) or ((1 - u) * 2)
@@ -659,6 +681,13 @@ local function renderSoloChoreography(session, pet, anim, anchor, propTex, fx1Te
 
         anim:SetFacing((velX >= 0) and 1 or -1)
         local overhead = math.abs(zepX) < 12
+        local zepBeat = math.floor((e * 1.9 + PI * 0.5) / PI) + 1
+        if overhead and zepBeat ~= session.lastFoleyBeat then
+            session.lastFoleyBeat = zepBeat
+            if ns.Sound and ns.Sound.Play then
+                ns.Sound.Play("toy_zeppelin", { paired = true, cooldownKey = "toy_zeppelin" })
+            end
+        end
         if overhead then
             if anim:GetCurrentReactionId() ~= "happy" then
                 anim:TriggerReaction("happy", 0.55, SOLO_REACTION_PRIORITY)
@@ -687,6 +716,13 @@ local function renderSoloChoreography(session, pet, anim, anchor, propTex, fx1Te
 
         local catchPulse = math.max(0, -tossSin)
         if catchPulse > 0.15 then
+            local plushBeat = math.floor((e * 4.0) / (2 * PI)) + 1
+            if plushBeat ~= session.lastFoleyBeat then
+                session.lastFoleyBeat = plushBeat
+                if ns.Sound and ns.Sound.Play then
+                    ns.Sound.Play("toy_plush", { paired = true, cooldownKey = "toy_plush" })
+                end
+            end
             drawOverlaySprite(fx1Tex, anchor, "heart", -side * 15, (isRoam and 22 or 24) + catchPulse * 6, 15, 15, false, fadeAlpha * math.min(1, catchPulse * 1.25))
         end
         petY = math.abs(tossSin) * 4
@@ -876,6 +912,12 @@ function Toys.StepVisitToyScene(me, midDur, cameo, activePet, hostAnim, visitorA
             local lunge = (1 - k) * 9
             if hostTurn then hostExtraX = lunge else visExtraX = -lunge end
             isHit = true
+            if strikeIdx ~= ctx.va.lastFoleyBeat then
+                ctx.va.lastFoleyBeat = strikeIdx
+                if ns.Sound and ns.Sound.Play then
+                    ns.Sound.Play("toy_dummy_hit", { paired = true, cooldownKey = "toy_dummy_hit" })
+                end
+            end
             local tiltDir = hostTurn and 1 or -1
             dummyX = tiltDir * math.sin(k * PI * 3) * (3.0 * (1 - k))
             drawOverlaySprite(fx1Tex, screen, "star", tiltDir * 7, 13 + k * 5, 15 * (1 - k * 0.25), nil, not hostTurn, 1 - k * 0.65)
@@ -899,6 +941,13 @@ function Toys.StepVisitToyScene(me, midDur, cameo, activePet, hostAnim, visitorA
                 ns.Sound.PlayVoice("happy", { pet = visitorPet, paired = true, cooldownKey = "playdate_toy_vis", cooldownSec = 6 })
             end
         end
+        local sparkBeat = math.floor(me / 2.8) + 1
+        if sparkBeat ~= ctx.va.lastFoleyBeat then
+            ctx.va.lastFoleyBeat = sparkBeat
+            if ns.Sound and ns.Sound.Play then
+                ns.Sound.Play("toy_sparkler", { paired = true, cooldownKey = "toy_sparkler" })
+            end
+        end
         local ov1 = (math.floor(me * 10) % 2 == 0) and "toy_sparkler" or "toy_sparkler_2"
         local ov2 = (math.floor(me * 10) % 2 == 1) and "toy_sparkler" or "toy_sparkler_2"
         local bob1 = math.sin(me * 8.0) * 2.5
@@ -919,6 +968,13 @@ function Toys.StepVisitToyScene(me, midDur, cameo, activePet, hostAnim, visitorA
             end
         end
         local period = 2.6
+        local tonkBeat = math.floor(me / period) + 1
+        if tonkBeat ~= ctx.va.lastFoleyBeat then
+            ctx.va.lastFoleyBeat = tonkBeat
+            if ns.Sound and ns.Sound.Play then
+                ns.Sound.Play("toy_tonk", { paired = true, cooldownKey = "toy_tonk" })
+            end
+        end
         local u = (me % period) / period
         local goingRight = u < 0.5
         local frac = goingRight and (u * 2) or ((1 - u) * 2)
@@ -957,6 +1013,9 @@ function Toys.StepVisitToyScene(me, midDur, cameo, activePet, hostAnim, visitorA
 
         if passIdx ~= ctx.va.lastBeatIdx then
             ctx.va.lastBeatIdx = passIdx
+            if ns.Sound and ns.Sound.Play then
+                ns.Sound.Play("toy_zeppelin", { paired = true, cooldownKey = "toy_zeppelin" })
+            end
             if ns.Sound and ns.Sound.PlayVoice then
                 if passIdx == 1 then
                     ns.Sound.PlayVoice("hop", { pet = activePet, paired = true, cooldownKey = "playdate_toy_host", cooldownSec = 6 })
@@ -986,6 +1045,9 @@ function Toys.StepVisitToyScene(me, midDur, cameo, activePet, hostAnim, visitorA
 
         if passIdx ~= ctx.va.lastBeatIdx then
             ctx.va.lastBeatIdx = passIdx
+            if ns.Sound and ns.Sound.Play then
+                ns.Sound.Play("toy_plush", { paired = true, cooldownKey = "toy_plush" })
+            end
             if ns.Sound and ns.Sound.PlayVoice then
                 if passIdx == 1 then
                     ns.Sound.PlayVoice("happy", { pet = activePet, paired = true, cooldownKey = "playdate_toy_host", cooldownSec = 6 })
