@@ -4140,6 +4140,58 @@ return function(T)
                 T.assertFalse(ns.Sim.IsCampfireRested(locPet, 96120), "localized / fallback Campfire Nearby does not grant Campfire Rested")
                 T.assertFalse(sawCampfireEvent, "localized / fallback Campfire Nearby does not emit ON_CAMPFIRE")
 
+                -- 9. Logging in or /reload while already carrying Camp Benefits (1229741) must NOT reset Campfire Rested to 20m
+                locPet.campfireRestedUntil = 96200 + 300 -- only 5m remaining
+                locPet.lastTickAt = 96200
+                ns.Hooks.ResetStateForTest()
+                local sawRelogCampfire = false
+                local offRelogCampfire = ns.Events.On(ns.C.EVENT.ON_CAMPFIRE, function() sawRelogCampfire = true end)
+                buffs = {
+                    { name = "Camp Benefits", spellId = 1229741, duration = 3600, expirationTime = 4200, auraInstanceID = 901 },
+                }
+                ns.Hooks.Init()
+                ns.Hooks.HandleEvent("PLAYER_ENTERING_WORLD", true, false)
+                ns.Hooks.CheckPlayerAuras(96205, 805)
+                T.assertEqual(locPet.campfireRestedUntil, 96500, "login with existing Camp Benefits preserves remaining Campfire Rested timer")
+                T.assertFalse(sawRelogCampfire, "login with existing Camp Benefits does not emit ON_CAMPFIRE")
+
+                -- Even if Campfire Rested already expired while Camp Benefits still has time left, /reload does not re-grant 20m
+                locPet.campfireRestedUntil = nil
+                ns.Hooks.ResetStateForTest()
+                ns.Hooks.HandleEvent("PLAYER_ENTERING_WORLD", false, true)
+                ns.Hooks.CheckPlayerAuras(96210, 810)
+                T.assertFalse(ns.Sim.IsCampfireRested(locPet, 96210), "/reload with existing Camp Benefits does not re-grant expired Campfire Rested")
+                T.assertFalse(sawRelogCampfire, "/reload with existing Camp Benefits does not emit ON_CAMPFIRE")
+
+                -- Zone transition loading screen reassigning auraInstanceID with same expirationTime does not re-grant
+                buffs = {
+                    { name = "Camp Benefits", spellId = 1229741, duration = 3600, expirationTime = 4200, auraInstanceID = 999 },
+                }
+                ns.Hooks.HandleEvent("PLAYER_ENTERING_WORLD", false, false)
+                ns.Hooks.CheckPlayerAuras(96215, 815)
+                T.assertFalse(ns.Sim.IsCampfireRested(locPet, 96215), "loading screen auraInstanceID change with same expirationTime does not re-grant")
+                T.assertFalse(sawRelogCampfire, "loading screen auraInstanceID change does not emit ON_CAMPFIRE")
+
+                -- Logging in while auras are secret (e.g. in combat) still seeds silently on first post-combat scan
+                ns.Hooks.ResetStateForTest()
+                local origSecrets = _G.C_Secrets
+                _G.C_Secrets = { ShouldAurasBeSecret = function() return true end }
+                ns.Hooks.HandleEvent("PLAYER_ENTERING_WORLD", true, false)
+                _G.C_Secrets = origSecrets
+                ns.Hooks.CheckPlayerAuras(96220, 820)
+                T.assertFalse(ns.Sim.IsCampfireRested(locPet, 96220), "secret-aura login seeds Camp Benefits silently after combat")
+                T.assertFalse(sawRelogCampfire, "secret-aura login does not emit ON_CAMPFIRE after combat")
+
+                -- Genuinely refreshing Camp Benefits (higher expirationTime) DOES grant a fresh 20m Campfire Rested buff
+                buffs = {
+                    { name = "Camp Benefits", spellId = 1229741, duration = 3600, expirationTime = 7800, auraInstanceID = 1001 },
+                }
+                ns.Hooks.CheckPlayerAuras(96230, 830)
+                offRelogCampfire()
+                T.assertTrue(ns.Sim.IsCampfireRested(locPet, 96230), "genuinely refreshed Camp Benefits grants Campfire Rested")
+                T.assertEqual(ns.Sim.GetCampfireRestedRemaining(locPet, 96230), ns.Sim.CAMPFIRE_RESTED_DURATION_SECONDS, "refreshed Camp Benefits grants full 20m duration")
+                T.assertTrue(sawRelogCampfire, "genuinely refreshed Camp Benefits emits ON_CAMPFIRE")
+
                 _G.C_UnitAuras = nil
             end,
         },
