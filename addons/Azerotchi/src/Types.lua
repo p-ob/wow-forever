@@ -8,6 +8,7 @@
 ---@alias AzerotchiMoodState "grumpy"|"sleepy"|"hungry"|"happy"|"content"
 ---@alias AzerotchiAnimRow "idle"|"happy"|"eat"|"sleep"|"scared"|"grumpy"|"walk"|"emote"|"work_side"|"walk_side"|"sit_side"|"fly_side"|"idle_back"|"dance"|"death"|"spirit"|"idle_look"|"idle_stretch"|"idle_fidget"|"idle_groom"
 ---@alias AzerotchiOverlayId "heart"|"snack"|"drink"|"zzz"|"grumpy"|"scared"|"music"|"quest"|"star"|"confetti"|"helm"|"wave"|"fish"|"sparkle"|"badge_egg"|"lock_open"|"campfire"|"wind"|"lifering"|"bubbles"|"stealth"|"hearth"|"mail"|"coin"|"gear_tank"|"gear_healer"|"gear_caster"|"gear_hunter"|"gear_dualwield"|"gear_twohand"|"food_bowl"|"water_bowl"|"craft_smith"|"craft_tailor"|"craft_alchemy"|"craft_cooking"|"craft_engineer"|"craft_enchant"|"craft_smith_2"|"craft_tailor_2"|"craft_alchemy_2"|"craft_cooking_2"|"craft_engineer_2"|"craft_enchant_2"|"gather_mining"|"gather_herb"|"gather_skinning"|"gather_mining_2"|"gather_herb_2"|"gather_skinning_2"|"holiday_winter_hat"|"holiday_gingerbread"|"holiday_candy_corn"|"holiday_pretzel"|"holiday_firework"|"tumbleweed"|"tumbleseaweed"|"tumblesnowball"|"tumbleember"|"portal_1"|"portal_2"|"rotate_arrow"|"hearth_flame"|"spirit_wisp"|"spooky_mist"|"lock_closed"|"chat_bubble"|"rps_rock"|"rps_paper"|"rps_scissors"|"disco_ball"|"toy_yarn"|"toy_dummy"|"toy_dummy_hit"|"toy_sparkler"|"toy_sparkler_2"|"toy_tonk"|"toy_zeppelin"|"toy_plush"
+---@alias AzerotchiParticleId "raindrop"|"snowflake"|"snow_puff"|"wind_wisp"|"cloud_1"|"cloud_2"|"smoke_puff"|"soft_glow"|"star"|"bubble"|"water_glint"|"butterfly_open"|"butterfly_closed"
 ---@alias AzerotchiToyId "yarn_ball"|"murloc_plush"|"arcane_sparkler"|"steam_tonk"|"paper_zeppelin"|"target_dummy"
 ---@alias AzerotchiBackdropId "forest"|"inn"|"snow"|"dungeon"|"sky"|"ocean"|"underwater"|"camp"|"desert"|"jungle"|"spooky"|"volcanic"|"coastal"|"graveyard"|"zephras"
 ---@alias AzerotchiRoamPerchMode "multi"|"actionbar"|"bottom"
@@ -653,7 +654,7 @@ AzerotchiDB = nil
 ---@field visitLabel string
 
 ---@class AzerotchiAssetsModule
----@field TEXTURES { shell: string, shellRunes: string, shellButtons: string, backdrops: string, overlays: string, cosmetics: string, milestoneIcons: string, eggs: string, pets: table<AzerotchiSpeciesId, string> }
+---@field TEXTURES { shell: string, shellRunes: string, shellButtons: string, backdrops: string, overlays: string, particles: string, cosmetics: string, milestoneIcons: string, eggs: string, pets: table<AzerotchiSpeciesId, string> }
 ---@field STORYBOOK_PETS table<AzerotchiSpeciesId, AzerotchiStorybookPetEntry>
 ---@field STORYBOOK_RIGS table<AzerotchiSpeciesId, AzerotchiStorybookRig>
 ---@field STORYBOOK_BACKDROPS table<AzerotchiBackdropId, AzerotchiStorybookBackdropEntry>
@@ -668,6 +669,7 @@ AzerotchiDB = nil
 ---@field ANIM_ROWS table<AzerotchiAnimRow, integer>
 ---@field IDLE_VARIANTS { anim: AzerotchiAnimRow, fps: number }[]
 ---@field OVERLAY_CELLS table<AzerotchiOverlayId, integer>
+---@field PARTICLE_CELLS table<AzerotchiParticleId, integer>
 ---@field SHELL_BUTTON_CELLS table<AzerotchiShellButtonGlyph, integer>
 ---@field BACKDROP_CELLS table<AzerotchiBackdropId, { col: integer, row: integer }>
 ---@field BACKDROP_CATALOG AzerotchiBackdropInfo[]
@@ -684,6 +686,7 @@ AzerotchiDB = nil
 ---@field GetEggTexCoords fun(species: AzerotchiEggChoice, frameIndex: integer): string, number, number, number, number, AzerotchiFilterMode
 ---@field GetPetTexCoords fun(species: AzerotchiSpeciesId, stage: "baby"|"adult", animRow: AzerotchiAnimRow, frameIndex: integer, flipX?: boolean): string, number, number, number, number, AzerotchiFilterMode
 ---@field GetOverlayTexCoords fun(overlayId: AzerotchiOverlayId, flipX?: boolean): string?, number, number, number, number, AzerotchiFilterMode
+---@field GetParticleTexCoords fun(particleId: AzerotchiParticleId, flipX?: boolean): string?, number, number, number, number, AzerotchiFilterMode
 ---@field GetShellButtonTexCoords fun(glyphId: AzerotchiShellButtonGlyph): string?, number, number, number, number
 ---@field GetTumbleOverlayForBackdrop fun(backdropId?: AzerotchiBackdropId): AzerotchiOverlayId
 ---@field GetBackdropTexCoords fun(backdropId: AzerotchiBackdropId): string, number, number, number, number, AzerotchiFilterMode

@@ -38,39 +38,75 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
     local usableH = math.max(32, screenH - topInset)
     local yShift = -(topInset * 0.5)
 
+    ---@param slot table
+    ---@param particleId AzerotchiParticleId
+    ---@param flipX? boolean
+    local function bindParticle(slot, particleId, flipX)
+        local wantFlip = (flipX == true)
+        if slot.particleId == particleId and slot.flipX == wantFlip then
+            return true
+        end
+        if not ns.Assets or not ns.Assets.GetParticleTexCoords then
+            return false
+        end
+        local pTex, u1, u2, v1, v2, pFilter = ns.Assets.GetParticleTexCoords(particleId, wantFlip)
+        if not pTex then
+            return false
+        end
+        slot.particleId = particleId
+        slot.flipX = wantFlip
+        slot.tex:SetTexture(pTex, "CLAMP", "CLAMP", pFilter or "LINEAR")
+        slot.tex:SetTexCoord(u1, u2, v1, v2)
+        return true
+    end
+
     local stars = {}
     for i = 1, #STAR_SPECS do
         local sp = STAR_SPECS[i]
         local st = screen:CreateTexture(nil, "BORDER")
-        st:SetSize(2, 2)
+        local sz = (i % 2 == 0) and 6 or 5
+        st:SetSize(sz, sz)
         st:SetPoint("CENTER", screenBgTex, "CENTER", sp.nx * screenW, sp.ny * usableH + yShift)
-        st:SetColorTexture(sp.c[1], sp.c[2], sp.c[3], 1)
+        local slot = { tex = st, speed = sp.speed, phase = sp.phase }
+        if bindParticle(slot, "star", false) then
+            if st.SetVertexColor then
+                st:SetVertexColor(sp.c[1], sp.c[2], sp.c[3], 1)
+            end
+        else
+            st:SetColorTexture(sp.c[1], sp.c[2], sp.c[3], 1)
+        end
         st:Hide()
-        stars[i] = { tex = st, speed = sp.speed, phase = sp.phase }
+        stars[i] = slot
     end
 
     local fireflies = {}
     for i = 1, #FIREFLY_SPECS do
         local fp = FIREFLY_SPECS[i]
         local ft = screen:CreateTexture(nil, "BORDER")
-        ft:SetSize(2, 2)
+        ft:SetSize(7, 7)
         ft:SetPoint("CENTER", screenBgTex, "CENTER", fp.nx * screenW, fp.ny * usableH + yShift)
-        ft:SetColorTexture(1.0, 0.88, 0.36, 1)
-        ft:Hide()
-        fireflies[i] = {
+        local slot = {
             tex = ft,
             x = fp.nx * screenW,
             y = fp.ny * usableH + yShift,
             speed = fp.speed,
             phase = fp.phase,
         }
+        if bindParticle(slot, "soft_glow", false) then
+            if ft.SetVertexColor then
+                ft:SetVertexColor(1.0, 0.90, 0.42, 1)
+            end
+        else
+            ft:SetColorTexture(1.0, 0.88, 0.36, 1)
+        end
+        ft:Hide()
+        fireflies[i] = slot
     end
 
     local weatherParticles = {}
     for i = 1, 14 do
         local wt = screen:CreateTexture(nil, "ARTWORK")
-        wt:SetSize(2, 6)
-        wt:SetColorTexture(0.7, 0.85, 1.0, 0.7)
+        wt:SetSize(6, 13)
         wt:Hide()
         weatherParticles[i] = {
             tex = wt,
@@ -84,8 +120,7 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
     local ambientParticles = {}
     for i = 1, AMBIENT_POOL_SIZE do
         local at = screen:CreateTexture(nil, "BORDER")
-        at:SetSize(3, 3)
-        at:SetColorTexture(1, 1, 1, 0.6)
+        at:SetSize(6, 6)
         at:Hide()
         ambientParticles[i] = {
             tex = at,
@@ -96,7 +131,7 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
         }
     end
 
-    -- Dedicated pixel-art flame sprite textures (overlays.tga "campfire" cell) for jagged, organic hearth & torch fire
+    -- Dedicated Storybook overlay sprite textures (overlays_storybook.tga) for hearth/torch flames and bog mist
     local flameTex1 = screen:CreateTexture(nil, "BORDER")
     flameTex1:SetSize(20, 20)
     flameTex1:Hide()
@@ -143,6 +178,7 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
     }
 
     ---@param p table
+    ---@param particleId AzerotchiParticleId
     ---@param w number
     ---@param h number
     ---@param r number
@@ -151,12 +187,24 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
     ---@param a number
     ---@param px number
     ---@param py number
-    local function placeAmbient(p, w, h, r, g, b, a, px, py, rawY)
+    ---@param rawY? boolean
+    ---@param flipX? boolean
+    local function placeAmbient(p, particleId, w, h, r, g, b, a, px, py, rawY, flipX)
         if p.lastW ~= w or p.lastH ~= h then
             p.lastW, p.lastH = w, h
             p.tex:SetSize(w, h)
         end
-        p.tex:SetColorTexture(r, g, b, a * transitionAlpha)
+        local finalA = a * transitionAlpha
+        if bindParticle(p, particleId, flipX) then
+            if p.tex.SetVertexColor then
+                p.tex:SetVertexColor(r, g, b, 1)
+            end
+            if p.tex.SetAlpha then
+                p.tex:SetAlpha(finalA)
+            end
+        else
+            p.tex:SetColorTexture(r, g, b, finalA)
+        end
         p.tex:ClearAllPoints()
         p.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, rawY and py or (py + yShift))
         if not p.shown then
@@ -218,17 +266,19 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
         usedFlame2 = false
 
         if modeId == "daycare" then
-            -- 3 slow-drifting pixel clouds across upper sky (bounded strictly inside screenW with soft edge fade)
+            -- 3 slow-drifting gouache clouds across upper sky (bounded strictly inside screenW with soft edge fade)
             for i = 1, 3 do
                 used = used + 1
                 local p = ambientParticles[used]
-                local cw = (i == 2) and 18 or 14
+                local cw = (i == 2) and 28 or 22
+                local ch = (i == 2) and 13 or 10
                 local cHalf = math.max(1, (screenW * 0.5) - (cw * 0.5) - 2)
                 local cSpan = cHalf * 2
                 local ct = ((p.seedX * cSpan + animClock * (3.2 + i * 0.8)) % cSpan) / cSpan
                 local px = -cHalf + ct * cSpan
-                local py = halfH - (6 + i * 7)
-                placeAmbient(p, cw, 4, 0.94 * tintR, 0.96 * tintG, 1.0 * tintB, 0.42 * math.sin(ct * math.pi), px, py)
+                local py = halfH - (7 + i * 7)
+                local cloudId = (i == 2) and "cloud_1" or "cloud_2"
+                placeAmbient(p, cloudId, cw, ch, 0.98 * tintR, 0.99 * tintG, 1.0 * tintB, 0.54 * math.sin(ct * math.pi), px, py, false, i == 3)
             end
             -- 3 gentle rising chimney smoke puffs from the Daycare cottage chimney mouth
             -- (34.5, 22) in the 224x64 artwork -> nx = -0.3460, ny = +0.1563 relative to full backdrop center
@@ -240,9 +290,9 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                 local life = ((animClock * 0.36) + (i - 1) * 0.33) % 1.0
                 local px = chimX + math.sin(life * 5.0 + p.phase) * 3 + life * 10
                 local py = chimBaseY + life * 22
-                local sz = (life > 0.55) and 4 or 3
-                local alpha = (1.0 - life) * 0.48
-                placeAmbient(p, sz, sz, 0.88 * tintR, 0.90 * tintG, 0.94 * tintB, alpha, px, py, true)
+                local sz = 6 + math.floor(life * 4.5 + 0.5)
+                local alpha = (1.0 - life) * 0.54
+                placeAmbient(p, "smoke_puff", sz, sz, 0.92 * tintR, 0.93 * tintG, 0.96 * tintB, alpha, px, py, true)
             end
             -- 2 fluttering daytime meadow butterflies
             if isDay then
@@ -251,33 +301,36 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                     local p = ambientParticles[used]
                     local px = math.sin(animClock * (0.45 + i * 0.15) + p.phase) * (halfW * 0.65)
                     local py = -halfH * 0.25 + math.sin(animClock * 3.8 + p.phase) * 5
-                    local bw = (math.floor(animClock * 8 + i) % 2 == 0) and 3 or 2
-                    local br = (i == 1) and 1.0 or 0.72
-                    local bg = (i == 1) and 0.86 or 0.92
-                    local bb = (i == 1) and 0.38 or 1.0
-                    placeAmbient(p, bw, 2, br, bg, bb, 0.85, px, py)
+                    local bId = (math.floor(animClock * 7 + i) % 2 == 0) and "butterfly_open" or "butterfly_closed"
+                    local br = (i == 1) and 1.0 or 0.76
+                    local bg = (i == 1) and 0.88 or 0.94
+                    local bb = (i == 1) and 0.42 or 1.0
+                    placeAmbient(p, bId, 8, 7, br, bg, bb, 0.90, px, py)
                 end
             end
         elseif modeId == "forest" then
-            -- 2 slow-drifting clouds + 2 fluttering daytime butterflies
+            -- 2 slow-drifting painted clouds + 2 fluttering daytime butterflies
             for i = 1, 2 do
                 used = used + 1
                 local p = ambientParticles[used]
-                local cHalf = math.max(1, (screenW * 0.5) - 9)
+                local cw = (i == 1) and 24 or 20
+                local ch = (i == 1) and 11 or 9
+                local cHalf = math.max(1, (screenW * 0.5) - (cw * 0.5) - 2)
                 local cSpan = cHalf * 2
                 local ct = ((p.seedX * cSpan + animClock * (3.0 + i * 1.1)) % cSpan) / cSpan
                 local px = -cHalf + ct * cSpan
-                local py = halfH - (7 + i * 8)
-                placeAmbient(p, 14, 4, 0.94 * tintR, 0.96 * tintG, 1.0 * tintB, 0.38 * math.sin(ct * math.pi), px, py)
+                local py = halfH - (8 + i * 8)
+                local cloudId = (i == 1) and "cloud_1" or "cloud_2"
+                placeAmbient(p, cloudId, cw, ch, 0.98 * tintR, 0.99 * tintG, 1.0 * tintB, 0.48 * math.sin(ct * math.pi), px, py, false, i == 2)
             end
             if isDay then
                 for i = 1, 2 do
                     used = used + 1
                     local p = ambientParticles[used]
-                    local px = math.sin(animClock * (0.55 + i * 0.18) + p.phase) * (halfW * 0.7)
+                    local px = math.sin(animClock * (0.55 + i * 0.18) + p.phase) * (halfW * 0.65)
                     local py = -4 + math.sin(animClock * 4.2 + p.phase) * 5
-                    local bw = (math.floor(animClock * 8 + i) % 2 == 0) and 3 or 2
-                    placeAmbient(p, bw, 2, 1.0, (i == 1) and 0.88 or 0.72, (i == 1) and 0.40 or 0.96, 0.82, px, py)
+                    local bId = (math.floor(animClock * 7 + i) % 2 == 0) and "butterfly_open" or "butterfly_closed"
+                    placeAmbient(p, bId, 8, 7, 1.0, (i == 1) and 0.88 or 0.76, (i == 1) and 0.42 or 0.98, 0.86, px, py)
                 end
             end
         elseif modeId == "inn" then
@@ -293,14 +346,14 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
             usedFlame1 = true
             placeFlame(flameTex1, flame1State, fw, fh, fx, fy + (2 + flick * 1.5) * fireScale, flip, 0.90 + 0.10 * flick, true)
 
-            -- 3 tiny glowing golden embers drifting lazily up inside the dark chimney
+            -- 3 glowing golden embers drifting lazily up inside the dark chimney
             for i = 1, 3 do
                 used = used + 1
                 local p = ambientParticles[used]
                 local life = ((animClock * (0.38 + i * 0.11)) + i * 0.33) % 1.0
                 local ex = fx + math.sin(animClock * 2.8 + p.phase) * (6 * fireScale)
                 local ey = fy + (6 + life * 20) * fireScale
-                placeAmbient(p, 2, 2, 1.0, 0.86 - 0.32 * life, 0.28, (1.0 - life) * 0.78, ex, ey, true)
+                placeAmbient(p, "soft_glow", 5, 5, 1.0, 0.86 - 0.32 * life, 0.28, (1.0 - life) * 0.84, ex, ey, true)
             end
         elseif modeId == "dungeon" then
             -- Wall torches are at (20, 46) and (106, 46) in the 128x128 tile
@@ -329,7 +382,7 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                 local p = ambientParticles[used]
                 local px = -halfW + ((p.seedX * spanW + math.sin(animClock * 0.7 + p.phase) * 8) % spanW)
                 local py = -halfH + ((p.seedY * spanH + animClock * 4.0) % spanH)
-                placeAmbient(p, 2, 2, 0.76, 0.78, 0.86, 0.32, px, py)
+                placeAmbient(p, "soft_glow", 5, 5, 0.78, 0.82, 0.90, 0.38, px, py)
             end
         elseif modeId == "volcanic" or modeId == "camp" then
             -- Rising glowing lava embers / campfire sparks
@@ -339,29 +392,33 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                 local life = ((animClock * (0.35 + p.speed * 0.25)) + p.seedY) % 1.0
                 local px = -halfW + ((p.seedX * spanW + math.sin(animClock * 2.4 + p.phase) * 6) % spanW)
                 local py = -halfH + life * spanH
-                local glow = (1.0 - life) * 0.85
-                placeAmbient(p, 2, 2, 1.0, 0.48 + 0.40 * (1.0 - life), 0.14, glow, px, py)
+                local glow = (1.0 - life) * 0.88
+                local sz = (i % 3 == 0) and 6 or 5
+                placeAmbient(p, "soft_glow", sz, sz, 1.0, 0.52 + 0.40 * (1.0 - life), 0.16, glow, px, py)
             end
         elseif modeId == "coastal" or modeId == "ocean" then
-            -- Shimmering water light-glints along the lower ocean band
+            -- Soft shimmering water light-glints along the lower ocean band
             for i = 1, 5 do
                 used = used + 1
                 local p = ambientParticles[used]
                 local shimmer = 0.25 + 0.75 * (0.5 + 0.5 * math.sin(animClock * (2.6 + i * 0.7) + p.phase))
-                local px = -halfW + ((p.seedX * spanW + animClock * 4.5) % spanW)
+                local gw = (i % 2 == 0) and 16 or 13
+                local gHalf = math.max(1, (screenW * 0.5) - (gw * 0.5) - 2)
+                local gSpan = gHalf * 2
+                local px = -gHalf + ((p.seedX * gSpan + animClock * 4.5) % gSpan)
                 local py = -halfH + 8 + (i * 5)
-                placeAmbient(p, 6, 2, 0.86 * tintR, 0.96 * tintG, 1.0 * tintB, shimmer * 0.45, px, py)
+                placeAmbient(p, "water_glint", gw, 5, 0.88 * tintR, 0.97 * tintG, 1.0 * tintB, shimmer * 0.54, px, py)
             end
         elseif modeId == "underwater" then
-            -- Rising aqua air bubbles
+            -- Rising glossy aqua air bubbles
             for i = 1, 6 do
                 used = used + 1
                 local p = ambientParticles[used]
                 local life = ((animClock * (0.28 + p.speed * 0.22)) + p.seedY) % 1.0
                 local px = -halfW + ((p.seedX * spanW + math.sin(animClock * 3.0 + p.phase) * 4) % spanW)
                 local py = -halfH + life * spanH
-                local sz = (i % 3 == 0) and 3 or 2
-                placeAmbient(p, sz, sz, 0.74, 0.94, 1.0, 0.55 * (1.0 - life * 0.35), px, py)
+                local sz = (i % 3 == 0) and 7 or 5
+                placeAmbient(p, "bubble", sz, sz, 0.82, 0.96, 1.0, 0.68 * (1.0 - life * 0.30), px, py)
             end
         elseif modeId == "spooky" then
             -- Two soft, feathered Duskwood ground mist banks creeping slowly across the bog (#408).
@@ -393,12 +450,12 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                 local px = -halfW + ((p.seedX * spanW + math.sin(animClock * (1.1 + i * 0.18) + p.phase) * 7) % spanW)
                 local py = -halfH + 12 + life * (spanH * 0.74)
                 local pulse = 0.55 + 0.45 * (0.5 + 0.5 * math.sin(animClock * (2.2 + i * 0.4) + p.phase))
-                local alpha = math.sin(life * math.pi) * pulse * 0.68
-                local sz = (i % 2 == 0) and 3 or 2
+                local alpha = math.sin(life * math.pi) * pulse * 0.76
+                local sz = (i % 2 == 0) and 7 or 5
                 if i % 2 == 0 then
-                    placeAmbient(p, sz, sz, 0.58, 0.96, 0.68, alpha, px, py, true)
+                    placeAmbient(p, "soft_glow", sz, sz, 0.58, 0.96, 0.68, alpha, px, py, true)
                 else
-                    placeAmbient(p, sz, sz, 0.78, 0.64, 1.0, alpha, px, py, true)
+                    placeAmbient(p, "soft_glow", sz, sz, 0.78, 0.64, 1.0, alpha, px, py, true)
                 end
             end
         elseif modeId == "graveyard" then
@@ -411,8 +468,8 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                 local angle = animClock * 1.4 + (i - 1) * math.pi
                 local mx = shX + math.cos(angle) * 7
                 local my = shY + math.sin(angle) * 2.5
-                local ma = 0.35 + 0.45 * (0.5 + 0.5 * math.sin(animClock * 3.0 + i * 1.7))
-                placeAmbient(p, 2, 2, 0.84, 0.97, 1.0, ma, mx, my, true)
+                local ma = 0.40 + 0.45 * (0.5 + 0.5 * math.sin(animClock * 3.0 + i * 1.7))
+                placeAmbient(p, "star", 6, 6, 0.86, 0.98, 1.0, ma, mx, my, true)
             end
             -- 4 rising translucent cyan spirit wisps drifting gently through the graveyard mist
             for i = 1, 4 do
@@ -421,9 +478,9 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                 local life = ((animClock * (0.20 + p.speed * 0.14)) + p.seedY) % 1.0
                 local px = -halfW + ((p.seedX * spanW + math.sin(animClock * 1.6 + p.phase) * 6) % spanW)
                 local py = -halfH + life * (spanH * 0.85)
-                local sz = (i % 2 == 0) and 3 or 2
-                local alpha = math.sin(life * math.pi) * 0.62
-                placeAmbient(p, sz, sz, 0.72, 0.94, 1.0, alpha, px, py)
+                local sz = (i % 2 == 0) and 7 or 5
+                local alpha = math.sin(life * math.pi) * 0.72
+                placeAmbient(p, "soft_glow", sz, sz, 0.72, 0.94, 1.0, alpha, px, py)
             end
         elseif modeId == "jungle" then
             -- Floating golden-green jungle pollen & sun-motes
@@ -432,30 +489,40 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                 local p = ambientParticles[used]
                 local px = -halfW + ((p.seedX * spanW + math.sin(animClock * 0.9 + p.phase) * 10) % spanW)
                 local py = -halfH + ((p.seedY * spanH + animClock * 5.0) % spanH)
-                local alpha = 0.35 + 0.35 * math.sin(animClock * 2.1 + p.phase)
-                placeAmbient(p, 2, 2, 0.92, 0.98, 0.52, alpha, px, py)
+                local alpha = 0.42 + 0.35 * math.sin(animClock * 2.1 + p.phase)
+                placeAmbient(p, "soft_glow", 5, 5, 0.94, 0.98, 0.54, alpha, px, py)
             end
         elseif modeId == "desert" then
-            -- Pulsing Barrens heat-sun halo centered on the sun at (98, 24) in the 128x128 tile
+            -- Soft radial pulsing Barrens heat-sun halo centered on the Storybook sun
             if isDay then
-                local sunX = 0.2656 * screenW
-                local sunY = 0.3125 * screenH
+                local sunX = 0.155 * screenW
+                local sunY = 0.365 * screenH
                 local sunScale = screenW / 128
                 local pulse = 0.5 + 0.5 * math.sin(animClock * 2.4)
-                local outerSz = math.max(18, math.floor((28 + pulse * 8) * sunScale + 0.5))
-                local innerSz = math.max(12, math.floor((20 + pulse * 4) * sunScale + 0.5))
+                local outerSz = math.max(22, math.floor((34 + pulse * 8) * sunScale + 0.5))
+                local innerSz = math.max(14, math.floor((22 + pulse * 4) * sunScale + 0.5))
                 used = used + 1
-                placeAmbient(ambientParticles[used], outerSz, outerSz, 1.0, 0.86, 0.42, 0.08 + 0.12 * pulse, sunX, sunY, true)
+                placeAmbient(ambientParticles[used], "soft_glow", outerSz, outerSz, 1.0, 0.86, 0.42, 0.18 + 0.14 * pulse, sunX, sunY, true)
                 used = used + 1
-                placeAmbient(ambientParticles[used], innerSz, innerSz, 1.0, 0.96, 0.72, 0.12 + 0.14 * pulse, sunX, sunY, true)
+                placeAmbient(ambientParticles[used], "soft_glow", innerSz, innerSz, 1.0, 0.96, 0.72, 0.24 + 0.16 * pulse, sunX, sunY, true)
             end
-            -- Subtle drifting warm Barrens dust motes
+            -- Subtle drifting warm Barrens dust motes & low sweeping gusts
             for i = 1, 5 do
                 used = used + 1
                 local p = ambientParticles[used]
-                local px = -halfW + ((p.seedX * spanW + animClock * (14 + i * 2.5)) % spanW)
-                local py = -halfH + ((p.seedY * spanH + math.sin(animClock * 1.4 + p.phase) * 4) % spanH)
-                placeAmbient(p, 4, 2, 0.94 * tintR, 0.80 * tintG, 0.52 * tintB, 0.30, px, py)
+                if i <= 2 then
+                    local dw = (i == 1) and 28 or 24
+                    local dHalf = math.max(1, (screenW * 0.5) - (dw * 0.5) - 2)
+                    local dSpan = dHalf * 2
+                    local dt = ((p.seedX * dSpan + animClock * (15 + i * 3.0)) % dSpan) / dSpan
+                    local px = -dHalf + dt * dSpan
+                    local py = -halfH + 14 + (i * 14) + math.sin(animClock * 1.2 + p.phase) * 2
+                    placeAmbient(p, "wind_wisp", dw, 5, 0.98 * tintR, 0.89 * tintG, 0.70 * tintB, 0.30 * math.sin(dt * math.pi), px, py)
+                else
+                    local px = -halfW + ((p.seedX * spanW + animClock * (13 + i * 2.2)) % spanW)
+                    local py = -halfH + ((p.seedY * spanH + math.sin(animClock * 1.5 + p.phase) * 4) % spanH)
+                    placeAmbient(p, "soft_glow", 4, 4, 0.98 * tintR, 0.89 * tintG, 0.68 * tintB, 0.34, px, py)
+                end
             end
         elseif modeId == "snow" then
             -- Light ambient Dun Morogh snow flurries (distinct from full storm weather)
@@ -464,32 +531,39 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                 local p = ambientParticles[used]
                 local py = halfH - ((p.seedY * spanH + animClock * (10 + p.speed * 6)) % spanH)
                 local px = -halfW + ((p.seedX * spanW + math.sin(animClock * 1.5 + p.phase) * 6) % spanW)
-                placeAmbient(p, 2, 2, 0.95 * tintR, 0.98 * tintG, 1.0 * tintB, 0.58, px, py)
+                local isFlake = (i % 3 == 0)
+                local sz = isFlake and 6 or 4
+                placeAmbient(p, isFlake and "snowflake" or "snow_puff", sz, sz, 0.96 * tintR, 0.98 * tintG, 1.0 * tintB, 0.64, px, py)
             end
         elseif modeId == "sky" then
-            -- High-altitude drifting clouds (bounded strictly inside screenW with soft edge fade)
+            -- High-altitude drifting wispy clouds (bounded strictly inside screenW with soft edge fade)
             for i = 1, 3 do
                 used = used + 1
                 local p = ambientParticles[used]
-                local cHalf = math.max(1, (screenW * 0.5) - 10)
+                local cw = (i == 2) and 28 or 24
+                local ch = (i == 2) and 12 or 10
+                local cHalf = math.max(1, (screenW * 0.5) - (cw * 0.5) - 2)
                 local cSpan = cHalf * 2
                 local ct = ((p.seedX * cSpan - animClock * (18 + i * 5)) % cSpan) / cSpan
                 local px = -cHalf + ct * cSpan
                 local py = -halfH + ((p.seedY * spanH) % spanH)
-                placeAmbient(p, 16, 4, 0.96, 0.98, 1.0, 0.45 * math.sin(ct * math.pi), px, py)
+                local cloudId = (i == 2) and "cloud_1" or "cloud_2"
+                placeAmbient(p, cloudId, cw, ch, 0.98 * tintR, 0.98 * tintG, 1.0 * tintB, 0.52 * math.sin(ct * math.pi), px, py, false, i == 3)
             end
         elseif modeId == "zephras" then
             -- Gentle sky-island drifting clouds across upper sky + breezy sunlit air motes (#501)
             for i = 1, 3 do
                 used = used + 1
                 local p = ambientParticles[used]
-                local cw = (i == 2) and 16 or 12
+                local cw = (i == 2) and 24 or 20
+                local ch = (i == 2) and 11 or 9
                 local cHalf = math.max(1, (screenW * 0.5) - (cw * 0.5) - 2)
                 local cSpan = cHalf * 2
                 local ct = ((p.seedX * cSpan + animClock * (4.5 + i * 1.4)) % cSpan) / cSpan
                 local px = -cHalf + ct * cSpan
-                local py = halfH - (6 + i * 8)
-                placeAmbient(p, cw, 4, 0.96 * tintR, 0.98 * tintG, 1.0 * tintB, 0.42 * math.sin(ct * math.pi), px, py)
+                local py = halfH - (7 + i * 8)
+                local cloudId = (i == 2) and "cloud_1" or "cloud_2"
+                placeAmbient(p, cloudId, cw, ch, 0.98 * tintR, 0.99 * tintG, 1.0 * tintB, 0.48 * math.sin(ct * math.pi), px, py, false, i == 3)
             end
             for i = 1, 3 do
                 used = used + 1
@@ -497,8 +571,8 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                 local life = ((animClock * (0.24 + p.speed * 0.14)) + p.seedY) % 1.0
                 local px = -halfW + ((p.seedX * spanW + animClock * (8 + i * 2.2)) % spanW)
                 local py = -halfH + 14 + life * (spanH * 0.65) + math.sin(animClock * 2.2 + p.phase) * 3
-                local alpha = math.sin(life * math.pi) * 0.58
-                placeAmbient(p, 2, 2, 0.78 * tintR, 0.98 * tintG, 0.94 * tintB, alpha, px, py)
+                local alpha = math.sin(life * math.pi) * 0.65
+                placeAmbient(p, "soft_glow", 5, 5, 0.80 * tintR, 0.98 * tintG, 0.94 * tintB, alpha, px, py)
             end
         end
 
@@ -589,12 +663,22 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
             if wx.kind == "rain" then
                 local fallSpeed = (72 + wp.speed * 28) * (0.7 + 0.5 * wx.intensity)
                 local py = halfH - ((wp.seedY * spanH + animClock * fallSpeed) % spanH)
-                local px = -halfW + ((wp.seedX * spanW - animClock * 18) % spanW)
-                if wp.lastW ~= 2 or wp.lastH ~= 7 then
-                    wp.lastW, wp.lastH = 2, 7
-                    wp.tex:SetSize(2, 7)
+                local px = -halfW + ((wp.seedX * spanW - animClock * 20) % spanW)
+                if wp.lastW ~= 6 or wp.lastH ~= 13 then
+                    wp.lastW, wp.lastH = 6, 13
+                    wp.tex:SetSize(6, 13)
                 end
-                wp.tex:SetColorTexture(0.68, 0.84, 0.98, (0.55 + 0.30 * wx.intensity) * transitionAlpha)
+                local rainA = (0.58 + 0.30 * wx.intensity) * transitionAlpha
+                if bindParticle(wp, "raindrop", false) then
+                    if wp.tex.SetVertexColor then
+                        wp.tex:SetVertexColor(0.76, 0.90, 1.0, 1)
+                    end
+                    if wp.tex.SetAlpha then
+                        wp.tex:SetAlpha(rainA)
+                    end
+                else
+                    wp.tex:SetColorTexture(0.68, 0.84, 0.98, rainA)
+                end
                 wp.tex:ClearAllPoints()
                 wp.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py + yShift)
             elseif wx.kind == "snow" then
@@ -602,24 +686,51 @@ function SkyRenderer.Create(screen, screenBgTex, screenW, screenH, opts)
                 local py = halfH - ((wp.seedY * spanH + animClock * fallSpeed) % spanH)
                 local sway = math.sin(animClock * (1.8 + wp.speed) + wp.phase) * 7
                 local px = -halfW + ((wp.seedX * spanW + sway) % spanW)
-                local sz = (i % 3 == 0) and 3 or 2
+                local isFlake = (i % 3 == 0)
+                local sz = isFlake and 8 or 5
                 if wp.lastW ~= sz or wp.lastH ~= sz then
                     wp.lastW, wp.lastH = sz, sz
                     wp.tex:SetSize(sz, sz)
                 end
-                wp.tex:SetColorTexture(0.94, 0.97, 1.0, (0.65 + 0.30 * wx.intensity) * transitionAlpha)
+                local snowA = (0.68 + 0.28 * wx.intensity) * transitionAlpha
+                if bindParticle(wp, isFlake and "snowflake" or "snow_puff", false) then
+                    if wp.tex.SetVertexColor then
+                        wp.tex:SetVertexColor(0.96, 0.98, 1.0, 1)
+                    end
+                    if wp.tex.SetAlpha then
+                        wp.tex:SetAlpha(snowA)
+                    end
+                else
+                    wp.tex:SetColorTexture(0.94, 0.97, 1.0, snowA)
+                end
                 wp.tex:ClearAllPoints()
                 wp.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py + yShift)
             else
-                local windSpeed = (82 + wp.speed * 32) * (0.75 + 0.5 * wx.intensity)
-                local px = -halfW + ((wp.seedX * spanW + animClock * windSpeed) % spanW)
+                local windSpeed = (84 + wp.speed * 32) * (0.75 + 0.5 * wx.intensity)
+                local isGust = (i % 3 ~= 0)
+                local len = isGust and ((i % 2 == 0) and 32 or 26) or 4
+                local h = isGust and ((i % 2 == 0) and 6 or 5) or 4
+                local wHalf = math.max(1, (screenW * 0.5) - (len * 0.5) - 2)
+                local wSpan = wHalf * 2
+                local wt = ((wp.seedX * wSpan + animClock * windSpeed) % wSpan) / wSpan
+                local px = -wHalf + wt * wSpan
                 local py = halfH - ((wp.seedY * spanH + animClock * 12) % spanH)
-                local len = (i % 2 == 0) and 7 or 5
-                if wp.lastW ~= len or wp.lastH ~= 2 then
-                    wp.lastW, wp.lastH = len, 2
-                    wp.tex:SetSize(len, 2)
+                if wp.lastW ~= len or wp.lastH ~= h then
+                    wp.lastW, wp.lastH = len, h
+                    wp.tex:SetSize(len, h)
                 end
-                wp.tex:SetColorTexture(0.90, 0.74, 0.44, (0.45 + 0.35 * wx.intensity) * transitionAlpha)
+                local edgeFade = math.min(1, math.sin(wt * math.pi) * 1.35)
+                local sandA = (isGust and (0.36 + 0.24 * wx.intensity) or (0.42 + 0.22 * wx.intensity)) * edgeFade * transitionAlpha
+                if bindParticle(wp, isGust and "wind_wisp" or "soft_glow", false) then
+                    if wp.tex.SetVertexColor then
+                        wp.tex:SetVertexColor(0.98, 0.89, 0.70, 1)
+                    end
+                    if wp.tex.SetAlpha then
+                        wp.tex:SetAlpha(sandA)
+                    end
+                else
+                    wp.tex:SetColorTexture(0.90, 0.74, 0.44, sandA)
+                end
                 wp.tex:ClearAllPoints()
                 wp.tex:SetPoint("CENTER", screenBgTex, "CENTER", px, py + yShift)
             end
