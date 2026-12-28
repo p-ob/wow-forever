@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **In-Game Character Whispers for Battle.net Friends:** When a Battle.net friend is online in World of Warcraft, you can now open an in-game character whisper DM directly from their Battle.net DM header (**Whisper** button), right-click menu in the Chat sidebar or **Social → Friends** (**Whisper `<Character>`**, or Shift-click the friend row/DM button), or via `/w` compose autocomplete (which now offers both the in-game WoW character and the Battle.net account).
 - **Native Custom Addon Hyperlink Tooltips:** `Widgets.AttachChatHyperlinks` now delegates hover (`OnHyperlinkEnter` / `OnHyperlinkLeave`) for custom/addon chat hyperlinks (such as `|Haddon:...|h`) directly to `DEFAULT_CHAT_FRAME`'s hooked handlers and routes clicks straight to `SetItemRef`, so any addon's interactive chat tooltips work natively in Squawker without addon-specific glue.
 
 ### Fixed

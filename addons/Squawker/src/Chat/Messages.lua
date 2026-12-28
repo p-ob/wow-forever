@@ -2023,6 +2023,7 @@ function ChatUI.RenderActiveConversation()
     end
     local showDMProfileBtn = isDM or (isBNet and bnetProfileKey ~= nil)
     local showDMWhoBtn = isDM or (isBNet and bnetCanWho)
+    local showDMWhisperBtn = isBNet and (bnetProfileKey ~= nil)
     local isParty = (kind == "party")
     local activeParty = isParty and Store.GetPartyById(val) or nil
     local isLiveParty = (activeParty and activeParty.active) and true or false
@@ -2035,6 +2036,14 @@ function ChatUI.RenderActiveConversation()
 
     ui.dmProfileBtn:SetShown(showDMProfileBtn)
     ui.dmWhoBtn:SetShown(showDMWhoBtn)
+    if ui.dmWhisperBtn then
+        ui.dmWhisperBtn:SetShown(showDMWhisperBtn)
+        if showDMWhisperBtn then
+            ui.dmWhisperBtn:ClearAllPoints()
+            local whisperRightAnchor = (showDMWhoBtn and ui.dmWhoBtn) or ui.dmProfileBtn
+            ui.dmWhisperBtn:SetPoint("RIGHT", whisperRightAnchor, "LEFT", -4, 0)
+        end
+    end
     if ui.partyActionsBtn then
         ui.partyActionsBtn:SetShown(isLiveParty)
         if ui.partyActionsBtn._label then
@@ -2097,7 +2106,9 @@ function ChatUI.RenderActiveConversation()
     ui.threadSearchBox:SetShown(showThreadSearch)
     if showThreadSearch and ui.threadSearchBox and ui.threadHeader then
         ui.threadSearchBox:ClearAllPoints()
-        if showDMWhoBtn and ui.dmWhoBtn then
+        if showDMWhisperBtn and ui.dmWhisperBtn then
+            ui.threadSearchBox:SetPoint("RIGHT", ui.dmWhisperBtn, "LEFT", -6, 0)
+        elseif showDMWhoBtn and ui.dmWhoBtn then
             ui.threadSearchBox:SetPoint("RIGHT", ui.dmWhoBtn, "LEFT", -6, 0)
         elseif showDMProfileBtn and ui.dmProfileBtn then
             ui.threadSearchBox:SetPoint("RIGHT", ui.dmProfileBtn, "LEFT", -6, 0)
@@ -3048,6 +3059,10 @@ function ChatUI.UpdateThreadSearchBoxWidth()
         extraBtnW = extraBtnW + (ui.dmWhoBtn:GetWidth() or 42) + 4
         hasRightNeighbor = true
     end
+    if ui.dmWhisperBtn and ui.dmWhisperBtn:IsShown() then
+        extraBtnW = extraBtnW + (ui.dmWhisperBtn:GetWidth() or 56) + 4
+        hasRightNeighbor = true
+    end
     if ui.partyActionsBtn and ui.partyActionsBtn:IsShown() then
         extraBtnW = extraBtnW + (ui.partyActionsBtn:GetWidth() or 74) + 4
         hasRightNeighbor = true
@@ -3088,8 +3103,12 @@ function ChatUI.UpdateThreadSearchBoxWidth()
             ui._compactHeaderSearch = true
             ui.threadSearchBox:Hide()
             ui.partySearchBtn:ClearAllPoints()
-            if kind == "dm" and ui.dmWhoBtn and ui.dmWhoBtn:IsShown() then
+            if (kind == "dm" or kind == "bnet") and ui.dmWhisperBtn and ui.dmWhisperBtn:IsShown() then
+                ui.partySearchBtn:SetPoint("RIGHT", ui.dmWhisperBtn, "LEFT", -4, 0)
+            elseif (kind == "dm" or kind == "bnet") and ui.dmWhoBtn and ui.dmWhoBtn:IsShown() then
                 ui.partySearchBtn:SetPoint("RIGHT", ui.dmWhoBtn, "LEFT", -4, 0)
+            elseif (kind == "dm" or kind == "bnet") and ui.dmProfileBtn and ui.dmProfileBtn:IsShown() then
+                ui.partySearchBtn:SetPoint("RIGHT", ui.dmProfileBtn, "LEFT", -4, 0)
             else
                 ui.partySearchBtn:SetPoint("TOPRIGHT", ui.threadHeader, "TOPRIGHT", -6, -5)
             end
@@ -3402,6 +3421,32 @@ function ChatUI.BuildConversationPane(rightPane)
             end
         end
         return "Query this player's level, guild, and current zone."
+    end)
+
+    ui.dmWhisperBtn = Widgets.CreateActionButton(threadHeader, "Whisper", function()
+        local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
+        if kind == "bnet" and ChatWindow.OpenDM and Actions.ResolveBNetFriendPlayerKey then
+            local thread = Store.GetBNetThread(val)
+            local bnInfo = Actions.GetBNetFriendInfo(val, thread and thread.lastAccountID or nil)
+            local profileKey = Actions.ResolveBNetFriendPlayerKey(bnInfo)
+            if profileKey and profileKey ~= "" then
+                ChatWindow.OpenDM(profileKey)
+            end
+        end
+    end)
+    ui.dmWhisperBtn:SetSize(56, 22)
+    ui.dmWhisperBtn:SetPoint("RIGHT", ui.dmWhoBtn, "LEFT", -4, 0)
+    ui.dmWhisperBtn:Hide()
+    Widgets.AttachTooltip(ui.dmWhisperBtn, "Whisper Character", function()
+        local kind, val = ChatUI.ParseThreadId(state.activeThreadId)
+        if kind == "bnet" then
+            local thread = Store.GetBNetThread(val)
+            local bnInfo = Actions.GetBNetFriendInfo(val, thread and thread.lastAccountID or nil)
+            if bnInfo and type(bnInfo.characterName) == "string" and bnInfo.characterName ~= "" then
+                return "Open an in-game character whisper DM with " .. bnInfo.characterName .. "."
+            end
+        end
+        return "Open an in-game character whisper DM with this friend's WoW character."
     end)
 
     local function getViewedActiveParty()

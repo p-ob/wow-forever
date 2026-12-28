@@ -1168,6 +1168,7 @@
 ---@field GetBNetFriendInfo fun(bnetKey?: string, fallbackAccountID?: integer): SquawkerBNetFriendInfo?
 ---@field GetBNetFriendByGameAccountID fun(gameAccountID: integer): SquawkerBNetFriendInfo?
 ---@field FindBNetFriendByName fun(nameOrTag: string): SquawkerBNetFriendInfo?
+---@field FindOnlineBNetFriendByCharacter fun(playerKey: string): SquawkerBNetFriendInfo?
 ---@field SendBNetWhisper fun(bnetKey: string, text: string, fallbackAccountID?: integer, allowLeadingSlash?: boolean): boolean, string?
 ---@field IsBNetFriendInSameWoW fun(info?: SquawkerBNetFriendInfo): boolean
 ---@field ResolveBNetFriendPlayerKey fun(info?: SquawkerBNetFriendInfo): string?, boolean

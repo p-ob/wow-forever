@@ -112,6 +112,17 @@ local function friendMatchesSearch(entry, needle)
 end
 
 ---@param entry SquawkerFriendRosterEntry
+local function openCharacterWhisperForFriend(entry)
+    if not entry or not entry.playerKey then
+        return
+    end
+    local targetKey = (Store.FindPlayerByName and Store.FindPlayerByName(entry.playerKey)) or entry.playerKey
+    if UI.ChatWindow and UI.ChatWindow.OpenDM then
+        UI.ChatWindow.OpenDM(targetKey)
+    end
+end
+
+---@param entry SquawkerFriendRosterEntry
 local function openDMForFriend(entry)
     if not entry then
         return
@@ -121,9 +132,7 @@ local function openDMForFriend(entry)
             UI.ChatWindow.OpenBNetDM(entry.bnetKey)
         end
     elseif entry.playerKey then
-        if UI.ChatWindow and UI.ChatWindow.OpenDM then
-            UI.ChatWindow.OpenDM(entry.playerKey)
-        end
+        openCharacterWhisperForFriend(entry)
     end
 end
 
@@ -161,16 +170,28 @@ local function showFriendContextMenu(entry)
     if not entry then
         return
     end
+    local canWhisperChar = (entry.isBNet and entry.isOnline and entry.isInWoW and type(entry.playerKey) == "string" and entry.playerKey ~= "") and true or false
     ---@type SquawkerContextMenuItem[]
     local items = {
         {
-            label = "Direct Message",
+            label = canWhisperChar and "Battle.net DM" or "Direct Message",
             color = Theme.GOLD_HIGHLIGHT,
             onClick = function()
                 openDMForFriend(entry)
             end,
         },
     }
+
+    if canWhisperChar then
+        local charLabel = entry.characterName or Util.StripRealm(entry.playerKey)
+        table.insert(items, {
+            label = "Whisper " .. charLabel,
+            color = Theme.GOLD_HIGHLIGHT,
+            onClick = function()
+                openCharacterWhisperForFriend(entry)
+            end,
+        })
+    end
 
     if entry.isOnline and entry.isInWoW then
         table.insert(items, {
@@ -365,7 +386,12 @@ local function getOrCreateFriendRow(idx)
 
     local dmBtn = Widgets.CreateActionButton(row, "DM", function()
         if row._entry then
-            openDMForFriend(row._entry)
+            local e = row._entry
+            if e.isBNet and e.isOnline and e.isInWoW and e.playerKey and IsShiftKeyDown and IsShiftKeyDown() then
+                openCharacterWhisperForFriend(e)
+            else
+                openDMForFriend(e)
+            end
         end
     end)
     dmBtn:SetSize(36, 20)
@@ -433,7 +459,12 @@ local function getOrCreateFriendRow(idx)
                 GameTooltip:AddDoubleLine("Pinned:", "|cffffd133Yes|r", 0.72, 0.76, 0.82, 1, 1, 1)
             end
             GameTooltip:AddLine(" ")
-            GameTooltip:AddLine("Left-click: Direct Message · Right-click: Options", 0.45, 0.82, 0.65)
+            if e.isBNet and e.isOnline and e.isInWoW and e.playerKey then
+                local charLabel = e.characterName or Util.StripRealm(e.playerKey)
+                GameTooltip:AddLine("Left-click: Battle.net DM · Shift-click: Whisper " .. charLabel .. " · Right-click: Options", 0.45, 0.82, 0.65)
+            else
+                GameTooltip:AddLine("Left-click: Direct Message · Right-click: Options", 0.45, 0.82, 0.65)
+            end
             GameTooltip:Show()
         end
     end)
@@ -453,7 +484,12 @@ local function getOrCreateFriendRow(idx)
             showFriendContextMenu(self._entry)
         else
             Util.PlayUISound("select")
-            openDMForFriend(self._entry)
+            local e = self._entry
+            if e.isBNet and e.isOnline and e.isInWoW and e.playerKey and IsShiftKeyDown and IsShiftKeyDown() then
+                openCharacterWhisperForFriend(e)
+            else
+                openDMForFriend(e)
+            end
         end
     end)
 

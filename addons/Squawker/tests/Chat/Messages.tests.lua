@@ -930,6 +930,67 @@ return function(T)
             end,
         },
         {
+            name = "Battle.net DM header exposes in-game character Whisper button and hydrates BNet character info",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerFull()
+                Mock.FireEvent("ADDON_LOADED", "Squawker")
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+
+                Mock.Stub("BNGetNumFriends", function() return 1 end)
+                Mock.Stub("C_BattleNet", {
+                    GetFriendAccountInfo = function()
+                        return {
+                            bnetAccountID = 88,
+                            accountName = "rastarockit",
+                            battleTag = "rastarockit#1234",
+                            gameAccountInfo = {
+                                isOnline = true,
+                                clientProgram = "WoW",
+                                characterName = "Rastamag",
+                                realmName = "Camelot",
+                                characterLevel = 42,
+                                className = "Mage",
+                                areaName = "Stranglethorn Vale",
+                                playerGuid = "Player-1001-0000CCCC",
+                                gameAccountID = 8801,
+                            },
+                        }
+                    end,
+                })
+                ns.Actions.RefreshFriendsCache()
+
+                local foundBN = ns.Actions.FindOnlineBNetFriendByCharacter("Rastamag-Camelot")
+                T.assertNotNil(foundBN, "finds online BNet friend by WoW character key")
+                T.assertEqual(foundBN.bnetKey, "rastarockit#1234", "matches expected bnetKey")
+
+                local hydrated = ns.Actions.HydratePlayerInfo("Rastamag-Camelot")
+                T.assertNotNil(hydrated, "hydrates BNet friend's WoW character")
+                T.assertEqual(hydrated.class, "MAGE", "hydrates class from online BNet info")
+                T.assertEqual(hydrated.level, 42, "hydrates level from online BNet info")
+                T.assertEqual(hydrated.lastArea, "Stranglethorn Vale", "hydrates zone from online BNet info")
+
+                ns.Store.RecordBNetMessage("rastarockit#1234", "rastarockit", "rastarockit#1234", 88, "yo", false, 900)
+                local ChatUI = ns._ChatUI
+                ChatUI.state.activeThreadId = "bnet:rastarockit#1234"
+                ChatUI.RenderActiveConversation()
+
+                T.assertTrue(ChatUI.ui.dmWhisperBtn:IsShown(), "BNet DM header shows Whisper button when friend is in same WoW")
+                local openedCharKey = nil
+                local origOpenDM = ns.UI.ChatWindow.OpenDM
+                ns.UI.ChatWindow.OpenDM = function(k) openedCharKey = k end
+                ChatUI.ui.dmWhisperBtn:GetScript("OnClick")(ChatUI.ui.dmWhisperBtn)
+                ns.UI.ChatWindow.OpenDM = origOpenDM
+                T.assertEqual(openedCharKey, "Rastamag-Camelot", "clicking Whisper button opens in-game character DM")
+
+                -- Offline BNet friend hides the Whisper button
+                Mock.Stub("BNGetNumFriends", function() return 0 end)
+                ns.Actions.RefreshFriendsCache()
+                ChatUI.RenderActiveConversation()
+                T.assertFalse(ChatUI.ui.dmWhisperBtn:IsShown(), "BNet DM header hides Whisper button when friend is offline")
+            end,
+        },
+        {
             name = "Self Ding cards suppress 0-count Gratz starter in Chat and Guild Chat while showing peer Gratz tallies",
             fn = function()
                 Mock.Reset()

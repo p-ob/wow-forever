@@ -242,6 +242,30 @@ function Actions.HydratePlayerInfo(playerKey)
         end
     end
 
+    -- 2b. Online Battle.net friend playing this character in the same WoW flavor
+    if Actions.FindOnlineBNetFriendByCharacter then
+        local bn = Actions.FindOnlineBNetFriendByCharacter(playerKey)
+        if bn then
+            if type(bn.playerGuid) == "string" and bn.playerGuid ~= "" then
+                p.guid = p.guid or bn.playerGuid
+                if Store.IndexPlayerGuid then Store.IndexPlayerGuid(playerKey, p.guid) end
+                Store.ApplyPlayerIdentity(p, Util.GetPlayerInfoFromGUID(bn.playerGuid))
+                if Store.LinkPlayerToBNet and bn.bnetKey then
+                    Store.LinkPlayerToBNet(bn.playerGuid, bn.bnetKey, bn.battleTag, bn.accountName)
+                end
+            end
+            if not p.class and type(bn.classFilename) == "string" and bn.classFilename ~= "" then
+                p.class = bn.classFilename
+            end
+            if type(bn.characterLevel) == "number" and bn.characterLevel > 0 then
+                p.level = bn.characterLevel
+            end
+            if type(bn.areaName) == "string" and bn.areaName ~= "" then
+                p.lastArea = bn.areaName
+            end
+        end
+    end
+
     -- 3. Live unit token (target/party/raid/mouseover)
     if not p.class or not p.level then
         local unit = Actions.FindUnitToken(playerKey, p.name, p.guid)

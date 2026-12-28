@@ -154,6 +154,19 @@ local function openDMMenu(e)
         ---@type SquawkerContextMenuItem[]
         local items = {}
         local sameWoW = bnInfo and Actions.IsBNetFriendInSameWoW and Actions.IsBNetFriendInSameWoW(bnInfo) or false
+        local profileKey = (sameWoW and bnInfo and Actions.ResolveBNetFriendPlayerKey)
+            and Actions.ResolveBNetFriendPlayerKey(bnInfo)
+            or nil
+        if profileKey and profileKey ~= "" and ChatWindow.OpenDM then
+            local charLabel = (bnInfo and bnInfo.characterName) or Util.StripRealm(profileKey)
+            table.insert(items, {
+                label = "Whisper " .. charLabel,
+                color = Theme.GOLD_HIGHLIGHT,
+                onClick = function()
+                    ChatWindow.OpenDM(profileKey)
+                end,
+            })
+        end
         if sameWoW and bnInfo and type(bnInfo.gameAccountID) == "number" and bnInfo.gameAccountID > 0 and Actions.InviteBNetFriend then
             table.insert(items, {
                 label = "Invite to Party",
@@ -162,16 +175,13 @@ local function openDMMenu(e)
                 end,
             })
         end
-        if sameWoW and bnInfo and Actions.ResolveBNetFriendPlayerKey and ns.UI and ns.UI.OpenPlayerProfile then
-            local profileKey = Actions.ResolveBNetFriendPlayerKey(bnInfo)
-            if profileKey and profileKey ~= "" then
-                table.insert(items, {
-                    label = "View Profile",
-                    onClick = function()
-                        ns.UI.OpenPlayerProfile(profileKey)
-                    end,
-                })
-            end
+        if profileKey and profileKey ~= "" and ns.UI and ns.UI.OpenPlayerProfile then
+            table.insert(items, {
+                label = "View Profile",
+                onClick = function()
+                    ns.UI.OpenPlayerProfile(profileKey)
+                end,
+            })
         end
         if bnInfo and type(bnInfo.bnetAccountID) == "number" and bnInfo.bnetAccountID > 0 and Actions.SetBNetFriendNote and Widgets.ShowPromptDialog then
             table.insert(items, {

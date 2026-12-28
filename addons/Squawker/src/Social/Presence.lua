@@ -472,6 +472,30 @@ function Actions.FindBNetFriendByName(nameOrTag)
     return nil
 end
 
+---@param playerKey string
+---@return SquawkerBNetFriendInfo?
+function Actions.FindOnlineBNetFriendByCharacter(playerKey)
+    if type(playerKey) ~= "string" or playerKey == "" then
+        return nil
+    end
+    local normKey, shortName = Util.NormalizePlayer(playerKey)
+    local normLower = normKey:lower()
+    local shortLower = shortName:lower()
+    local fallback = nil
+    for _, info in pairs(bnetByKey) do
+        if Actions.IsBNetFriendInSameWoW(info) then
+            local charKey, isLocalRealm = Actions.ResolveBNetFriendPlayerKey(info)
+            if charKey and charKey:lower() == normLower then
+                return info
+            end
+            if not fallback and isLocalRealm and info.characterName and info.characterName:lower() == shortLower then
+                fallback = info
+            end
+        end
+    end
+    return fallback
+end
+
 ---@param bnetKey string
 ---@param text string
 ---@param fallbackAccountID? integer
