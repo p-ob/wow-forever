@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## [Unreleased]
 
 ### Added
+- **Toy Foley & UI/Travel/Social Polish SFX (#512, #513):** Added 11 WoW-toned ElevenLabs audio clips leveled to `-12 dB`:
+  - **Toy Foley (#512):** `toy_dummy_hit.mp3` (sparring thwack + wobble), `toy_tonk.mp3` (brass steam-tonk chug & whistle), `toy_sparkler.mp3` (arcane sparkler fizz), `toy_plush.mp3` (soft plush squeak), and `toy_zeppelin.mp3` (paper-glider whoosh) wired into both solo toy sessions and 2-companion playdate toy scenes with per-cue cooldowns.
+  - **UI, Travel & Social Polish (#513):** `equip.mp3` (leather/cloth rustle & brass clasp when equipping cosmetics or switching shell finishes), `adopt.mp3` (warm nest chime on egg adoption), `playdate_arrive.mp3` (welcoming portal + two-note chime distinct from Roam escapes and player teleports), `discover.mp3` (cartographer sparkle on new travel scenery unlocks), plus subtle `hearthstone.mp3` and `fishing_catch.mp3` (25s cooldown) world polish cues.
 - **Dedicated Ceremony, Milestone & Loot SFX (#511):** Replaced shared cues with bespoke WoW-toned ElevenLabs audio across Azerotchi's centerpiece moments: `egg_crack.mp3` and `hatch.mp3` for egg hatching ceremonies, a seamless 5-second `evolve.mp3` starting at Beat 1 for Baby → Adult evolution, warm French-horn & Celtic-harp `legendary_loot.mp3` for Legendary loot celebrations, `dance.mp3` tavern jig stinger for `/dance` and Disco Ball playdates, and `milestone.mp3` for milestone unlocks.
 - **Additional WoW Holiday Themes & Seasonal Milestones (#325):**
   - Expanded Azerotchi's seasonal calendar beyond **Feast of Winter Veil** to include **Brewfest** (Sep 20 – Oct 6), **Hallow's End** (Oct 18 – Nov 1), and **Lunar Festival** (Jan 20 – Feb 18).

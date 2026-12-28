@@ -32,6 +32,15 @@ Sound.CUE_COOLDOWNS = {
     teleport = 8,
     portal_out = 5,
     portal_in = 5,
+    playdate_arrive = 5,
+    discover = 5,
+    hearthstone = 15,
+    fishing_catch = 25,
+    toy_dummy_hit = 1.8,
+    toy_tonk = 3,
+    toy_sparkler = 3,
+    toy_plush = 2.5,
+    toy_zeppelin = 2.5,
     epic_loot = 8,
     legendary_loot = 8,
 }
@@ -53,6 +62,17 @@ Sound.FILES = {
     portal_out = SOUND_ROOT .. "portal_out.mp3",
     portal_in = SOUND_ROOT .. "portal_in.mp3",
     power_on = SOUND_ROOT .. "power_on.mp3",
+    toy_dummy_hit = SOUND_ROOT .. "toy_dummy_hit.mp3",
+    toy_tonk = SOUND_ROOT .. "toy_tonk.mp3",
+    toy_sparkler = SOUND_ROOT .. "toy_sparkler.mp3",
+    toy_plush = SOUND_ROOT .. "toy_plush.mp3",
+    toy_zeppelin = SOUND_ROOT .. "toy_zeppelin.mp3",
+    equip = SOUND_ROOT .. "equip.mp3",
+    adopt = SOUND_ROOT .. "adopt.mp3",
+    playdate_arrive = SOUND_ROOT .. "playdate_arrive.mp3",
+    discover = SOUND_ROOT .. "discover.mp3",
+    hearthstone = SOUND_ROOT .. "hearthstone.mp3",
+    fishing_catch = SOUND_ROOT .. "fishing_catch.mp3",
 }
 
 local VALID_MOODS = {
@@ -160,7 +180,7 @@ end
 
 ---Plays a shared care or milestone sound cue.
 ---@param cueId AzerotchiSoundCue
----@param opts? { manual?: boolean, milestone?: boolean, now?: number }
+---@param opts? { manual?: boolean, milestone?: boolean, paired?: boolean, silent?: boolean, cooldownKey?: string, cooldownSec?: number, now?: number }
 ---@return boolean played
 function Sound.Play(cueId, opts)
     local path = Sound.FILES[cueId]
@@ -263,6 +283,10 @@ function Sound.PlayReaction(reactionId, opts)
         return Sound.PlayVoice("hop", withCooldown())
     elseif reactionId == "teleport" then
         return Sound.Play("portal_out", withCooldown())
+    elseif reactionId == "hearthstone" then
+        return Sound.Play("hearthstone", withCooldown())
+    elseif reactionId == "fishing" then
+        return Sound.Play("fishing_catch", withCooldown({ cooldownKey = "fishing_catch" }))
     elseif reactionId == "pet_boop"
         or reactionId == "thanks"
         or reactionId == "wave"

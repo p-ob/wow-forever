@@ -388,6 +388,9 @@ local function registerEventSubscribers()
         if pet then
             ns.Print(pet.name .. " sketched a postcard from " .. label .. " — new travel scenery unlocked!")
             ns.Store.AddLog(pet, LOG_CAT.MILESTONE, "Discovered " .. label .. " scenery", "New travel backdrop unlocked", ts)
+            if ns.Sound then
+                ns.Sound.Play("discover", { cooldownKey = "discover" })
+            end
         end
         if ns.BackdropUI and ns.BackdropUI.IsShown() then
             ns.BackdropUI.Refresh()

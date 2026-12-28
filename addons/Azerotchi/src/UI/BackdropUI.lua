@@ -171,7 +171,7 @@ local function buildFrame(parent)
                 return
             end
             local pet = ns.Store.GetActivePet()
-            if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+            if ns.Sound then ns.Sound.Play("equip", { manual = true }) end
             ns.Store.SetEquippedShellFinish(sf.id, pet)
             BackdropUI.Refresh()
         end)

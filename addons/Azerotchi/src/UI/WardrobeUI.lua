@@ -278,12 +278,13 @@ local function createPaperdollSlot(parent, x, y, slotTitle, mode, onRightClick)
     valFS:SetText("|cff888888Empty|r")
 
     btn:SetScript("OnClick", function(_, mouseButton)
-        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
         if mouseButton == "RightButton" then
+            if ns.Sound then ns.Sound.Play("equip", { manual = true }) end
             onRightClick()
             WardrobeUI.Refresh()
             return
         end
+        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
         currentRightTab = "bag"
         WardrobeUI.SetMode(mode)
     end)
@@ -558,7 +559,7 @@ local function createBagSlot(parent, index)
         if not pet then
             return
         end
-        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+        if ns.Sound then ns.Sound.Play("equip", { manual = true }) end
         if currentMode == "casual" then
             local eq = ns.Store.GetEquippedCosmetic(pet)
             if eq == def.cosmetic.id then
@@ -844,7 +845,7 @@ local function buildBagPane(parent)
     autoCombatBtn = ns.ThemeUI.CreateButton(host, 138, 22, "* Auto (Match Gear)", "primary", function()
         local pet = ns.Store.GetActivePet()
         if not pet then return end
-        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+        if ns.Sound then ns.Sound.Play("equip", { manual = true }) end
         ns.Store.SetEquippedCombatCosmetic("auto", pet)
         WardrobeUI.Refresh()
     end)
@@ -854,7 +855,7 @@ local function buildBagPane(parent)
     noneCombatBtn = ns.ThemeUI.CreateButton(host, 70, 22, "None", "default", function()
         local pet = ns.Store.GetActivePet()
         if not pet then return end
-        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
+        if ns.Sound then ns.Sound.Play("equip", { manual = true }) end
         ns.Store.SetEquippedCombatCosmetic("none", pet)
         WardrobeUI.Refresh()
     end)

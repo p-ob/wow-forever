@@ -93,6 +93,72 @@
       "prompt": "Crisp rewarding fantasy RPG achievement unlock chime, warm gilded brass bell ping followed by a delicate shimmering three-note harp sparkle, World of Warcraft milestone completion sound effect, clean isolated, no voice"
     },
     {
+      "id": "toy_dummy_hit",
+      "duration": 0.65,
+      "influence": 0.65,
+      "prompt": "World of Warcraft wooden training dummy struck with a crisp solid wood thwack and brief rattling straw-post wobble, classic medieval fantasy RPG foley, dry isolated close-mic sound effect, no voice, no music"
+    },
+    {
+      "id": "toy_tonk",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "Small brass wind-up mechanical toy tank rolling forward with a steady rhythmic metal gear chug-chug and one brief soft puff of escaping steam, grounded Warcraft gnomish engineering foley, close-mic dry sound effect, no whistle, no horn, no voice, no music"
+    },
+    {
+      "id": "toy_sparkler",
+      "duration": 0.95,
+      "influence": 0.65,
+      "prompt": "World of Warcraft Dalaran arcane sparkler wand fizzing with delicate crystalline magical crackles and shimmering fairy-dust sparkles, warm classic fantasy RPG spell toy foley, dry isolated, no voice, no music"
+    },
+    {
+      "id": "toy_plush",
+      "duration": 0.6,
+      "influence": 0.65,
+      "prompt": "Single brief soft hand-squeeze of a small cloth stuffed plush toy making one tiny gentle muffled squeak and soft fabric rustle, subtle cozy close-mic foley, not loud, not shrill, no voice, no music"
+    },
+    {
+      "id": "toy_zeppelin",
+      "duration": 0.8,
+      "influence": 0.65,
+      "prompt": "Light crisp flick of a folded paper airplane gliding smoothly overhead with a soft delicate airy swoosh, clean subtle close-mic foley, no engine, no propeller, no crumpling, no voice, no music"
+    },
+    {
+      "id": "equip",
+      "duration": 0.6,
+      "influence": 0.65,
+      "prompt": "World of Warcraft inventory gear equip sound, crisp soft leather and cloth rustle followed by a tiny warm brass buckle clasp click, classic fantasy RPG UI foley, dry isolated close-mic sound effect, no voice, no music"
+    },
+    {
+      "id": "adopt",
+      "duration": 1.5,
+      "influence": 0.65,
+      "prompt": "World of Warcraft cozy companion egg nestled into soft straw with a warm welcoming three-note plucked Celtic harp and wooden lute chord, gentle sunlit tavern hearth fantasy RPG chime, clean isolated sound effect, no voice"
+    },
+    {
+      "id": "playdate_arrive",
+      "duration": 1.0,
+      "influence": 0.65,
+      "prompt": "World of Warcraft miniature friendly arcane portal pop whoosh opening into a warm welcoming two-note plucked Celtic harp greeting chime, joyful cozy fantasy RPG visitor arrival sound effect, clean isolated, no voice"
+    },
+    {
+      "id": "discover",
+      "duration": 1.4,
+      "influence": 0.65,
+      "prompt": "World of Warcraft new zone discovery cartographer chime, brief crisp parchment map rustle and subtle brass compass click blooming into a warm airy Celtic harp and soft wooden flute sparkle chord, classic fantasy RPG exploration sound effect, clean isolated, no voice"
+    },
+    {
+      "id": "hearthstone",
+      "duration": 1.4,
+      "influence": 0.65,
+      "prompt": "World of Warcraft Hearthstone recall warm swirling golden magic wind whoosh with a cozy resonant crystalline hearth hum and faint embers, comforting classic fantasy RPG tavern magic sound effect, clean isolated, no voice, no music"
+    },
+    {
+      "id": "fishing_catch",
+      "duration": 0.75,
+      "influence": 0.65,
+      "prompt": "World of Warcraft fishing bobber splash and crisp water plop as a fish is reeled out of a calm pond with light sparkling water droplets, natural classic fantasy RPG foley, dry isolated close-mic sound effect, no voice, no music"
+    },
+    {
       "id": "voice_gryphon_happy",
       "duration": 0.9,
       "influence": 0.6,

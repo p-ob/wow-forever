@@ -225,6 +225,7 @@ local function adoptChoice(choice)
         return
     end
     setNameError(nil)
+    if ns.Sound then ns.Sound.Play("adopt", { manual = true }) end
     if nameInput and nameInput.SetText then
         nameInput:SetText("")
     end
@@ -452,7 +453,6 @@ function AdoptionUI.Init()
         if not selectedChoice then
             return
         end
-        if ns.Sound then ns.Sound.Play("button", { manual = true }) end
         adoptChoice(selectedChoice)
     end)
     adoptBtn:SetPoint("BOTTOM", frame, "BOTTOM", 0, 14)
