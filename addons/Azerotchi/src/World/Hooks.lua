@@ -376,6 +376,7 @@ local state = {
     hadTimedCampfire = false,
     timedCampfireExp = nil,
     timedCampfireInstanceId = nil,
+    pendingTimedCampfireSeed = false,
     isAFK = false,
     afkSince = nil,
     afkStage = nil,
@@ -1009,6 +1010,110 @@ end
 local ignoredAuraNameBySpellId = {}
 local ignoredAuraCacheCount = 0
 
+---Classifies whether a non-secret buff aura is a timed walk-away campfire buff (Camp Benefits / Bonfire).
+---@param aura table
+---@return boolean isTimed
+---@return number exp
+---@return number? instId
+local function classifyTimedCampfireAura(aura)
+    local rawSpellId = aura.spellId
+    local safeSpellId = (not isSecret(rawSpellId) and type(rawSpellId) == "number") and rawSpellId or nil
+    local isTimed = false
+
+    if safeSpellId then
+        if CAMPFIRE_IGNORED_SPELLS[safeSpellId] or CAMPFIRE_PROXIMITY_SPELLS[safeSpellId] then
+            return false, 0, nil
+        elseif CAMPFIRE_TIMED_SPELLS[safeSpellId] then
+            isTimed = true
+        end
+    end
+
+    if not isTimed then
+        local name = aura.name
+        if not isSecret(name) and type(name) == "string" then
+            local lower = string.lower(name)
+            if (string.find(lower, "cozy fire", 1, true)
+                or string.find(lower, "campfire", 1, true)
+                or string.find(lower, "bonfire", 1, true))
+                and not string.find(lower, "campfire nearby", 1, true)
+            then
+                local dur = (not isSecret(aura.duration) and type(aura.duration) == "number") and aura.duration or 0
+                local exp = (not isSecret(aura.expirationTime) and type(aura.expirationTime) == "number") and aura.expirationTime or 0
+                local isSittingCountdown = string.find(lower, "welcoming campfire", 1, true) ~= nil and (dur == 0 or dur <= 90)
+                if (not isSittingCountdown) and (dur > 0 or exp > 0) then
+                    isTimed = true
+                end
+            end
+        end
+    end
+
+    if not isTimed then
+        return false, 0, nil
+    end
+    local exp = (not isSecret(aura.expirationTime) and type(aura.expirationTime) == "number") and aura.expirationTime or 0
+    local instId = (not isSecret(aura.auraInstanceID) and type(aura.auraInstanceID) == "number") and aura.auraInstanceID or nil
+    return true, exp, instId
+end
+
+---Passively snapshots any already-active timed campfire buff (e.g. Camp Benefits) on login, /reload,
+---or loading screen so existing buffs do not falsely re-grant 20m Campfire Rested / Toasty Egg.
+---@param forceSeed boolean
+local function seedTimedCampfireState(forceSeed)
+    if areAurasSecret() then
+        if forceSeed then
+            state.pendingTimedCampfireSeed = true
+        end
+        return
+    end
+    if type(C_UnitAuras) ~= "table" or type(C_UnitAuras.GetBuffDataByIndex) ~= "function" then
+        return
+    end
+
+    local sawTimed = false
+    ---@type number?
+    local maxExp = nil
+    ---@type number?
+    local bestInstId = nil
+
+    for i = 1, 40 do
+        local aura = C_UnitAuras.GetBuffDataByIndex("player", i)
+        if aura == nil then
+            break
+        end
+        if not isSecret(aura) and type(aura) == "table" then
+            local isTimed, exp, instId = classifyTimedCampfireAura(aura)
+            if isTimed then
+                sawTimed = true
+                if maxExp == nil or exp > maxExp then
+                    maxExp = exp
+                    bestInstId = instId
+                end
+            end
+        end
+    end
+
+    local shouldSeed = forceSeed or state.pendingTimedCampfireSeed
+    state.pendingTimedCampfireSeed = false
+    if shouldSeed then
+        if sawTimed then
+            state.hadTimedCampfire = true
+            state.timedCampfireExp = maxExp
+            state.timedCampfireInstanceId = bestInstId
+        else
+            state.hadTimedCampfire = false
+            state.timedCampfireExp = nil
+            state.timedCampfireInstanceId = nil
+        end
+    elseif state.hadTimedCampfire and sawTimed then
+        -- Across a loading screen / zone transition, WoW may reassign auraInstanceID while keeping
+        -- the same expirationTime; refresh the tracked ID so the next UNIT_AURA doesn't re-trigger.
+        if maxExp ~= nil and state.timedCampfireExp ~= nil and maxExp > 0 and math.abs(maxExp - state.timedCampfireExp) <= 2 then
+            state.timedCampfireExp = maxExp
+            state.timedCampfireInstanceId = bestInstId
+        end
+    end
+end
+
 ---Scans player buffs & debuffs out of combat (secret-safe) to mirror eating, drinking, and sickness.
 ---@param now? number
 ---@param monoNow? number
@@ -1263,9 +1368,21 @@ function Hooks.CheckPlayerAuras(now, monoNow)
     end
     local wasAtCampfire = state.atCampfire
     local timedCampfireTriggered = false
-    if sawTimedCampfire then
+    if state.pendingTimedCampfireSeed then
+        state.pendingTimedCampfireSeed = false
+        if sawTimedCampfire then
+            state.hadTimedCampfire = true
+            state.timedCampfireExp = timedCampfireExp
+            state.timedCampfireInstanceId = timedCampfireInstanceId
+        else
+            state.hadTimedCampfire = false
+            state.timedCampfireExp = nil
+            state.timedCampfireInstanceId = nil
+        end
+    elseif sawTimedCampfire then
         local expIncreased = (timedCampfireExp ~= nil and state.timedCampfireExp ~= nil and timedCampfireExp > (state.timedCampfireExp + 2))
-        local instChanged = (timedCampfireInstanceId ~= nil and state.timedCampfireInstanceId ~= nil and timedCampfireInstanceId ~= state.timedCampfireInstanceId)
+        local sameExpiration = (timedCampfireExp ~= nil and state.timedCampfireExp ~= nil and timedCampfireExp > 0 and math.abs(timedCampfireExp - state.timedCampfireExp) <= 2)
+        local instChanged = (not sameExpiration) and (timedCampfireInstanceId ~= nil and state.timedCampfireInstanceId ~= nil and timedCampfireInstanceId ~= state.timedCampfireInstanceId)
         if (not state.hadTimedCampfire) or expIncreased or instChanged then
             timedCampfireTriggered = true
         end
@@ -2014,6 +2131,7 @@ function Hooks.HandleEvent(event, arg1, _arg2, _arg3, _arg4, arg5, ...)
             state.isSleeping = false
             state.deathFaintUntil = nil
             state.isDead = isPlayerDeadOrGhost()
+            seedTimedCampfireState(arg1 == true or _arg2 == true)
             if state.isTeleporting then
                 state.isTeleporting = false
                 state.teleportIsChannel = false
@@ -2667,6 +2785,7 @@ function Hooks.Init()
     Hooks.RefreshCombatLoadout()
     Hooks.UpdateInstanceAndZone()
     Hooks.CheckPlayerAFK()
+    seedTimedCampfireState(true)
 end
 
 function Hooks.ResetStateForTest()
@@ -2705,6 +2824,7 @@ function Hooks.ResetStateForTest()
     state.hadTimedCampfire = false
     state.timedCampfireExp = nil
     state.timedCampfireInstanceId = nil
+    state.pendingTimedCampfireSeed = false
     state.isAFK = false
     state.afkSince = nil
     state.afkStage = nil
