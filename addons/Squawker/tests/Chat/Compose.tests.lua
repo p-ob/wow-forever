@@ -726,13 +726,16 @@ return function(T)
                 local tabSingle = ChatUI.GetAutocompleteSuggestions("/d", true)
                 T.assertTrue(#tabSingle >= 1, "1-letter slash allowed when explicitly triggered via Tab")
 
-                -- 3. Battle.net friend appears in /w suggestions and selecting it opens OpenBNetDM
+                -- 3. Online same-WoW Battle.net friend offers BOTH their WoW character whisper and Battle.net DM in /w
                 local whisperItems, whisperMode = ChatUI.GetAutocompleteSuggestions("/w el")
                 T.assertEqual(whisperMode, "whisper", "detects /w context")
-                T.assertEqual(#whisperItems, 1, "matches online Battle.net friend")
-                T.assertEqual(whisperItems[1].kind, "bnet", "marks Battle.net suggestion kind")
-                T.assertEqual(whisperItems[1].bnetKey, "elara#1234", "captures bnetKey")
-                T.assertContains(whisperItems[1].subtext or "", "Battle.net", "subtext labels Battle.net")
+                T.assertEqual(#whisperItems, 2, "matches both WoW character whisper and Battle.net friend")
+                T.assertEqual(whisperItems[1].kind, "whisper", "in-game character whisper appears first")
+                T.assertEqual(whisperItems[1].label, "Elaria", "in-game character label matches")
+                T.assertEqual(whisperItems[1].insertText, "/w Elaria ", "character whisper inserts /w target")
+                T.assertEqual(whisperItems[2].kind, "bnet", "marks Battle.net suggestion kind")
+                T.assertEqual(whisperItems[2].bnetKey, "elara#1234", "captures bnetKey")
+                T.assertContains(whisperItems[2].subtext or "", "Battle.net", "subtext labels Battle.net")
 
                 local openedBNetKey = nil
                 ns.UI.ChatWindow.OpenBNetDM = function(key) openedBNetKey = key end
@@ -745,10 +748,19 @@ return function(T)
                 local onEscape = input:GetScript("OnEscapePressed")
                 local acUI = ChatUI._GetAutocompleteUI()
 
-                -- Live typing /w el opens popover; Enter selects BNet friend and opens BNet DM
+                -- Live typing /w el opens popover; Enter selects the in-game WoW character whisper
                 input:SetText("/w el")
                 onTextChanged(input, true)
                 T.assertTrue(acUI.popup:IsShown(), "popover opens on live typing /w el")
+                onEnter(input)
+                T.assertEqual(input:GetText(), "/w Elaria ", "Enter on first suggestion inserts character whisper")
+                T.assertNil(openedBNetKey, "selecting character whisper does not open Battle.net DM")
+                T.assertFalse(acUI.popup:IsShown(), "popover hides after selection")
+
+                -- Arrow DOWN selects the Battle.net friend entry and Enter opens Battle.net DM
+                input:SetText("/w el")
+                onTextChanged(input, true)
+                onArrow(input, "DOWN")
                 onEnter(input)
                 T.assertEqual(openedBNetKey, "elara#1234", "Enter on Battle.net suggestion opens BNet DM")
                 T.assertEqual(input:GetText(), "", "compose input cleared after opening BNet DM")
@@ -815,11 +827,11 @@ return function(T)
 
                 -- 10. Battle.net-only /w completes via Tab even after Escape dismisses the popup
                 openedBNetKey = nil
-                input:SetText("/w el")
+                input:SetText("/w elara")
                 onTextChanged(input, true)
-                T.assertTrue(acUI.popup:IsShown(), "popover opens for /w el")
+                T.assertTrue(acUI.popup:IsShown(), "popover opens for /w elara")
                 onEscape(input)
-                T.assertFalse(acUI.popup:IsShown(), "Escape dismisses /w el popover")
+                T.assertFalse(acUI.popup:IsShown(), "Escape dismisses /w elara popover")
                 onTab(input)
                 T.assertEqual(openedBNetKey, "elara#1234", "Tab fallback still opens Battle.net DM after Escape")
 

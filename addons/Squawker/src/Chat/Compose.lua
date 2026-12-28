@@ -610,7 +610,7 @@ function ChatUI.GetWhisperAutocompleteCandidates(prefix, preloadedDMs)
     end
     flushSortedBatch(partyBatch)
 
-    -- 2a. Online character friends
+    -- 2a. Online character friends & online Battle.net friends in the same WoW flavor
     local friendsBatch = {}
     if C_FriendList and C_FriendList.GetNumFriends and C_FriendList.GetFriendInfoByIndex then
         local okNum, numFriends = pcall(C_FriendList.GetNumFriends)
@@ -621,6 +621,24 @@ function ChatUI.GetWhisperAutocompleteCandidates(prefix, preloadedDMs)
                     local fName = Util.SafeString(info.name)
                     if fName then
                         collectIntoBatch(friendsBatch, fName)
+                    end
+                end
+            end
+        end
+    end
+    if BNGetNumFriends and C_BattleNet and C_BattleNet.GetFriendAccountInfo and Actions.ExtractBNetFriendInfo then
+        local okNum, numBN = pcall(BNGetNumFriends)
+        if okNum and type(numBN) == "number" and numBN > 0 then
+            for i = 1, numBN do
+                local okInfo, bn = pcall(C_BattleNet.GetFriendAccountInfo, i)
+                if okInfo and bn then
+                    local info = Actions.ExtractBNetFriendInfo(bn, i)
+                    if info and Actions.IsBNetFriendInSameWoW and Actions.IsBNetFriendInSameWoW(info) then
+                        local charTarget = (Actions.ResolveBNetFriendPlayerKey and Actions.ResolveBNetFriendPlayerKey(info))
+                            or info.characterName
+                        if type(charTarget) == "string" and charTarget ~= "" then
+                            collectIntoBatch(friendsBatch, charTarget)
+                        end
                     end
                 end
             end

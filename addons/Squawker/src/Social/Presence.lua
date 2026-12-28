@@ -472,6 +472,30 @@ function Actions.FindBNetFriendByName(nameOrTag)
     return nil
 end
 
+---@param playerKey string
+---@return SquawkerBNetFriendInfo?
+function Actions.FindOnlineBNetFriendByCharacter(playerKey)
+    if type(playerKey) ~= "string" or playerKey == "" then
+        return nil
+    end
+    local normKey, shortName = Util.NormalizePlayer(playerKey)
+    local normLower = normKey:lower()
+    local shortLower = shortName:lower()
+    local fallback = nil
+    for _, info in pairs(bnetByKey) do
+        if Actions.IsBNetFriendInSameWoW(info) then
+            local charKey, isLocalRealm = Actions.ResolveBNetFriendPlayerKey(info)
+            if charKey and charKey:lower() == normLower then
+                return info
+            end
+            if not fallback and isLocalRealm and info.characterName and info.characterName:lower() == shortLower then
+                fallback = info
+            end
+        end
+    end
+    return fallback
+end
+
 ---@param bnetKey string
 ---@param text string
 ---@param fallbackAccountID? integer
@@ -676,9 +700,23 @@ function Actions.GetFriendInfo(playerKey, player)
         local bnetOnline = (liveBN and liveBN.isOnline) and true or false
         local charOnline = false
         if bnetOnline and liveBN and type(liveBN.characterName) == "string" and liveBN.characterName ~= "" then
-            local pName = (player and player.name) or (type(playerKey) == "string" and Util.StripRealm(playerKey)) or nil
-            if pName and liveBN.characterName:lower() == pName:lower() then
-                charOnline = true
+            local liveKey, liveIsLocal = Actions.ResolveBNetFriendPlayerKey(liveBN)
+            if liveKey and type(playerKey) == "string" and playerKey ~= "" then
+                local normTarget = Util.NormalizePlayer(playerKey)
+                if normTarget:lower() == liveKey:lower() then
+                    charOnline = true
+                end
+            end
+            if not charOnline then
+                local pName = (player and player.name) or (type(playerKey) == "string" and Util.StripRealm(playerKey)) or nil
+                if pName then
+                    local pShort = Util.StripRealm(pName)
+                    if liveBN.characterName:lower() == pName:lower()
+                        or (liveIsLocal and liveBN.characterName:lower() == pShort:lower())
+                    then
+                        charOnline = true
+                    end
+                end
             end
         end
         return {

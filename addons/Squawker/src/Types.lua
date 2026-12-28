@@ -1125,7 +1125,7 @@
 -- PlayerActions (Social/PlayerActions.lua)
 ---@field FindUnitToken fun(playerKey: string, displayName?: string, playerGuid?: string): UnitToken?
 ---@field FindGroupUnitToken fun(playerKey: string): UnitToken?
----@field HydratePlayerInfo fun(playerKey: string): SquawkerPlayer?
+---@field HydratePlayerInfo fun(playerKey: string): SquawkerPlayer?, string?
 ---@field InspectPlayer fun(playerKey: string, player?: SquawkerPlayer)
 ---@field WhisperPlayer fun(playerKey: string, player?: SquawkerPlayer)
 ---@field InvitePlayer fun(playerKey: string, player?: SquawkerPlayer)
@@ -1168,6 +1168,7 @@
 ---@field GetBNetFriendInfo fun(bnetKey?: string, fallbackAccountID?: integer): SquawkerBNetFriendInfo?
 ---@field GetBNetFriendByGameAccountID fun(gameAccountID: integer): SquawkerBNetFriendInfo?
 ---@field FindBNetFriendByName fun(nameOrTag: string): SquawkerBNetFriendInfo?
+---@field FindOnlineBNetFriendByCharacter fun(playerKey: string): SquawkerBNetFriendInfo?
 ---@field SendBNetWhisper fun(bnetKey: string, text: string, fallbackAccountID?: integer, allowLeadingSlash?: boolean): boolean, string?
 ---@field IsBNetFriendInSameWoW fun(info?: SquawkerBNetFriendInfo): boolean
 ---@field ResolveBNetFriendPlayerKey fun(info?: SquawkerBNetFriendInfo): string?, boolean

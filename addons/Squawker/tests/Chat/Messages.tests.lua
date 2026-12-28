@@ -930,6 +930,150 @@ return function(T)
             end,
         },
         {
+            name = "Battle.net DM header exposes in-game character Whisper button and hydrates BNet character info",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerFull()
+                Mock.FireEvent("ADDON_LOADED", "Squawker")
+                Mock.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+
+                Mock.Stub("BNGetNumFriends", function() return 1 end)
+                Mock.Stub("C_BattleNet", {
+                    GetFriendAccountInfo = function()
+                        return {
+                            bnetAccountID = 88,
+                            accountName = "rastarockit",
+                            battleTag = "rastarockit#1234",
+                            gameAccountInfo = {
+                                isOnline = true,
+                                clientProgram = "WoW",
+                                characterName = "Rastamag",
+                                realmName = "Camelot",
+                                characterLevel = 42,
+                                className = "Mage",
+                                areaName = "Stranglethorn Vale",
+                                playerGuid = "Player-1001-0000CCCC",
+                                gameAccountID = 8801,
+                            },
+                        }
+                    end,
+                })
+                ns.Actions.RefreshFriendsCache()
+
+                local foundBN = ns.Actions.FindOnlineBNetFriendByCharacter("Rastamag-Camelot")
+                T.assertNotNil(foundBN, "finds online BNet friend by WoW character key")
+                T.assertEqual(foundBN.bnetKey, "rastarockit#1234", "matches expected bnetKey")
+
+                local hydrated = ns.Actions.HydratePlayerInfo("Rastamag-Camelot")
+                T.assertNotNil(hydrated, "hydrates BNet friend's WoW character")
+                T.assertEqual(hydrated.class, "MAGE", "hydrates class from online BNet info")
+                T.assertEqual(hydrated.level, 42, "hydrates level from online BNet info")
+                T.assertEqual(hydrated.lastArea, "Stranglethorn Vale", "hydrates zone from online BNet info")
+
+                ns.Store.RecordBNetMessage("rastarockit#1234", "rastarockit", "rastarockit#1234", 88, "yo", false, 900)
+                local ChatUI = ns._ChatUI
+                ChatUI.state.activeThreadId = "bnet:rastarockit#1234"
+                ChatUI.RenderActiveConversation()
+
+                T.assertTrue(ChatUI.ui.dmWhisperBtn:IsShown(), "BNet DM header shows Whisper button when friend is in same WoW")
+                local openedCharKey = nil
+                local origOpenDM = ns.UI.ChatWindow.OpenDM
+                ns.UI.ChatWindow.OpenDM = function(k) openedCharKey = k end
+                ChatUI.ui.dmWhisperBtn:GetScript("OnClick")(ChatUI.ui.dmWhisperBtn)
+                ns.UI.ChatWindow.OpenDM = origOpenDM
+                T.assertEqual(openedCharKey, "Rastamag-Camelot", "clicking Whisper button opens in-game character DM")
+
+                -- Offline BNet friend hides the Whisper button
+                Mock.Stub("BNGetNumFriends", function() return 0 end)
+                ns.Actions.RefreshFriendsCache()
+                ChatUI.RenderActiveConversation()
+                T.assertFalse(ChatUI.ui.dmWhisperBtn:IsShown(), "BNet DM header hides Whisper button when friend is offline")
+
+                -- Renamed BNet character migrates existing history instead of overwriting GUID mapping
+                ns.Store.RecordMessage("old whisper", "OldRasta-Camelot", "Whisper", nil, "Player-1001-0000DDDD", 901)
+                Mock.Stub("BNGetNumFriends", function() return 1 end)
+                Mock.Stub("C_BattleNet", {
+                    GetFriendAccountInfo = function()
+                        return {
+                            bnetAccountID = 89,
+                            accountName = "rastarockit",
+                            battleTag = "rastarockit#1234",
+                            gameAccountInfo = {
+                                isOnline = true,
+                                clientProgram = "WoW",
+                                characterName = "NewRasta",
+                                realmName = "Camelot",
+                                characterLevel = 45,
+                                className = "Mage",
+                                playerGuid = "Player-1001-0000DDDD",
+                                gameAccountID = 8901,
+                            },
+                        }
+                    end,
+                })
+                ns.Actions.RefreshFriendsCache()
+                local migrated = ns.Actions.HydratePlayerInfo("NewRasta-Camelot")
+                T.assertNotNil(migrated, "hydrates renamed BNet character")
+                T.assertEqual(migrated.guid, "Player-1001-0000DDDD", "preserves GUID after rename reconciliation")
+                T.assertEqual(migrated.total, 1, "migrates prior message count from old character key")
+                T.assertNil(ns.Store.GetPlayer("OldRasta-Camelot"), "removes superseded character key after rename")
+
+                -- Reused character name archives previous character instead of keeping old GUID
+                ns.Store.RecordMessage("previous owner", "Reused-Camelot", "Say", "Elwynn", "Player-1001-00001111", 902)
+                Mock.Stub("C_BattleNet", {
+                    GetFriendAccountInfo = function()
+                        return {
+                            bnetAccountID = 90,
+                            accountName = "newfriend",
+                            battleTag = "newfriend#5678",
+                            gameAccountInfo = {
+                                isOnline = true,
+                                clientProgram = "WoW",
+                                characterName = "Reused",
+                                realmName = "Camelot",
+                                characterLevel = 30,
+                                className = "Warrior",
+                                playerGuid = "Player-1001-00002222",
+                                gameAccountID = 9001,
+                            },
+                        }
+                    end,
+                })
+                ns.Actions.RefreshFriendsCache()
+                local reused = ns.Actions.HydratePlayerInfo("Reused-Camelot")
+                T.assertNotNil(reused, "hydrates new owner of reused character name")
+                T.assertEqual(reused.guid, "Player-1001-00002222", "assigns online BNet friend's GUID to active record")
+                T.assertEqual(reused.total, 0, "starts clean record for new character")
+                T.assertNotNil(ns.Store.GetPlayer("Reused-Camelot#001111"), "archives previous character record by GUID suffix")
+
+                -- GUID-less cross-realm BNet character still persists BNet link and reports online presence
+                Mock.Stub("C_BattleNet", {
+                    GetFriendAccountInfo = function()
+                        return {
+                            bnetAccountID = 91,
+                            accountName = "xrealmfriend",
+                            battleTag = "xrealm#9999",
+                            gameAccountInfo = {
+                                isOnline = true,
+                                clientProgram = "WoW",
+                                characterName = "XRealmChar",
+                                realmName = "Stormrage",
+                                characterLevel = 50,
+                                className = "Priest",
+                                gameAccountID = 9101,
+                            },
+                        }
+                    end,
+                })
+                ns.Actions.RefreshFriendsCache()
+                local xrealm = ns.Actions.HydratePlayerInfo("XRealmChar-Stormrage")
+                T.assertNotNil(xrealm, "hydrates GUID-less cross-realm BNet character")
+                T.assertEqual(xrealm.bnetKey, "xrealm#9999", "persists bnetKey even without playerGuid")
+                local xrealmPresence = ns.Actions.GetPlayerPresence("XRealmChar-Stormrage", xrealm)
+                T.assertEqual(xrealmPresence.status, "online", "cross-realm GUID-less BNet character reports online presence")
+            end,
+        },
+        {
             name = "Self Ding cards suppress 0-count Gratz starter in Chat and Guild Chat while showing peer Gratz tallies",
             fn = function()
                 Mock.Reset()
