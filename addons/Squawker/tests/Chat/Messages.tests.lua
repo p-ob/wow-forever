@@ -1071,6 +1071,66 @@ return function(T)
                 T.assertEqual(xrealm.bnetKey, "xrealm#9999", "persists bnetKey even without playerGuid")
                 local xrealmPresence = ns.Actions.GetPlayerPresence("XRealmChar-Stormrage", xrealm)
                 T.assertEqual(xrealmPresence.status, "online", "cross-realm GUID-less BNet character reports online presence")
+
+                -- Opposite-faction BNet friend disables Invite to Party & in-game Whisper (unless cross-faction parties allowed)
+                Mock.Stub("UnitFactionGroup", function() return "Horde", "Horde" end)
+                local inviteCalls = 0
+                Mock.Stub("C_BattleNet", {
+                    GetFriendAccountInfo = function()
+                        return {
+                            bnetAccountID = 92,
+                            accountName = "allyfriend",
+                            battleTag = "allyfriend#4321",
+                            gameAccountInfo = {
+                                isOnline = true,
+                                clientProgram = "WoW",
+                                characterName = "AllyPaladin",
+                                realmName = "Camelot",
+                                factionName = "Alliance",
+                                characterLevel = 60,
+                                className = "Paladin",
+                                gameAccountID = 9201,
+                            },
+                        }
+                    end,
+                    InviteFriend = function()
+                        inviteCalls = inviteCalls + 1
+                    end,
+                })
+                Mock.Stub("C_PartyInfo", {
+                    CanFormCrossFactionParties = function() return false end,
+                })
+                ns.Actions.RefreshFriendsCache()
+
+                local allyInfo = ns.Actions.GetBNetFriendInfo("allyfriend#4321")
+                T.assertTrue(ns.Actions.IsBNetFriendOppositeFaction(allyInfo), "detects opposite-faction BNet friend")
+                local canInv, invReason = ns.Actions.CanInviteBNetFriend(allyInfo)
+                T.assertFalse(canInv, "blocks invite to opposite-faction BNet friend when cross-faction parties disallowed")
+                T.assertEqual(invReason, "Opposite faction", "reports opposite faction reason")
+                T.assertFalse(ns.Actions.InviteBNetFriend("allyfriend#4321", 92), "InviteBNetFriend refuses opposite-faction friend")
+                T.assertEqual(inviteCalls, 0, "does not invoke C_BattleNet.InviteFriend for opposite-faction friend")
+
+                local roster = ns.Actions.GetFriendsRoster()
+                T.assertEqual(#roster.online, 1, "includes opposite-faction BNet friend in online roster")
+                T.assertTrue(roster.online[1].isOppositeFaction, "marks roster entry as opposite faction")
+                T.assertFalse(roster.online[1].canInvite, "marks roster entry as non-invitable")
+
+                ns.Store.RecordBNetMessage("allyfriend#4321", "allyfriend", "allyfriend#4321", 92, "hey", false, 903)
+                ChatUI.state.activeThreadId = "bnet:allyfriend#4321"
+                ChatUI.RenderActiveConversation()
+                T.assertTrue(ChatUI.ui.dmWhisperBtn:IsShown(), "keeps Whisper button visible for opposite-faction BNet friend")
+                T.assertFalse(ChatUI.ui.dmWhisperBtn:IsEnabled(), "disables Whisper button for opposite-faction BNet friend")
+                T.assertFalse(ChatUI.ui.dmWhoBtn:IsShown(), "hides /who button for opposite-faction BNet friend")
+
+                local allyWhisperSuggestions = ChatUI.GetAutocompleteSuggestions("/w ally")
+                T.assertEqual(#allyWhisperSuggestions, 1, "/w autocomplete omits opposite-faction WoW character")
+                T.assertEqual(allyWhisperSuggestions[1].kind, "bnet", "/w autocomplete still offers Battle.net DM")
+
+                -- Cross-faction party support re-enables invites automatically
+                Mock.Stub("C_PartyInfo", {
+                    CanFormCrossFactionParties = function() return true end,
+                })
+                T.assertTrue(ns.Actions.CanInviteBNetFriend(allyInfo), "allows invite when CanFormCrossFactionParties is true")
             end,
         },
         {

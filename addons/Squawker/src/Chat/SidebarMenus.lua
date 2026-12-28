@@ -154,14 +154,26 @@ local function openDMMenu(e)
         ---@type SquawkerContextMenuItem[]
         local items = {}
         local sameWoW = bnInfo and Actions.IsBNetFriendInSameWoW and Actions.IsBNetFriendInSameWoW(bnInfo) or false
+        local isOppositeFaction = (sameWoW and bnInfo and Actions.IsBNetFriendOppositeFaction)
+            and Actions.IsBNetFriendOppositeFaction(bnInfo)
+            or false
+        local canInvite = false
+        if sameWoW and bnInfo then
+            if Actions.CanInviteBNetFriend then
+                canInvite = Actions.CanInviteBNetFriend(bnInfo) and true or false
+            else
+                canInvite = (type(bnInfo.gameAccountID) == "number" and bnInfo.gameAccountID > 0)
+            end
+        end
         local profileKey = (sameWoW and bnInfo and Actions.ResolveBNetFriendPlayerKey)
             and Actions.ResolveBNetFriendPlayerKey(bnInfo)
             or nil
         if profileKey and profileKey ~= "" and ChatWindow.OpenDM then
             local charLabel = (bnInfo and bnInfo.characterName) or Util.StripRealm(profileKey)
             table.insert(items, {
-                label = "Whisper " .. charLabel,
+                label = isOppositeFaction and ("Whisper " .. charLabel .. " (Opposite Faction)") or ("Whisper " .. charLabel),
                 color = Theme.GOLD_HIGHLIGHT,
+                disabled = isOppositeFaction,
                 onClick = function()
                     ChatWindow.OpenDM(profileKey)
                 end,
@@ -169,7 +181,8 @@ local function openDMMenu(e)
         end
         if sameWoW and bnInfo and type(bnInfo.gameAccountID) == "number" and bnInfo.gameAccountID > 0 and Actions.InviteBNetFriend then
             table.insert(items, {
-                label = "Invite to Party",
+                label = (not canInvite) and "Invite to Party (Opposite Faction)" or "Invite to Party",
+                disabled = not canInvite,
                 onClick = function()
                     Actions.InviteBNetFriend(bnKey, dm.bnetAccountID)
                 end,

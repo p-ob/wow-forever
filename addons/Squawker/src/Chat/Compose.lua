@@ -633,7 +633,10 @@ function ChatUI.GetWhisperAutocompleteCandidates(prefix, preloadedDMs)
                 local okInfo, bn = pcall(C_BattleNet.GetFriendAccountInfo, i)
                 if okInfo and bn then
                     local info = Actions.ExtractBNetFriendInfo(bn, i)
-                    if info and Actions.IsBNetFriendInSameWoW and Actions.IsBNetFriendInSameWoW(info) then
+                    local isOpposite = (info and Actions.IsBNetFriendOppositeFaction)
+                        and Actions.IsBNetFriendOppositeFaction(info)
+                        or false
+                    if info and not isOpposite and Actions.IsBNetFriendInSameWoW and Actions.IsBNetFriendInSameWoW(info) then
                         local charTarget = (Actions.ResolveBNetFriendPlayerKey and Actions.ResolveBNetFriendPlayerKey(info))
                             or info.characterName
                         if type(charTarget) == "string" and charTarget ~= "" then

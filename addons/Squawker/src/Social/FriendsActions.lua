@@ -30,12 +30,15 @@ local normalizeClassToken = Util.NormalizeClassToken
 ---@field level? integer
 ---@field area? string
 ---@field realmName? string
+---@field factionName? string
 ---@field richPresence? string
 ---@field note? string
 ---@field isOnline boolean
 ---@field isAFK boolean
 ---@field isDND boolean
 ---@field isInWoW boolean
+---@field isOppositeFaction? boolean
+---@field canInvite? boolean
 ---@field isPinned boolean
 
 local function sortOnlineFriend(a, b)
@@ -92,6 +95,17 @@ function Actions.GetFriendsRoster()
                     end
 
                     local entryKey = "bnet:" .. parsed.bnetKey
+                    local isOppositeFaction = (isInWoW and Actions.IsBNetFriendOppositeFaction)
+                        and Actions.IsBNetFriendOppositeFaction(parsed)
+                        or false
+                    local canInvite = false
+                    if isInWoW then
+                        if Actions.CanInviteBNetFriend then
+                            canInvite = Actions.CanInviteBNetFriend(parsed) and true or false
+                        else
+                            canInvite = (parsed.gameAccountID ~= nil)
+                        end
+                    end
                     ---@type SquawkerFriendRosterEntry
                     local entry = {
                         isBNet = true,
@@ -109,12 +123,15 @@ function Actions.GetFriendsRoster()
                         level = parsed.characterLevel,
                         area = parsed.areaName,
                         realmName = parsed.realmName,
+                        factionName = parsed.factionName,
                         richPresence = parsed.richPresence,
                         note = parsed.note,
                         isOnline = parsed.isOnline,
                         isAFK = parsed.isAFK,
                         isDND = parsed.isDND,
                         isInWoW = isInWoW,
+                        isOppositeFaction = isOppositeFaction,
+                        canInvite = canInvite,
                         isPinned = (Store.IsFriendPinned and Store.IsFriendPinned(entryKey)) and true or false,
                     }
                     if parsed.isOnline then

@@ -184,9 +184,11 @@ local function showFriendContextMenu(entry)
 
     if canWhisperChar then
         local charLabel = entry.characterName or Util.StripRealm(entry.playerKey)
+        local oppositeFaction = entry.isOppositeFaction and true or false
         table.insert(items, {
-            label = "Whisper " .. charLabel,
+            label = oppositeFaction and ("Whisper " .. charLabel .. " (Opposite Faction)") or ("Whisper " .. charLabel),
             color = Theme.GOLD_HIGHLIGHT,
+            disabled = oppositeFaction,
             onClick = function()
                 openCharacterWhisperForFriend(entry)
             end,
@@ -194,8 +196,10 @@ local function showFriendContextMenu(entry)
     end
 
     if entry.isOnline and entry.isInWoW then
+        local inviteBlocked = (entry.isBNet and entry.canInvite == false) and true or false
         table.insert(items, {
-            label = "Invite to Party",
+            label = inviteBlocked and "Invite to Party (Opposite Faction)" or "Invite to Party",
+            disabled = inviteBlocked,
             onClick = function()
                 inviteFriendToParty(entry)
             end,
@@ -387,7 +391,7 @@ local function getOrCreateFriendRow(idx)
     local dmBtn = Widgets.CreateActionButton(row, "DM", function()
         if row._entry then
             local e = row._entry
-            if e.isBNet and e.isOnline and e.isInWoW and e.playerKey and IsShiftKeyDown and IsShiftKeyDown() then
+            if e.isBNet and e.isOnline and e.isInWoW and e.playerKey and not e.isOppositeFaction and IsShiftKeyDown and IsShiftKeyDown() then
                 openCharacterWhisperForFriend(e)
             else
                 openDMForFriend(e)
@@ -400,11 +404,22 @@ local function getOrCreateFriendRow(idx)
 
     local invBtn = Widgets.CreateActionButton(row, "Inv", function()
         if row._entry then
-            inviteFriendToParty(row._entry)
+            local e = row._entry
+            if e.isBNet and e.canInvite == false then
+                return
+            end
+            inviteFriendToParty(e)
         end
     end)
     invBtn:SetSize(34, 20)
     invBtn:SetPoint("RIGHT", dmBtn, "LEFT", -4, 0)
+    Widgets.AttachTooltip(invBtn, "Invite to Party", function()
+        local e = row._entry
+        if e and e.isBNet and e.canInvite == false then
+            return "Cannot invite an opposite-faction character to your party."
+        end
+        return "Invite this friend to your party."
+    end)
     row._invBtn = invBtn
 
     local pinIcon = row:CreateTexture(nil, "OVERLAY")
@@ -459,7 +474,7 @@ local function getOrCreateFriendRow(idx)
                 GameTooltip:AddDoubleLine("Pinned:", "|cffffd133Yes|r", 0.72, 0.76, 0.82, 1, 1, 1)
             end
             GameTooltip:AddLine(" ")
-            if e.isBNet and e.isOnline and e.isInWoW and e.playerKey then
+            if e.isBNet and e.isOnline and e.isInWoW and e.playerKey and not e.isOppositeFaction then
                 local charLabel = e.characterName or Util.StripRealm(e.playerKey)
                 GameTooltip:AddLine("Left-click: Battle.net DM · Shift-click: Whisper " .. charLabel .. " · Right-click: Options", 0.45, 0.82, 0.65)
             else
@@ -485,7 +500,7 @@ local function getOrCreateFriendRow(idx)
         else
             Util.PlayUISound("select")
             local e = self._entry
-            if e.isBNet and e.isOnline and e.isInWoW and e.playerKey and IsShiftKeyDown and IsShiftKeyDown() then
+            if e.isBNet and e.isOnline and e.isInWoW and e.playerKey and not e.isOppositeFaction and IsShiftKeyDown and IsShiftKeyDown() then
                 openCharacterWhisperForFriend(e)
             else
                 openDMForFriend(e)
@@ -1018,14 +1033,16 @@ function SocialView.Refresh()
                 row._nameText:SetText(titleStr)
                 row._subText:SetText(formatFriendSubtitle(e))
 
-                local canInvite = e.isOnline and e.isInWoW and ((e.isBNet and e.gameAccountID ~= nil) or (not e.isBNet and e.playerKey ~= nil))
+                local showInvite = e.isOnline and e.isInWoW and ((e.isBNet and e.gameAccountID ~= nil) or (not e.isBNet and e.playerKey ~= nil))
+                local inviteEnabled = showInvite and not (e.isBNet and e.canInvite == false)
+                Widgets.SetActionButtonEnabled(row._invBtn, inviteEnabled)
                 local isPinned = e.isPinned and true or false
-                local anchorKey = (canInvite and 2 or 0) + (isPinned and 1 or 0)
+                local anchorKey = (showInvite and 2 or 0) + (isPinned and 1 or 0)
                 if row._lastAnchorKey ~= anchorKey then
                     row._lastAnchorKey = anchorKey
-                    row._invBtn:SetShown(canInvite)
+                    row._invBtn:SetShown(showInvite)
                     ---@type Region
-                    local rightAnchor = canInvite and row._invBtn or row._dmBtn
+                    local rightAnchor = showInvite and row._invBtn or row._dmBtn
                     if row._pinIcon then
                         row._pinIcon:ClearAllPoints()
                         row._pinIcon:SetPoint("RIGHT", rightAnchor, "LEFT", -6, 0)

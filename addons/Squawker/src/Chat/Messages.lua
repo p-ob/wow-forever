@@ -2012,13 +2012,17 @@ function ChatUI.RenderActiveConversation()
     local isBNet = (kind == "bnet")
     local bnetProfileKey = nil
     local bnetCanWho = false
+    local bnetOppositeFaction = false
     if isBNet then
         local thread = Store.GetBNetThread(val)
         local bnInfo = Actions.GetBNetFriendInfo(val, thread and thread.lastAccountID or nil)
+        bnetOppositeFaction = (bnInfo and Actions.IsBNetFriendOppositeFaction)
+            and Actions.IsBNetFriendOppositeFaction(bnInfo)
+            or false
         if bnInfo and Actions.ResolveBNetFriendPlayerKey then
             local pKey, isLocalRealm = Actions.ResolveBNetFriendPlayerKey(bnInfo)
             bnetProfileKey = pKey
-            bnetCanWho = (pKey ~= nil) and isLocalRealm
+            bnetCanWho = (pKey ~= nil) and isLocalRealm and (not bnetOppositeFaction)
         end
     end
     local showDMProfileBtn = isDM or (isBNet and bnetProfileKey ~= nil)
@@ -2039,6 +2043,7 @@ function ChatUI.RenderActiveConversation()
     if ui.dmWhisperBtn then
         ui.dmWhisperBtn:SetShown(showDMWhisperBtn)
         if showDMWhisperBtn then
+            Widgets.SetActionButtonEnabled(ui.dmWhisperBtn, not bnetOppositeFaction)
             ui.dmWhisperBtn:ClearAllPoints()
             local whisperRightAnchor = (showDMWhoBtn and ui.dmWhoBtn) or ui.dmProfileBtn
             ui.dmWhisperBtn:SetPoint("RIGHT", whisperRightAnchor, "LEFT", -4, 0)
@@ -3428,6 +3433,9 @@ function ChatUI.BuildConversationPane(rightPane)
         if kind == "bnet" and ChatWindow.OpenDM and Actions.ResolveBNetFriendPlayerKey then
             local thread = Store.GetBNetThread(val)
             local bnInfo = Actions.GetBNetFriendInfo(val, thread and thread.lastAccountID or nil)
+            if bnInfo and Actions.IsBNetFriendOppositeFaction and Actions.IsBNetFriendOppositeFaction(bnInfo) then
+                return
+            end
             local profileKey = Actions.ResolveBNetFriendPlayerKey(bnInfo)
             if profileKey and profileKey ~= "" then
                 ChatWindow.OpenDM(profileKey)
@@ -3442,6 +3450,9 @@ function ChatUI.BuildConversationPane(rightPane)
         if kind == "bnet" then
             local thread = Store.GetBNetThread(val)
             local bnInfo = Actions.GetBNetFriendInfo(val, thread and thread.lastAccountID or nil)
+            if bnInfo and Actions.IsBNetFriendOppositeFaction and Actions.IsBNetFriendOppositeFaction(bnInfo) then
+                return "Cannot whisper an opposite-faction character in-game (use Battle.net DM instead)."
+            end
             if bnInfo and type(bnInfo.characterName) == "string" and bnInfo.characterName ~= "" then
                 return "Open an in-game character whisper DM with " .. bnInfo.characterName .. "."
             end
