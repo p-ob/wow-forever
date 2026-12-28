@@ -1122,8 +1122,10 @@ return function(T)
                 T.assertFalse(ChatUI.ui.dmWhisperBtn:IsEnabled(), "disables Whisper button for opposite-faction BNet friend")
                 T.assertFalse(ChatUI.ui.dmWhoBtn:IsShown(), "hides /who button for opposite-faction BNet friend")
 
+                -- Even when the opposite-faction character already has saved history/DM records, /w still omits it
+                ns.Store.RecordMessage("earlier whisper", "AllyPaladin-Camelot", "Whisper", nil, "Player-1001-0000EEEE", 904)
                 local allyWhisperSuggestions = ChatUI.GetAutocompleteSuggestions("/w ally")
-                T.assertEqual(#allyWhisperSuggestions, 1, "/w autocomplete omits opposite-faction WoW character")
+                T.assertEqual(#allyWhisperSuggestions, 1, "/w autocomplete omits opposite-faction WoW character even with saved DM history")
                 T.assertEqual(allyWhisperSuggestions[1].kind, "bnet", "/w autocomplete still offers Battle.net DM")
 
                 -- Cross-faction party support re-enables invites automatically

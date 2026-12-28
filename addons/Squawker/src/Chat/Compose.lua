@@ -514,6 +514,18 @@ function ChatUI.GetWhisperAutocompleteCandidates(prefix, preloadedDMs)
     local results = {}
     ---@type table<string, boolean>
     local seen = {}
+    local selfFaction = UnitFactionGroup and POBCore.Safe.TryString(UnitFactionGroup, "player") or nil
+    if selfFaction ~= "Alliance" and selfFaction ~= "Horde" then
+        selfFaction = nil
+    end
+
+    local function isOppositeFactionRecord(player)
+        if not selfFaction or type(player) ~= "table" then
+            return false
+        end
+        local f = player.faction
+        return (f == "Alliance" or f == "Horde") and (f ~= selfFaction)
+    end
 
     local function matchesPrefix(token)
         if needleLen == 0 then
@@ -523,6 +535,9 @@ function ChatUI.GetWhisperAutocompleteCandidates(prefix, preloadedDMs)
     end
 
     local function addCandidate(rawName, playerKey, player)
+        if isOppositeFactionRecord(player) then
+            return
+        end
         local token = formatWhisperTargetName(rawName, playerKey, player)
         if not token then
             return
@@ -536,6 +551,9 @@ function ChatUI.GetWhisperAutocompleteCandidates(prefix, preloadedDMs)
     end
 
     local function collectIntoBatch(batch, rawName, playerKey, player)
+        if isOppositeFactionRecord(player) then
+            return
+        end
         local token = formatWhisperTargetName(rawName, playerKey, player)
         if not token then
             return
@@ -633,14 +651,21 @@ function ChatUI.GetWhisperAutocompleteCandidates(prefix, preloadedDMs)
                 local okInfo, bn = pcall(C_BattleNet.GetFriendAccountInfo, i)
                 if okInfo and bn then
                     local info = Actions.ExtractBNetFriendInfo(bn, i)
-                    local isOpposite = (info and Actions.IsBNetFriendOppositeFaction)
-                        and Actions.IsBNetFriendOppositeFaction(info)
-                        or false
-                    if info and not isOpposite and Actions.IsBNetFriendInSameWoW and Actions.IsBNetFriendInSameWoW(info) then
+                    if info and Actions.IsBNetFriendInSameWoW and Actions.IsBNetFriendInSameWoW(info) then
                         local charTarget = (Actions.ResolveBNetFriendPlayerKey and Actions.ResolveBNetFriendPlayerKey(info))
                             or info.characterName
+                        local isOpposite = (Actions.IsBNetFriendOppositeFaction ~= nil)
+                            and Actions.IsBNetFriendOppositeFaction(info)
+                            or false
                         if type(charTarget) == "string" and charTarget ~= "" then
-                            collectIntoBatch(friendsBatch, charTarget)
+                            if isOpposite then
+                                local oppToken = formatWhisperTargetName(charTarget)
+                                if oppToken then
+                                    seen[oppToken:lower()] = true
+                                end
+                            else
+                                collectIntoBatch(friendsBatch, charTarget)
+                            end
                         end
                     end
                 end
@@ -707,7 +732,7 @@ function ChatUI.GetWhisperAutocompleteCandidates(prefix, preloadedDMs)
     if db and type(db.players) == "table" then
         local extra = {}
         for playerKey, p in pairs(db.players) do
-            if type(p) == "table" then
+            if type(p) == "table" and not isOppositeFactionRecord(p) then
                 local token = formatWhisperTargetName(playerKey, playerKey, p)
                 if token then
                     local key = token:lower()
