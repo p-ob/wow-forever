@@ -15,6 +15,7 @@ Assets.TEXTURES = {
     shellButtons = TEX_ROOT .. "shell_buttons.tga",
     backdrops = TEX_ROOT .. "backdrops_storybook.tga",
     overlays = TEX_ROOT .. "overlays_storybook.tga",
+    particles = TEX_ROOT .. "particles_storybook.tga",
     cosmetics = TEX_ROOT .. "cosmetics_storybook.tga",
     milestoneIcons = TEX_ROOT .. "milestone_icons.tga",
     eggs = TEX_ROOT .. "eggs_storybook.tga",
@@ -480,6 +481,39 @@ Assets.OVERLAY_CELLS = {
     holiday_pretzel = 77,
     holiday_firework = 78,
 }
+
+-- Cell index (0..12) in particles_storybook.tga (4x4 grid of 64x64 LINEAR atmospheric sprites, 2px gutters).
+---@type table<AzerotchiParticleId, integer>
+Assets.PARTICLE_CELLS = {
+    raindrop = 0,
+    snowflake = 1,
+    snow_puff = 2,
+    wind_wisp = 3,
+    cloud_1 = 4,
+    cloud_2 = 5,
+    smoke_puff = 6,
+    soft_glow = 7,
+    star = 8,
+    bubble = 9,
+    water_glint = 10,
+    butterfly_open = 11,
+    butterfly_closed = 12,
+}
+
+---Returns texture path, UV coords, and LINEAR filter mode for an atmospheric/weather particle sprite.
+---@param particleId AzerotchiParticleId
+---@param flipX? boolean
+---@return string? texture, number u1, number u2, number v1, number v2, AzerotchiFilterMode filter
+function Assets.GetParticleTexCoords(particleId, flipX)
+    local cell = Assets.PARTICLE_CELLS[particleId]
+    if cell == nil then
+        return nil, 0, 1, 0, 1, "LINEAR"
+    end
+    local col = cell % 4
+    local row = math.floor(cell / 4)
+    local u1, u2, v1, v2 = computeCellUVs(col, row, 4, 4, 256, 256, 2, flipX)
+    return Assets.TEXTURES.particles, u1, u2, v1, v2, "LINEAR"
+end
 
 -- Register all 79 Storybook reaction, combat-helm, scene, holiday & companion-toy overlays (4x20 of 64x64, 2px gutters, Phase 3 #461, #436, #324, #325).
 -- Worn overlays (combat helms, swim snorkel, flight goggles, rowboat hull, Winter Veil hat) are stamped by

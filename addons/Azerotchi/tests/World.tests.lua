@@ -3822,10 +3822,27 @@ return function(T)
                                 local hw = (ap.tex.width or 0) * 0.5
                                 T.assertTrue(cx - hw >= -(screenW * 0.5) - 1e-6, mode .. " particle left edge inside bezel")
                                 T.assertTrue(cx + hw <= (screenW * 0.5) + 1e-6, mode .. " particle right edge inside bezel")
+                                T.assertEqual(ap.tex.texture, ns.Assets.TEXTURES.particles, mode .. " ambient particle uses Storybook particle atlas")
+                                T.assertEqual(ap.tex.filterMode, "LINEAR", mode .. " ambient particle uses LINEAR filtering")
                             end
                         end
                     end
                 end
+
+                -- All 13 Storybook particle IDs resolve with LINEAR filtering and gutter-inset UVs
+                local particleIds = {
+                    "raindrop", "snowflake", "snow_puff", "wind_wisp",
+                    "cloud_1", "cloud_2", "smoke_puff", "soft_glow",
+                    "star", "bubble", "water_glint", "butterfly_open", "butterfly_closed",
+                }
+                for i = 1, #particleIds do
+                    local pTex, u1, u2, v1, v2, pFilter = ns.Assets.GetParticleTexCoords(particleIds[i], false)
+                    T.assertEqual(pTex, ns.Assets.TEXTURES.particles, particleIds[i] .. " resolves to particles_storybook.tga")
+                    T.assertEqual(pFilter, "LINEAR", particleIds[i] .. " uses LINEAR filter")
+                    T.assertTrue(u2 > u1 and v2 > v1, particleIds[i] .. " returns valid UV bounds")
+                end
+                T.assertEqual(shellSky.stars[1].tex.texture, ns.Assets.TEXTURES.particles, "stars use Storybook particle atlas")
+                T.assertEqual(shellSky.fireflies[1].tex.texture, ns.Assets.TEXTURES.particles, "fireflies use Storybook particle atlas")
             end,
         },
         {
