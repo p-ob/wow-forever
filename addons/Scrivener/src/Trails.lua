@@ -520,23 +520,26 @@ function Trails.PruneExpired(nowOverride)
         return 0
     end
     local cutoff = today - falloff
-    local profile = ns.Store.GetCharacterProfile()
+    local chars = ns.Store.GetAllCharacters()
     local pruned = 0
     local fields = { "trails", "flightTrails" }
-    for f = 1, #fields do
-        local container = profile[fields[f]]
-        if type(container) == "table" then
-            for mapID, mapEdges in pairs(container) do
-                if type(mapEdges) == "table" then
-                    for edgeKey, raw in pairs(mapEdges) do
-                        local _, lastDay = unpackEdgeValue(raw)
-                        if lastDay > 0 and lastDay <= cutoff then
-                            mapEdges[edgeKey] = nil
-                            pruned = pruned + 1
+    for c = 1, #chars do
+        local profile = chars[c].profile
+        for f = 1, #fields do
+            local container = profile[fields[f]]
+            if type(container) == "table" then
+                for mapID, mapEdges in pairs(container) do
+                    if type(mapEdges) == "table" then
+                        for edgeKey, raw in pairs(mapEdges) do
+                            local _, lastDay = unpackEdgeValue(raw)
+                            if lastDay > 0 and lastDay <= cutoff then
+                                mapEdges[edgeKey] = nil
+                                pruned = pruned + 1
+                            end
                         end
-                    end
-                    if next(mapEdges) == nil then
-                        container[mapID] = nil
+                        if next(mapEdges) == nil then
+                            container[mapID] = nil
+                        end
                     end
                 end
             end

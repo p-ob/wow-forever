@@ -1046,6 +1046,7 @@ function Tracker.ExportSessionState()
         killStreak = state.sessionKillStreak or 0,
         deathlessElapsed = state.sessionDeathlessElapsed or 0,
         levelElapsed = state.sessionLevelElapsed or 0,
+        lastInstance = state.lastInstance,
     }
 end
 
@@ -1062,6 +1063,11 @@ function Tracker.RestoreSessionState(snapshot)
     end
     if type(snapshot.levelElapsed) == "number" then
         state.sessionLevelElapsed = snapshot.levelElapsed
+    end
+    if type(snapshot.lastInstance) == "string" and snapshot.lastInstance ~= "" then
+        state.lastInstance = snapshot.lastInstance
+    else
+        state.lastInstance = nil
     end
 end
 

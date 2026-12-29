@@ -125,6 +125,7 @@
 ---@field killStreak number
 ---@field deathlessElapsed number
 ---@field levelElapsed number
+---@field lastInstance? string
 
 ---@class ScrivenerSessionSnapshot
 ---@field bucket ScrivenerBucket

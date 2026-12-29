@@ -1502,11 +1502,23 @@ return function(T)
                 ns.Commands.Handle("trails today")
                 T.assertEqual(#ns.Trails.GetDesireEdges(1429, "character"), 1)
 
-                -- Setting falloff 30 prunes the 45-day-old edge immediately while keeping legacy untouched
+                local eAltOld = ns.Trails.EncodeEdge(15, 10, 16, 10)
+                ScrivenerDB.characters["Alt-Camelot"] = {
+                    name = "Alt",
+                    realm = "Camelot",
+                    classFile = "MAGE",
+                    firstSeen = 1,
+                    lastSeen = 2,
+                    trails = { [1429] = { [eAltOld] = { 2, today - 40 } } },
+                    data = ns.Store.CreateEmptyBucket(),
+                }
+
+                -- Setting falloff 30 prunes expired edges across BOTH the current character and alts
                 ns.Commands.Handle("trails falloff 30")
                 T.assertEqual(ns.Store.GetSettings().mapTrailFalloffDays, 30)
                 ns.Commands.Handle("trails all")
                 T.assertEqual(#ns.Trails.GetDesireEdges(1429, "character"), 4)
+                T.assertEqual(#ns.Trails.GetDesireEdges(1429, "account"), 4)
 
                 ns.Commands.Handle("trails falloff off")
                 T.assertEqual(ns.Store.GetSettings().mapTrailFalloffDays, 0)
@@ -1534,13 +1546,21 @@ return function(T)
                 curX = 0.33
                 ns.Trails.Sample(102)
 
+                -- Enter a dungeon before reloading -> reloading inside the same dungeon does NOT double-count it
+                _G.IsInInstance = function() return true, "party" end
+                _G.GetRealZoneText = function() return "The Deadmines" end
+                ns.Tracker.OnEvent("ZONE_CHANGED_NEW_AREA")
+                T.assertEqual(ns.Store.GetBucketForScope("session").counters.dungeons_entered, 1)
+
                 -- Trigger /reload + PLAYER_LOGOUT
                 ns.Tracker.OnReload()
                 ns.Tracker.OnEvent("PLAYER_LOGOUT")
                 local savedDB = _G.ScrivenerDB
 
-                -- Simulate fresh Lua state after /reload (keeping SavedVariables)
+                -- Simulate fresh Lua state after /reload (keeping SavedVariables & staying in The Deadmines)
                 local ns2 = loadScrivener()
+                _G.IsInInstance = function() return true, "party" end
+                _G.GetRealZoneText = function() return "The Deadmines" end
                 _G.ScrivenerDB = savedDB
                 ns2.Store.Init()
                 ns2.Trails.Init()
@@ -1550,9 +1570,10 @@ return function(T)
 
                 T.assertEqual(ns2.Store.GetBucketForScope("session").counters.jumps_total, 14)
                 T.assertEqual(ns2.Store.GetBucketForScope("session").counters.reloads, 1)
-                T.assertEqual(#ns2.Store.GetChronicleForScope("session"), 1)
-                T.assertEqual(ns2.Store.GetChronicleForScope("session")[1].text, "Before reload")
+                T.assertEqual(ns2.Store.GetBucketForScope("session").counters.dungeons_entered, 1)
+                T.assertEqual(#ns2.Store.GetChronicleForScope("session"), 2)
                 T.assertEqual(ns2.Tracker.ExportSessionState().killStreak, 1)
+                T.assertEqual(ns2.Tracker.ExportSessionState().lastInstance, "The Deadmines")
                 T.assertEqual(#ns2.Trails.GetSessionSegments(1429), 1)
                 T.assertEqual(#ns2.Trails.GetSessionSegments(1429)[1], 2)
 

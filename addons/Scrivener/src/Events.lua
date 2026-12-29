@@ -22,9 +22,6 @@ bootstrapFrame:SetScript("OnEvent", function(self, event, arg1)
             ns.Trails.PruneExpired()
         end
         ns.Tracker.Init()
-        if ns.Store.GetCharacterProfile().pendingReload == true then
-            ns.Store.RestoreSessionSnapshot()
-        end
         if ns.Seeder then
             ns.Seeder.SeedFromWoW(false)
         end

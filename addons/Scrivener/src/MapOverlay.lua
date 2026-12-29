@@ -1124,7 +1124,7 @@ function MapOverlay.Refresh()
             local segLen = math.sqrt(dx * dx + dy * dy)
             distSinceChevron = distSinceChevron + segLen
 
-            if chevronsDrawn < MAX_RENDER_CHEVRONS and segLen >= 6 and distSinceChevron >= CHEVRON_SPACING_PX then
+            if chevronsDrawn < MAX_RENDER_CHEVRONS and segLen > 0.5 and distSinceChevron >= CHEVRON_SPACING_PX then
                 distSinceChevron = 0
                 local ux = dx / segLen
                 local uy = dy / segLen
