@@ -1436,18 +1436,25 @@ return function(T)
                 end
                 ns.MapOverlay.Refresh()
 
-                -- Collect visible ARTWORK lines: first 5 are session segments, additional pairs are chevron wings
-                local artworkShown = {}
+                -- Separate the 5 horizontal session lines from diagonal chevron wings (since Sample triggers Refresh)
+                local sessionLines = {}
+                local chevronLines = {}
                 for i = 1, #createdLines do
-                    if createdLines[i].layer == "ARTWORK" and createdLines[i].shown then
-                        artworkShown[#artworkShown + 1] = createdLines[i]
+                    local ln = createdLines[i]
+                    if ln.layer == "ARTWORK" and ln.shown then
+                        if math.abs(ln.y1 - ln.y2) < 0.01 then
+                            sessionLines[#sessionLines + 1] = ln
+                        else
+                            chevronLines[#chevronLines + 1] = ln
+                        end
                     end
                 end
-                -- 5 session segments + at least 2 chevron wing pairs (4 lines)
-                T.assertTrue(#artworkShown >= 9)
-                -- First segment (oldest) is dimmer and thinner than the 5th segment (newest)
-                local oldestSeg = artworkShown[1]
-                local newestSeg = artworkShown[5]
+                table.sort(sessionLines, function(a, b) return a.x1 < b.x1 end)
+                T.assertEqual(#sessionLines, 5)
+                T.assertTrue(#chevronLines >= 4)
+                -- First segment (oldest, leftmost) is dimmer and thinner than the 5th segment (newest, rightmost)
+                local oldestSeg = sessionLines[1]
+                local newestSeg = sessionLines[5]
                 T.assertTrue(newestSeg.color[4] > oldestSeg.color[4])
                 T.assertTrue(newestSeg.thickness > oldestSeg.thickness)
 
