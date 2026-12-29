@@ -14,6 +14,7 @@ Libs\POBUI\Theme.lua
 Libs\POBUI\Widgets.lua
 Catalog.lua
 Store.lua
+Deeds.lua
 Seeder.lua
 Tracker.lua
 UI.lua

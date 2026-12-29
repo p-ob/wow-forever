@@ -7,15 +7,68 @@ local UI = {}
 ns.UI = UI
 
 local FRAME_NAME = "ScrivenerMainFrame"
-local FRAME_W = 600
-local FRAME_H = 520
+local FRAME_W = 620
+local FRAME_H = 500
 local HEADER_H = 34
 local TOOLBAR_H = 34
-local CATBAR_H = 28
 local FOOTER_H = 32
+local SIDEBAR_W = 148
 local ROW_H = 24
 local CARD_H = 56
+local DEED_H = 52
 local CARD_GAP = 8
+
+local CHAPTERS = {
+    {
+        id = "highlights",
+        title = "Highlights",
+        desc = "Headline totals, Chronicle Notes, and top hangouts.",
+        icon = "Interface\\AddOns\\Scrivener\\icon.tga",
+        crop = false,
+    },
+    {
+        id = "ledger",
+        title = "Career Ledger",
+        desc = "Detailed stats across Movement, Combat, Economy, and World.",
+        icon = "Interface\\Icons\\INV_Misc_Note_01",
+        crop = true,
+    },
+    {
+        id = "deeds",
+        title = "Deeds & Milestones",
+        desc = "Tiered Bronze, Silver, Gold, and Mythic wax-seal achievements.",
+        icon = "Interface\\Icons\\INV_Crown_01",
+        crop = true,
+    },
+    {
+        id = "chronicle",
+        title = "The Chronicle",
+        desc = "Auto-recorded adventure timeline and personal notes.",
+        icon = "Interface\\Icons\\INV_Misc_Book_09",
+        crop = true,
+    },
+    {
+        id = "roster",
+        title = "Alts Roster",
+        desc = "Side-by-side leaderboard of all your tracked characters.",
+        icon = "Interface\\Icons\\INV_Helmet_03",
+        crop = true,
+    },
+}
+
+local LEDGER_CATEGORIES = {
+    { id = "movement", label = "Movement & Habits" },
+    { id = "combat", label = "Combat & Survival" },
+    { id = "economy", label = "Economy & Loot" },
+    { id = "world", label = "World & Quests" },
+}
+
+local LEDGER_CAT_SET = {
+    movement = true,
+    combat = true,
+    economy = true,
+    world = true,
+}
 
 local CHRONICLE_KIND_COLORS = {
     level = { 1.00, 0.84, 0.28, 1.0 },
@@ -24,6 +77,7 @@ local CHRONICLE_KIND_COLORS = {
     death = { 0.88, 0.28, 0.28, 1.0 },
     close_call = { 0.96, 0.72, 0.22, 1.0 },
     dungeon = { 0.35, 0.74, 0.98, 1.0 },
+    deed = { 1.00, 0.86, 0.34, 1.0 },
     note = { 0.40, 0.86, 0.58, 1.0 },
 }
 
@@ -34,6 +88,7 @@ local CHRONICLE_KIND_LABELS = {
     death = "Death",
     close_call = "Close Call",
     dungeon = "Dungeon",
+    deed = "Deed",
     note = "Note",
 }
 
@@ -58,8 +113,12 @@ local mainFrame = nil
 local headerBar = nil
 ---@type table<string, POBUITabButton>
 local scopeButtons = {}
----@type table<string, POBUITabButton>
-local categoryButtons = {}
+---@type table<string, POBUIStyledButton>
+local chapterButtons = {}
+---@type Frame?
+local ledgerSidebar = nil
+---@type table<string, POBUIStyledButton>
+local sidebarButtons = {}
 ---@type POBUISearchBox?
 local searchBox = nil
 ---@type ScrollFrame?
@@ -68,10 +127,14 @@ local scrollFrame = nil
 local scrollChild = nil
 ---@type (fun(contentHeight: number): number)?
 local updateScrollHeight = nil
+---@type string
+local lastLedgerCategory = "movement"
 ---@type POBUIPromptDialog?
 local noteDialog = nil
 ---@type POBUIStyledButton?
 local penNoteBtn = nil
+---@type POBUIStyledButton?
+local deedToastBtn = nil
 ---@type POBUIStyledButton?
 local rosterSortBtn = nil
 ---@type FontString?
@@ -84,6 +147,16 @@ local rosterSortLabel = nil
 ---@class ScrivenerFactFrame: Frame
 ---@field _accent Texture
 ---@field _text FontString
+
+---@class ScrivenerDeedCardFrame: Frame
+---@field _accent Texture
+---@field _title FontString
+---@field _right FontString
+---@field _pips Texture[]
+---@field _barBg Texture
+---@field _barFill Texture
+---@field _tooltipTitle? string
+---@field _tooltipLines? { left: string, right: string }[]
 
 ---@class ScrivenerRowFrame: Frame
 ---@field _bg Texture
@@ -103,6 +176,8 @@ local headerPool = {}
 local cardPool = {}
 ---@type ScrivenerFactFrame[]
 local factPool = {}
+---@type ScrivenerDeedCardFrame[]
+local deedPool = {}
 
 ---@param pool Frame[]
 local function hideAllPool(pool)
@@ -179,6 +254,91 @@ local function getOrCreateFact(parent, idx)
 
     factPool[idx] = box
     return box
+end
+
+---@param parent Frame
+---@param idx integer
+---@return ScrivenerDeedCardFrame
+local function getOrCreateDeedCard(parent, idx)
+    local card = deedPool[idx]
+    if card then
+        card:Show()
+        return card
+    end
+    local Theme = POBUI.Theme
+    local W = POBUI.Widgets
+    ---@type ScrivenerDeedCardFrame
+    ---@diagnostic disable-next-line: assign-type-mismatch
+    card = CreateFrame("Frame", nil, parent)
+    card:SetHeight(DEED_H)
+    card:EnableMouse(true)
+    W.StylePanel(card, Theme.ROW_BG, Theme.BORDER_SUBTLE)
+
+    local accent = card:CreateTexture(nil, "ARTWORK")
+    accent:SetWidth(4)
+    accent:SetPoint("TOPLEFT", card, "TOPLEFT", 1, -1)
+    accent:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 1, 1)
+    W.SetColor(accent, Theme.BORDER_SUBTLE)
+    card._accent = accent
+
+    local title = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    title:SetPoint("TOPLEFT", card, "TOPLEFT", 12, -8)
+    title:SetPoint("TOPRIGHT", card, "TOPRIGHT", -170, -8)
+    title:SetJustifyH("LEFT")
+    card._title = title
+
+    local right = card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    right:SetPoint("TOPRIGHT", card, "TOPRIGHT", -10, -8)
+    right:SetWidth(155)
+    right:SetJustifyH("RIGHT")
+    right:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
+    card._right = right
+
+    local pips = {}
+    for i = 1, 4 do
+        local pip = card:CreateTexture(nil, "ARTWORK")
+        pip:SetSize(12, 8)
+        pip:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 12 + (i - 1) * 16, 10)
+        W.SetColor(pip, Theme.CONTROL_BG)
+        pips[i] = pip
+    end
+    card._pips = pips
+
+    local barBg = card:CreateTexture(nil, "BACKGROUND", nil, 2)
+    barBg:SetHeight(8)
+    barBg:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 84, 10)
+    barBg:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -10, 10)
+    W.SetColor(barBg, Theme.CONTROL_BG)
+    card._barBg = barBg
+
+    local barFill = card:CreateTexture(nil, "ARTWORK")
+    barFill:SetHeight(8)
+    barFill:SetPoint("TOPLEFT", barBg, "TOPLEFT", 0, 0)
+    barFill:SetWidth(1)
+    W.SetColor(barFill, Theme.ACCENT)
+    card._barFill = barFill
+
+    card:SetScript("OnEnter", function(self)
+        if self._tooltipTitle and GameTooltip then
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetText(self._tooltipTitle, 1, 0.85, 0.35)
+            if self._tooltipLines then
+                for i = 1, #self._tooltipLines do
+                    local pair = self._tooltipLines[i]
+                    GameTooltip:AddDoubleLine(pair.left, pair.right, 0.82, 0.85, 0.90, 0.95, 0.90, 0.65)
+                end
+            end
+            GameTooltip:Show()
+        end
+    end)
+    card:SetScript("OnLeave", function()
+        if GameTooltip then
+            GameTooltip:Hide()
+        end
+    end)
+
+    deedPool[idx] = card
+    return card
 end
 
 ---@param parent Frame
@@ -425,11 +585,34 @@ local function renderXpMapSection(y, title, entries, headerIdx, rowIdx)
     return y, headerIdx, rowIdx
 end
 
+---@param category ScrivenerCategoryId
+---@return string
+local function getChapterForCategory(category)
+    if LEDGER_CAT_SET[category] then
+        return "ledger"
+    end
+    return category
+end
+
 local function updateHeaderSummary()
-    if not headerBar or not headerBar._summary then
+    if not headerBar then
         return
     end
     local settings = ns.Store.GetSettings()
+    local chapterId = getChapterForCategory(settings.activeCategory)
+    local chapterTitle = "Highlights"
+    for i = 1, #CHAPTERS do
+        if CHAPTERS[i].id == chapterId then
+            chapterTitle = CHAPTERS[i].title
+            break
+        end
+    end
+    if headerBar._title then
+        headerBar._title:SetText("Scrivener  —  " .. chapterTitle)
+    end
+    if not headerBar._summary then
+        return
+    end
     local scope = settings.activeScope
     if scope == "session" then
         headerBar._summary:SetText("Session Ledger")
@@ -442,6 +625,24 @@ local function updateHeaderSummary()
     end
 end
 
+---@param showSidebar boolean
+local function updatePaneLayout(showSidebar)
+    if not mainFrame or not scrollFrame or not scrollChild then
+        return
+    end
+    local topInset = HEADER_H + TOOLBAR_H + 14
+    local bottomInset = FOOTER_H + 10
+    local leftInset = showSidebar and (12 + SIDEBAR_W + 10) or 12
+    if ledgerSidebar then
+        ledgerSidebar:SetShown(showSidebar)
+    end
+    scrollFrame:ClearAllPoints()
+    scrollFrame:SetPoint("TOPLEFT", mainFrame, "TOPLEFT", leftInset, -topInset)
+    scrollFrame:SetPoint("BOTTOMRIGHT", mainFrame, "BOTTOMRIGHT", -24, bottomInset)
+    local childW = FRAME_W - leftInset - 28
+    scrollChild:SetWidth(childW)
+end
+
 local function renderContent()
     if not scrollChild or not scrollFrame or not updateScrollHeight then
         return
@@ -451,25 +652,146 @@ local function renderContent()
     hideAllPool(headerPool)
     hideAllPool(cardPool)
     hideAllPool(factPool)
+    hideAllPool(deedPool)
     if penNoteBtn then penNoteBtn:Hide() end
+    if deedToastBtn then deedToastBtn:Hide() end
     if rosterSortBtn then rosterSortBtn:Hide() end
     if rosterSortLabel then rosterSortLabel:Hide() end
 
     local settings = ns.Store.GetSettings()
     local scope = settings.activeScope
     local category = settings.activeCategory
+    if LEDGER_CAT_SET[category] then
+        lastLedgerCategory = category
+    end
     local bucket = ns.Store.GetBucketForScope(scope)
 
-    local contentW = POBUI.Widgets.GetMeasuredWidth(scrollChild, FRAME_W - 44)
+    local query = string.lower(string.gsub(searchQuery or "", "^%s*(.-)%s*$", "%1"))
+    local showSidebar = LEDGER_CAT_SET[category] == true and query == ""
+    updatePaneLayout(showSidebar)
+
+    local fallbackW = showSidebar and (FRAME_W - SIDEBAR_W - 50) or (FRAME_W - 40)
+    local contentW = POBUI.Widgets.GetMeasuredWidth(scrollChild, fallbackW)
     local y = 4
     local rowIdx = 1
     local headerIdx = 1
     local cardIdx = 1
     local factIdx = 1
+    local deedIdx = 1
 
-    local query = string.lower(string.gsub(searchQuery or "", "^%s*(.-)%s*$", "%1"))
+    if category == "deeds" and ns.Deeds then
+        local list, unlockedTotal, totalCount = ns.Deeds.GetProgressList(scope)
+        local scopeLabel = scope == "account" and "Account" or "Character"
+        if deedToastBtn then
+            deedToastBtn:ClearAllPoints()
+            deedToastBtn:SetPoint("TOPRIGHT", scrollChild, "TOPRIGHT", 0, -y)
+            if deedToastBtn._label then
+                deedToastBtn._label:SetText(settings.showDeedToasts ~= false and "Toasts: On" or "Toasts: Off")
+            end
+            deedToastBtn:Show()
+        end
+        y, headerIdx = placeGroupHeader(
+            y,
+            string.format("Deeds & Milestones (%s) — %d / %d Unlocked", scopeLabel, unlockedTotal, totalCount),
+            headerIdx
+        )
+        y = y + 4
 
-    if category == "chronicle" then
+        local barMaxW = math.max(60, contentW - 96)
+        local shownDeeds = 0
+        for i = 1, #list do
+            local prog = list[i]
+            local line = prog.line
+            local hay = string.lower(line.name .. " " .. line.verb .. " " .. line.category)
+            for j = 1, #line.tiers do
+                hay = hay .. " " .. string.lower(line.tiers[j].title)
+            end
+            if query == "" or string.find(hay, query, 1, true) then
+                shownDeeds = shownDeeds + 1
+                local card = getOrCreateDeedCard(scrollChild, deedIdx)
+                deedIdx = deedIdx + 1
+                card:ClearAllPoints()
+                card:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, -y)
+                card:SetPoint("TOPRIGHT", scrollChild, "TOPRIGHT", 0, -y)
+
+                local accentColor = prog.highestTier
+                    and (ns.Deeds.TIER_COLORS[prog.highestTier.tier] or POBUI.Theme.ACCENT)
+                    or POBUI.Theme.BORDER_SUBTLE
+                POBUI.Widgets.SetColor(card._accent, accentColor)
+
+                local titleSuffix
+                if prog.highestTier then
+                    titleSuffix = string.format("|cffe6c27a%s|r (%s)", prog.highestTier.title, prog.highestTier.tierName)
+                elseif prog.nextTier then
+                    titleSuffix = string.format("|cff8f96a3Next: %s|r", prog.nextTier.title)
+                else
+                    titleSuffix = ""
+                end
+                card._title:SetText(string.format("%s  •  %s", line.name, titleSuffix))
+
+                if prog.nextTier then
+                    local curStr = ns.Catalog.FormatValue(prog.statDef.format, prog.value)
+                    local tgtStr = ns.Catalog.FormatValue(prog.statDef.format, prog.nextTier.target)
+                    card._right:SetText(string.format("%s / %s", curStr, tgtStr))
+                else
+                    card._right:SetText("|cffb86bffMAXED|r")
+                end
+
+                for j = 1, 4 do
+                    local t = line.tiers[j]
+                    local pip = card._pips[j]
+                    if pip and t then
+                        local earned = (prog.unlocks[t.id] ~= nil) or (prog.value >= t.target)
+                        if earned then
+                            POBUI.Widgets.SetColor(pip, ns.Deeds.TIER_COLORS[t.tier] or POBUI.Theme.ACCENT)
+                        else
+                            POBUI.Widgets.SetColor(pip, POBUI.Theme.CONTROL_BG)
+                        end
+                    end
+                end
+
+                local fillW = math.max(1, math.floor(barMaxW * prog.progressRatio + 0.5))
+                if prog.progressRatio <= 0 then
+                    card._barFill:Hide()
+                else
+                    card._barFill:SetWidth(fillW)
+                    local fillColor = prog.nextTier
+                        and (ns.Deeds.TIER_COLORS[prog.nextTier.tier] or POBUI.Theme.ACCENT)
+                        or ns.Deeds.TIER_COLORS[4]
+                    POBUI.Widgets.SetColor(card._barFill, fillColor)
+                    card._barFill:Show()
+                end
+
+                card._tooltipTitle = line.name
+                local tipLines = {}
+                for j = 1, #line.tiers do
+                    local t = line.tiers[j]
+                    local targetStr = ns.Catalog.FormatValue(prog.statDef.format, t.target)
+                    local rec = prog.unlocks[t.id]
+                    local statusStr
+                    if rec and rec.unlockedAt and rec.unlockedAt > 0 then
+                        local ds = formatTimestamp(rec.unlockedAt)
+                        statusStr = ds ~= "" and ("Unlocked " .. ds) or "Unlocked"
+                    elseif prog.value >= t.target then
+                        statusStr = "Unlocked"
+                    else
+                        statusStr = targetStr
+                    end
+                    tipLines[#tipLines + 1] = {
+                        left = string.format("[%s] %s", t.tierName, t.title),
+                        right = statusStr,
+                    }
+                end
+                card._tooltipLines = tipLines
+
+                y = y + DEED_H + 5
+            end
+        end
+
+        if shownDeeds == 0 then
+            y, rowIdx = placeRow(y, "No matching deeds found.", "", nil, rowIdx)
+        end
+    elseif category == "chronicle" then
         if penNoteBtn then
             penNoteBtn:ClearAllPoints()
             penNoteBtn:SetPoint("TOPRIGHT", scrollChild, "TOPRIGHT", 0, -y)
@@ -727,11 +1049,35 @@ end
 
 local function updateTabHighlights()
     local settings = ns.Store.GetSettings()
+    local Theme = POBUI.Theme
+    local W = POBUI.Widgets
+
     for id, btn in pairs(scopeButtons) do
-        POBUI.Widgets.SetTabActive(btn, id == settings.activeScope)
+        W.SetTabActive(btn, id == settings.activeScope)
     end
-    for id, btn in pairs(categoryButtons) do
-        POBUI.Widgets.SetTabActive(btn, id == settings.activeCategory)
+
+    local activeChapter = getChapterForCategory(settings.activeCategory)
+    for id, btn in pairs(chapterButtons) do
+        local active = (id == activeChapter)
+        btn._isActive = active
+        W.SetColor(btn._bg, active and Theme.TAB_ACTIVE or Theme.PANEL_BG)
+        W.SetBorderColor(btn, active and Theme.BORDER_GOLD or Theme.BORDER_SUBTLE)
+        if btn._accent then
+            btn._accent:SetShown(active)
+        end
+    end
+
+    for id, btn in pairs(sidebarButtons) do
+        local active = (id == settings.activeCategory)
+        btn._isActive = active
+        W.SetColor(btn._bg, active and Theme.TAB_ACTIVE or Theme.ROW_BG)
+        if btn._accent then
+            btn._accent:SetShown(active)
+        end
+        if btn._label then
+            local col = active and Theme.TEXT_GOLD or Theme.TEXT_PARCHMENT
+            btn._label:SetTextColor(col[1], col[2], col[3])
+        end
     end
 end
 
@@ -757,6 +1103,9 @@ function UI.Init()
     mainFrame:SetFrameStrata("HIGH")
     mainFrame:SetMovable(true)
     mainFrame:SetClampedToScreen(true)
+    if mainFrame.SetClampRectInsets then
+        mainFrame:SetClampRectInsets(0, 38, 0, 0)
+    end
     mainFrame:Hide()
     W.RegisterEscClosable(FRAME_NAME)
 
@@ -818,44 +1167,126 @@ function UI.Init()
     searchBox:SetSize(210, 24)
     searchBox:SetPoint("RIGHT", toolbar, "RIGHT", 0, 0)
 
-    -- Category tab bar
-    local catBar = CreateFrame("Frame", nil, mainFrame)
-    catBar:SetHeight(CATBAR_H)
-    catBar:SetPoint("TOPLEFT", toolbar, "BOTTOMLEFT", 0, -4)
-    catBar:SetPoint("TOPRIGHT", toolbar, "BOTTOMRIGHT", 0, -4)
+    -- Divider line below toolbar
+    local divider = mainFrame:CreateTexture(nil, "ARTWORK")
+    divider:SetHeight(1)
+    divider:SetPoint("TOPLEFT", toolbar, "BOTTOMLEFT", 0, -4)
+    divider:SetPoint("TOPRIGHT", toolbar, "BOTTOMRIGHT", 0, -4)
+    W.SetColor(divider, Theme.DIVIDER)
 
-    local catWidths = {
-        highlights = 82,
-        chronicle = 82,
-        roster = 68,
-        movement = 86,
-        combat = 76,
-        economy = 82,
-        world = 72,
-    }
-    local catX = 0
-    for i = 1, #ns.Catalog.CATEGORIES do
-        local cat = ns.Catalog.CATEGORIES[i]
-        local w = catWidths[cat.id] or 104
-        local btn = W.CreateTabButton(catBar, cat.label, function()
-            ns.Store.GetSettings().activeCategory = cat.id
+    -- WoW Spellbook-style right-edge vertical icon tabs
+    for i = 1, #CHAPTERS do
+        local ch = CHAPTERS[i]
+        ---@type POBUIStyledButton
+        ---@diagnostic disable-next-line: assign-type-mismatch
+        local btn = CreateFrame("Button", nil, mainFrame)
+        btn:SetSize(38, 38)
+        btn:SetPoint("TOPLEFT", mainFrame, "TOPRIGHT", -1, -(42 + (i - 1) * 44))
+        W.StylePanel(btn, Theme.PANEL_BG, Theme.BORDER_SUBTLE)
+
+        local accent = btn:CreateTexture(nil, "OVERLAY")
+        accent:SetWidth(3)
+        accent:SetPoint("TOPRIGHT", btn, "TOPRIGHT", -1, -1)
+        accent:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
+        W.SetColor(accent, Theme.ACCENT)
+        accent:Hide()
+        btn._accent = accent
+
+        local icon = btn:CreateTexture(nil, "ARTWORK")
+        icon:SetSize(24, 24)
+        icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
+        icon:SetTexture(ch.icon)
+        if ch.crop then
+            icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        end
+        btn._icon = icon
+
+        btn:SetScript("OnEnter", function(self)
+            if not self._isActive then
+                W.SetColor(self._bg, Theme.TAB_HOVER)
+            end
+            if GameTooltip then
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText(ch.title, 1, 0.85, 0.35)
+                GameTooltip:AddLine(ch.desc, 0.85, 0.88, 0.92, true)
+                GameTooltip:Show()
+            end
+        end)
+        btn:SetScript("OnLeave", function(self)
+            W.SetColor(self._bg, self._isActive and Theme.TAB_ACTIVE or Theme.PANEL_BG)
+            if GameTooltip then
+                GameTooltip:Hide()
+            end
+        end)
+        btn:SetScript("OnClick", function()
+            if ch.id == "ledger" then
+                ns.Store.GetSettings().activeCategory = lastLedgerCategory or "movement"
+            else
+                ns.Store.GetSettings().activeCategory = ch.id
+            end
             if searchBox and searchQuery ~= "" then
                 searchQuery = ""
                 searchBox:Clear()
             end
             UI.Refresh()
-        end, { width = w, height = 24 })
-        btn:SetPoint("LEFT", catBar, "LEFT", catX, 0)
-        categoryButtons[cat.id] = btn
-        catX = catX + w + 2
+        end)
+        chapterButtons[ch.id] = btn
     end
 
-    -- Divider line below category tabs
-    local divider = mainFrame:CreateTexture(nil, "ARTWORK")
-    divider:SetHeight(1)
-    divider:SetPoint("TOPLEFT", catBar, "BOTTOMLEFT", 0, -2)
-    divider:SetPoint("TOPRIGHT", catBar, "BOTTOMRIGHT", 0, -2)
-    W.SetColor(divider, Theme.DIVIDER)
+    -- Left sidebar for Career Ledger stat categories
+    local topInset = HEADER_H + TOOLBAR_H + 14
+    local bottomInset = FOOTER_H + 10
+    ledgerSidebar = CreateFrame("Frame", nil, mainFrame)
+    ledgerSidebar:SetWidth(SIDEBAR_W)
+    ledgerSidebar:SetPoint("TOPLEFT", mainFrame, "TOPLEFT", 12, -topInset)
+    ledgerSidebar:SetPoint("BOTTOMLEFT", mainFrame, "BOTTOMLEFT", 12, bottomInset)
+    W.StylePanel(ledgerSidebar, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+
+    for i = 1, #LEDGER_CATEGORIES do
+        local cat = LEDGER_CATEGORIES[i]
+        ---@type POBUIStyledButton
+        ---@diagnostic disable-next-line: assign-type-mismatch
+        local sbtn = CreateFrame("Button", nil, ledgerSidebar)
+        sbtn:SetHeight(28)
+        sbtn:SetPoint("TOPLEFT", ledgerSidebar, "TOPLEFT", 4, -(6 + (i - 1) * 32))
+        sbtn:SetPoint("TOPRIGHT", ledgerSidebar, "TOPRIGHT", -4, -(6 + (i - 1) * 32))
+
+        local bg = sbtn:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints(sbtn)
+        W.SetColor(bg, Theme.ROW_BG)
+        sbtn._bg = bg
+
+        local accent = sbtn:CreateTexture(nil, "ARTWORK")
+        accent:SetWidth(3)
+        accent:SetPoint("TOPLEFT", sbtn, "TOPLEFT", 0, 0)
+        accent:SetPoint("BOTTOMLEFT", sbtn, "BOTTOMLEFT", 0, 0)
+        W.SetColor(accent, Theme.ACCENT)
+        accent:Hide()
+        sbtn._accent = accent
+
+        local lbl = sbtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        lbl:SetPoint("LEFT", sbtn, "LEFT", 10, 0)
+        lbl:SetPoint("RIGHT", sbtn, "RIGHT", -6, 0)
+        lbl:SetJustifyH("LEFT")
+        lbl:SetText(cat.label)
+        sbtn._label = lbl
+
+        sbtn:SetScript("OnEnter", function(self)
+            if not self._isActive then
+                W.SetColor(self._bg, Theme.ROW_SIDEBAR_HOVER)
+            end
+        end)
+        sbtn:SetScript("OnLeave", function(self)
+            W.SetColor(self._bg, self._isActive and Theme.TAB_ACTIVE or Theme.ROW_BG)
+        end)
+        sbtn:SetScript("OnClick", function()
+            lastLedgerCategory = cat.id
+            ns.Store.GetSettings().activeCategory = cat.id
+            UI.Refresh()
+        end)
+        sidebarButtons[cat.id] = sbtn
+    end
+    ledgerSidebar:Hide()
 
     -- Footer bar
     local footer = CreateFrame("Frame", nil, mainFrame)
@@ -876,9 +1307,24 @@ function UI.Init()
     end)
     resetBtn:SetPoint("RIGHT", footer, "RIGHT", 0, 0)
 
+    local syncBtn = W.CreateStyledButton(footer, "Sync WoW", 88, 22, function()
+        if ns.Commands then
+            ns.Commands.Handle("seed")
+        elseif ns.Seeder then
+            ns.Seeder.SeedFromWoW(true)
+            UI.Refresh()
+        end
+    end)
+    syncBtn:SetPoint("RIGHT", resetBtn, "LEFT", -6, 0)
+    if W.AttachTooltip then
+        W.AttachTooltip(
+            syncBtn,
+            "Sync Lifetime Stats from WoW",
+            "Safely imports completed quests, /played time, PvP Honorable Kills, and Blizzard Statistics into this character's lifetime totals without changing Session stats."
+        )
+    end
+
     -- Scrollable content pane
-    local topInset = HEADER_H + TOOLBAR_H + CATBAR_H + 18
-    local bottomInset = FOOTER_H + 10
     scrollFrame, scrollChild, _, updateScrollHeight = W.CreateScrollPane(mainFrame, {
         left = 12,
         top = -topInset,
@@ -907,6 +1353,13 @@ function UI.Init()
         end
     end)
     penNoteBtn:Hide()
+
+    deedToastBtn = W.CreateStyledButton(scrollChild, "Toasts: On", 92, 20, function()
+        local nextVal = not (ns.Store.GetSettings().showDeedToasts ~= false)
+        ns.Store.GetSettings().showDeedToasts = nextVal
+        UI.Refresh()
+    end)
+    deedToastBtn:Hide()
 
     rosterSortLabel = scrollChild:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     rosterSortLabel:SetText("Rank by:")

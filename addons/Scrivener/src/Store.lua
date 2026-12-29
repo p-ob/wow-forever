@@ -174,15 +174,19 @@ function Store.Init()
             minimapAngle = DEFAULT_MINIMAP_ANGLE,
             activeScope = "character",
             activeCategory = "highlights",
+            rosterSortKey = "time_tracked",
+            showDeedToasts = true,
         }
     end
     local s = db.settings
     if s.showMinimapButton == nil then s.showMinimapButton = true end
+    if s.showDeedToasts == nil then s.showDeedToasts = true end
     if type(s.minimapAngle) ~= "number" then s.minimapAngle = DEFAULT_MINIMAP_ANGLE end
     if s.activeScope ~= "session" and s.activeScope ~= "character" and s.activeScope ~= "account" then
         s.activeScope = "character"
     end
     if s.activeCategory ~= "highlights"
+        and s.activeCategory ~= "deeds"
         and s.activeCategory ~= "chronicle"
         and s.activeCategory ~= "roster"
         and s.activeCategory ~= "movement"
@@ -195,8 +199,26 @@ function Store.Init()
         s.rosterSortKey = "time_tracked"
     end
 
+    if type(db.accountDeeds) ~= "table" then
+        db.accountDeeds = {}
+    end
+
     if type(db.characters) ~= "table" then
         db.characters = {}
+    end
+
+    -- One-time fix for characters seeded with Statistic 107 (Creatures killed) instead of 108 (Critters killed)
+    if not db.critterStatMigrated then
+        db.critterStatMigrated = true
+        for _, profile in pairs(db.characters) do
+            if type(profile) == "table" then
+                if type(profile.data) == "table" and type(profile.data.counters) == "table" then
+                    profile.data.counters.critters_killed = nil
+                end
+                profile.deeds = {}
+            end
+        end
+        db.accountDeeds = {}
     end
 
     -- Clean up any ghost profiles created before PLAYER_LOGIN or with a Player GUID as realm
@@ -250,6 +272,7 @@ function Store.GetCharacterProfile()
             firstSeen = now,
             lastSeen = now,
             chronicle = {},
+            deeds = {},
             data = Store.CreateEmptyBucket(),
         }
         db.characters[key] = profile
@@ -260,6 +283,7 @@ function Store.GetCharacterProfile()
         if level and level > 0 then profile.level = level end
         profile.lastSeen = now
         if type(profile.chronicle) ~= "table" then profile.chronicle = {} end
+        if type(profile.deeds) ~= "table" then profile.deeds = {} end
         profile.data = ensureBucket(profile.data)
     end
     return profile

@@ -59,6 +59,11 @@ function Commands.Handle(msg)
         else
             Commands.Print("Requested /played and checked WoW stats (already up to date).")
         end
+    elseif trimmed == "toasts" then
+        local nextVal = not (ns.Store.GetSettings().showDeedToasts ~= false)
+        ns.Store.GetSettings().showDeedToasts = nextVal
+        ns.UI.Refresh()
+        Commands.Print(nextVal and "Deed unlock banners enabled." or "Deed unlock banners muted.")
     elseif trimmed == "minimap" then
         local nextShown = not (ns.Store.GetSettings().showMinimapButton ~= false)
         ns.MinimapButton.SetShown(nextShown)
@@ -82,6 +87,7 @@ function Commands.Handle(msg)
         Commands.Print("  /scriv note <text> — Pen a custom entry into your Chronicle")
         Commands.Print("  /scriv reset — Reset current session stats")
         Commands.Print("  /scriv seed — Sync lifetime stats from WoW")
+        Commands.Print("  /scriv toasts — Toggle Deed unlock toast banners")
         Commands.Print("  /scriv minimap — Toggle the minimap button")
     else
         Commands.Print("Unknown command. Try /scriv help.")

@@ -114,6 +114,7 @@ local function loadScrivener()
     local files = {
         "addons/Scrivener/src/Catalog.lua",
         "addons/Scrivener/src/Store.lua",
+        "addons/Scrivener/src/Deeds.lua",
         "addons/Scrivener/src/Seeder.lua",
         "addons/Scrivener/src/Tracker.lua",
         "addons/Scrivener/src/Commands.lua",
@@ -831,7 +832,8 @@ return function(T)
                 ns.Tracker.OnEvent("PLAYER_DEAD")
 
                 local entries = ns.Store.GetChronicleForScope("character")
-                T.assertEqual(#entries, 4) -- boss, epic loot (not green), level-up, death
+                -- boss, epic loot (not green), level-up, death (Challenger now requires 5 bosses)
+                T.assertEqual(#entries, 4)
                 T.assertEqual(entries[1].kind, "death")
                 T.assertEqual(entries[2].kind, "level")
                 T.assertEqual(entries[3].kind, "loot")
@@ -847,6 +849,92 @@ return function(T)
                 T.assertEqual(#entries, 1)
                 T.assertEqual(entries[1].kind, "note")
                 T.assertEqual(entries[1].text, "Met a friendly Tauren in Thunder Bluff")
+            end,
+        },
+    })
+
+    T.suite("Scrivener Deeds & Milestones", {
+        {
+            name = "silently unlocks seeded deeds without chronicle spam and unlocks live deeds with chronicle entry",
+            fn = function()
+                local ns = loadScrivener()
+                local toasts = {}
+                ns.Deeds.ShowToast = function(line, tier, scope)
+                    toasts[#toasts + 1] = { line = line.id, tier = tier.id, scope = scope }
+                end
+
+                -- Seed 300 jumps silently (unlocks Bronze Grasshopper at 250 on both character & account, 0 toasts, 0 chronicle entries)
+                ns.Store.SeedCounter("jumps_total", 300)
+                local silentUnlocked = ns.Deeds.Evaluate({ silent = true })
+                T.assertEqual(#silentUnlocked, 2) -- character + account
+                T.assertEqual(#toasts, 0)
+                T.assertEqual(#ns.Store.GetChronicleForScope("character"), 0)
+
+                -- Live jumps push past 2,500 -> Silver Cloudhopper unlocks with toast + Chronicle entry
+                ns.Store.Increment("jumps_total", 2200)
+                local liveUnlocked = ns.Deeds.Evaluate()
+                T.assertEqual(#liveUnlocked, 2) -- character + account
+                T.assertEqual(#toasts, 2)
+                local chron = ns.Store.GetChronicleForScope("character")
+                T.assertEqual(#chron, 1)
+                T.assertEqual(chron[1].kind, "deed")
+                T.assertContains(chron[1].text, "Cloudhopper")
+
+                -- Re-evaluating does not duplicate unlocks or toasts
+                local repeatUnlocked = ns.Deeds.Evaluate()
+                T.assertEqual(#repeatUnlocked, 0)
+                T.assertEqual(#toasts, 2)
+            end,
+        },
+        {
+            name = "computes deed progress, account-wide unlocks, and /scriv toasts toggle",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Deeds.ShowToast = function() end
+
+                ScrivenerDB.characters["Alt-Camelot"] = {
+                    name = "Alt",
+                    realm = "Camelot",
+                    firstSeen = 10,
+                    lastSeen = 20,
+                    deeds = {},
+                    chronicle = {},
+                    data = {
+                        counters = { jumps_total = 150 },
+                        records = {},
+                        zones = {},
+                        xpByZone = {},
+                        dungeons = {},
+                        dungeonTime = {},
+                        dungeonXp = {},
+                        spells = {},
+                        emotes = {},
+                        levelSplits = {},
+                    },
+                }
+
+                ns.Store.Increment("jumps_total", 125)
+                ns.Deeds.Evaluate()
+
+                -- Character has 125/250 (0 unlocked, 0.5 progress); Account has 275/250 (Bronze unlocked + Chronicle entry!)
+                local charList, charUnlocked, total = ns.Deeds.GetProgressList("character")
+                local acctList, acctUnlocked = ns.Deeds.GetProgressList("account")
+                T.assertEqual(total, ns.Deeds.GetTotalDeedCount())
+                T.assertEqual(charUnlocked, 0)
+                T.assertEqual(acctUnlocked, 1)
+                T.assertEqual(charList[1].progressRatio, 0.5)
+                T.assertEqual(acctList[1].highestTier.title, "Grasshopper")
+                T.assertEqual(acctList[1].nextTier.title, "Cloudhopper")
+                local chron = ns.Store.GetChronicleForScope("character")
+                T.assertEqual(#chron, 1)
+                T.assertContains(chron[1].text, "Account Deed")
+
+                -- /scriv toasts toggles showDeedToasts
+                T.assertTrue(ns.Store.GetSettings().showDeedToasts)
+                ns.Commands.Handle("toasts")
+                T.assertFalse(ns.Store.GetSettings().showDeedToasts)
+                ns.Commands.Handle("toasts")
+                T.assertTrue(ns.Store.GetSettings().showDeedToasts)
             end,
         },
     })

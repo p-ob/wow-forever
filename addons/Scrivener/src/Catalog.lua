@@ -8,6 +8,7 @@ ns.Catalog = Catalog
 
 Catalog.CATEGORIES = {
     { id = "highlights", label = "Highlights" },
+    { id = "deeds", label = "Deeds" },
     { id = "chronicle", label = "Chronicle" },
     { id = "roster", label = "Roster" },
     { id = "movement", label = "Movement" },

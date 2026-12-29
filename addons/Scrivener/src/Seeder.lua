@@ -11,7 +11,7 @@ ns.Seeder = Seeder
 local STATISTIC_MAP = {
     { id = 60, key = "deaths_total", kind = "number" },
     { id = 1197, key = "kills_total", kind = "number" },
-    { id = 107, key = "critters_killed", kind = "number" },
+    { id = 108, key = "critters_killed", kind = "number" },
     { id = 98, key = "quests_completed", kind = "number" },
     { id = 94, key = "quests_abandoned", kind = "number" },
     { id = 349, key = "flight_paths_taken", kind = "number" },
@@ -177,6 +177,9 @@ function Seeder.SeedFromWoW(force)
         pcall(RequestTimePlayed)
     end
 
+    if seededCount > 0 and ns.Deeds then
+        ns.Deeds.Evaluate({ silent = true })
+    end
     if seededCount > 0 and ns.UI and ns.UI.IsShown and ns.UI.IsShown() then
         ns.UI.Refresh()
     end
