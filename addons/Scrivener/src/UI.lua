@@ -7,16 +7,68 @@ local UI = {}
 ns.UI = UI
 
 local FRAME_NAME = "ScrivenerMainFrame"
-local FRAME_W = 640
-local FRAME_H = 520
+local FRAME_W = 620
+local FRAME_H = 500
 local HEADER_H = 34
 local TOOLBAR_H = 34
-local CATBAR_H = 28
 local FOOTER_H = 32
+local SIDEBAR_W = 148
 local ROW_H = 24
 local CARD_H = 56
 local DEED_H = 52
 local CARD_GAP = 8
+
+local CHAPTERS = {
+    {
+        id = "highlights",
+        title = "Highlights",
+        desc = "Headline totals, Chronicle Notes, and top hangouts.",
+        icon = "Interface\\AddOns\\Scrivener\\icon.tga",
+        crop = false,
+    },
+    {
+        id = "ledger",
+        title = "Career Ledger",
+        desc = "Detailed stats across Movement, Combat, Economy, and World.",
+        icon = "Interface\\Icons\\INV_Misc_Note_01",
+        crop = true,
+    },
+    {
+        id = "deeds",
+        title = "Deeds & Milestones",
+        desc = "Tiered Bronze, Silver, Gold, and Mythic wax-seal achievements.",
+        icon = "Interface\\Icons\\INV_Crown_01",
+        crop = true,
+    },
+    {
+        id = "chronicle",
+        title = "The Chronicle",
+        desc = "Auto-recorded adventure timeline and personal notes.",
+        icon = "Interface\\Icons\\INV_Misc_Book_09",
+        crop = true,
+    },
+    {
+        id = "roster",
+        title = "Alts Roster",
+        desc = "Side-by-side leaderboard of all your tracked characters.",
+        icon = "Interface\\Icons\\INV_Helmet_03",
+        crop = true,
+    },
+}
+
+local LEDGER_CATEGORIES = {
+    { id = "movement", label = "Movement & Habits" },
+    { id = "combat", label = "Combat & Survival" },
+    { id = "economy", label = "Economy & Loot" },
+    { id = "world", label = "World & Quests" },
+}
+
+local LEDGER_CAT_SET = {
+    movement = true,
+    combat = true,
+    economy = true,
+    world = true,
+}
 
 local CHRONICLE_KIND_COLORS = {
     level = { 1.00, 0.84, 0.28, 1.0 },
@@ -61,8 +113,12 @@ local mainFrame = nil
 local headerBar = nil
 ---@type table<string, POBUITabButton>
 local scopeButtons = {}
----@type table<string, POBUITabButton>
-local categoryButtons = {}
+---@type table<string, POBUIStyledButton>
+local chapterButtons = {}
+---@type Frame?
+local ledgerSidebar = nil
+---@type table<string, POBUIStyledButton>
+local sidebarButtons = {}
 ---@type POBUISearchBox?
 local searchBox = nil
 ---@type ScrollFrame?
@@ -71,6 +127,8 @@ local scrollFrame = nil
 local scrollChild = nil
 ---@type (fun(contentHeight: number): number)?
 local updateScrollHeight = nil
+---@type string
+local lastLedgerCategory = "movement"
 ---@type POBUIPromptDialog?
 local noteDialog = nil
 ---@type POBUIStyledButton?
@@ -527,11 +585,34 @@ local function renderXpMapSection(y, title, entries, headerIdx, rowIdx)
     return y, headerIdx, rowIdx
 end
 
+---@param category ScrivenerCategoryId
+---@return string
+local function getChapterForCategory(category)
+    if LEDGER_CAT_SET[category] then
+        return "ledger"
+    end
+    return category
+end
+
 local function updateHeaderSummary()
-    if not headerBar or not headerBar._summary then
+    if not headerBar then
         return
     end
     local settings = ns.Store.GetSettings()
+    local chapterId = getChapterForCategory(settings.activeCategory)
+    local chapterTitle = "Highlights"
+    for i = 1, #CHAPTERS do
+        if CHAPTERS[i].id == chapterId then
+            chapterTitle = CHAPTERS[i].title
+            break
+        end
+    end
+    if headerBar._title then
+        headerBar._title:SetText("Scrivener  —  " .. chapterTitle)
+    end
+    if not headerBar._summary then
+        return
+    end
     local scope = settings.activeScope
     if scope == "session" then
         headerBar._summary:SetText("Session Ledger")
@@ -542,6 +623,24 @@ local function updateHeaderSummary()
         local profile = ns.Store.GetCharacterProfile()
         headerBar._summary:SetText(string.format("%s-%s", profile.name, profile.realm))
     end
+end
+
+---@param showSidebar boolean
+local function updatePaneLayout(showSidebar)
+    if not mainFrame or not scrollFrame or not scrollChild then
+        return
+    end
+    local topInset = HEADER_H + TOOLBAR_H + 14
+    local bottomInset = FOOTER_H + 10
+    local leftInset = showSidebar and (12 + SIDEBAR_W + 10) or 12
+    if ledgerSidebar then
+        ledgerSidebar:SetShown(showSidebar)
+    end
+    scrollFrame:ClearAllPoints()
+    scrollFrame:SetPoint("TOPLEFT", mainFrame, "TOPLEFT", leftInset, -topInset)
+    scrollFrame:SetPoint("BOTTOMRIGHT", mainFrame, "BOTTOMRIGHT", -24, bottomInset)
+    local childW = FRAME_W - leftInset - 28
+    scrollChild:SetWidth(childW)
 end
 
 local function renderContent()
@@ -562,17 +661,23 @@ local function renderContent()
     local settings = ns.Store.GetSettings()
     local scope = settings.activeScope
     local category = settings.activeCategory
+    if LEDGER_CAT_SET[category] then
+        lastLedgerCategory = category
+    end
     local bucket = ns.Store.GetBucketForScope(scope)
 
-    local contentW = POBUI.Widgets.GetMeasuredWidth(scrollChild, FRAME_W - 44)
+    local query = string.lower(string.gsub(searchQuery or "", "^%s*(.-)%s*$", "%1"))
+    local showSidebar = LEDGER_CAT_SET[category] == true and query == ""
+    updatePaneLayout(showSidebar)
+
+    local fallbackW = showSidebar and (FRAME_W - SIDEBAR_W - 50) or (FRAME_W - 40)
+    local contentW = POBUI.Widgets.GetMeasuredWidth(scrollChild, fallbackW)
     local y = 4
     local rowIdx = 1
     local headerIdx = 1
     local cardIdx = 1
     local factIdx = 1
     local deedIdx = 1
-
-    local query = string.lower(string.gsub(searchQuery or "", "^%s*(.-)%s*$", "%1"))
 
     if category == "deeds" and ns.Deeds then
         local list, unlockedTotal, totalCount = ns.Deeds.GetProgressList(scope)
@@ -944,11 +1049,35 @@ end
 
 local function updateTabHighlights()
     local settings = ns.Store.GetSettings()
+    local Theme = POBUI.Theme
+    local W = POBUI.Widgets
+
     for id, btn in pairs(scopeButtons) do
-        POBUI.Widgets.SetTabActive(btn, id == settings.activeScope)
+        W.SetTabActive(btn, id == settings.activeScope)
     end
-    for id, btn in pairs(categoryButtons) do
-        POBUI.Widgets.SetTabActive(btn, id == settings.activeCategory)
+
+    local activeChapter = getChapterForCategory(settings.activeCategory)
+    for id, btn in pairs(chapterButtons) do
+        local active = (id == activeChapter)
+        btn._isActive = active
+        W.SetColor(btn._bg, active and Theme.TAB_ACTIVE or Theme.PANEL_BG)
+        W.SetBorderColor(btn, active and Theme.BORDER_GOLD or Theme.BORDER_SUBTLE)
+        if btn._accent then
+            btn._accent:SetShown(active)
+        end
+    end
+
+    for id, btn in pairs(sidebarButtons) do
+        local active = (id == settings.activeCategory)
+        btn._isActive = active
+        W.SetColor(btn._bg, active and Theme.TAB_ACTIVE or Theme.ROW_BG)
+        if btn._accent then
+            btn._accent:SetShown(active)
+        end
+        if btn._label then
+            local col = active and Theme.TEXT_GOLD or Theme.TEXT_PARCHMENT
+            btn._label:SetTextColor(col[1], col[2], col[3])
+        end
     end
 end
 
@@ -1035,45 +1164,126 @@ function UI.Init()
     searchBox:SetSize(210, 24)
     searchBox:SetPoint("RIGHT", toolbar, "RIGHT", 0, 0)
 
-    -- Category tab bar
-    local catBar = CreateFrame("Frame", nil, mainFrame)
-    catBar:SetHeight(CATBAR_H)
-    catBar:SetPoint("TOPLEFT", toolbar, "BOTTOMLEFT", 0, -4)
-    catBar:SetPoint("TOPRIGHT", toolbar, "BOTTOMRIGHT", 0, -4)
+    -- Divider line below toolbar
+    local divider = mainFrame:CreateTexture(nil, "ARTWORK")
+    divider:SetHeight(1)
+    divider:SetPoint("TOPLEFT", toolbar, "BOTTOMLEFT", 0, -4)
+    divider:SetPoint("TOPRIGHT", toolbar, "BOTTOMRIGHT", 0, -4)
+    W.SetColor(divider, Theme.DIVIDER)
 
-    local catWidths = {
-        highlights = 78,
-        deeds = 62,
-        chronicle = 78,
-        roster = 64,
-        movement = 80,
-        combat = 70,
-        economy = 76,
-        world = 62,
-    }
-    local catX = 0
-    for i = 1, #ns.Catalog.CATEGORIES do
-        local cat = ns.Catalog.CATEGORIES[i]
-        local w = catWidths[cat.id] or 104
-        local btn = W.CreateTabButton(catBar, cat.label, function()
-            ns.Store.GetSettings().activeCategory = cat.id
+    -- WoW Spellbook-style right-edge vertical icon tabs
+    for i = 1, #CHAPTERS do
+        local ch = CHAPTERS[i]
+        ---@type POBUIStyledButton
+        ---@diagnostic disable-next-line: assign-type-mismatch
+        local btn = CreateFrame("Button", nil, mainFrame)
+        btn:SetSize(38, 38)
+        btn:SetPoint("TOPLEFT", mainFrame, "TOPRIGHT", -1, -(42 + (i - 1) * 44))
+        W.StylePanel(btn, Theme.PANEL_BG, Theme.BORDER_SUBTLE)
+
+        local accent = btn:CreateTexture(nil, "OVERLAY")
+        accent:SetWidth(3)
+        accent:SetPoint("TOPRIGHT", btn, "TOPRIGHT", -1, -1)
+        accent:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", -1, 1)
+        W.SetColor(accent, Theme.ACCENT)
+        accent:Hide()
+        btn._accent = accent
+
+        local icon = btn:CreateTexture(nil, "ARTWORK")
+        icon:SetSize(24, 24)
+        icon:SetPoint("CENTER", btn, "CENTER", 0, 0)
+        icon:SetTexture(ch.icon)
+        if ch.crop then
+            icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        end
+        btn._icon = icon
+
+        btn:SetScript("OnEnter", function(self)
+            if not self._isActive then
+                W.SetColor(self._bg, Theme.TAB_HOVER)
+            end
+            if GameTooltip then
+                GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                GameTooltip:SetText(ch.title, 1, 0.85, 0.35)
+                GameTooltip:AddLine(ch.desc, 0.85, 0.88, 0.92, true)
+                GameTooltip:Show()
+            end
+        end)
+        btn:SetScript("OnLeave", function(self)
+            W.SetColor(self._bg, self._isActive and Theme.TAB_ACTIVE or Theme.PANEL_BG)
+            if GameTooltip then
+                GameTooltip:Hide()
+            end
+        end)
+        btn:SetScript("OnClick", function()
+            if ch.id == "ledger" then
+                ns.Store.GetSettings().activeCategory = lastLedgerCategory or "movement"
+            else
+                ns.Store.GetSettings().activeCategory = ch.id
+            end
             if searchBox and searchQuery ~= "" then
                 searchQuery = ""
                 searchBox:Clear()
             end
             UI.Refresh()
-        end, { width = w, height = 24 })
-        btn:SetPoint("LEFT", catBar, "LEFT", catX, 0)
-        categoryButtons[cat.id] = btn
-        catX = catX + w + 2
+        end)
+        chapterButtons[ch.id] = btn
     end
 
-    -- Divider line below category tabs
-    local divider = mainFrame:CreateTexture(nil, "ARTWORK")
-    divider:SetHeight(1)
-    divider:SetPoint("TOPLEFT", catBar, "BOTTOMLEFT", 0, -2)
-    divider:SetPoint("TOPRIGHT", catBar, "BOTTOMRIGHT", 0, -2)
-    W.SetColor(divider, Theme.DIVIDER)
+    -- Left sidebar for Career Ledger stat categories
+    local topInset = HEADER_H + TOOLBAR_H + 14
+    local bottomInset = FOOTER_H + 10
+    ledgerSidebar = CreateFrame("Frame", nil, mainFrame)
+    ledgerSidebar:SetWidth(SIDEBAR_W)
+    ledgerSidebar:SetPoint("TOPLEFT", mainFrame, "TOPLEFT", 12, -topInset)
+    ledgerSidebar:SetPoint("BOTTOMLEFT", mainFrame, "BOTTOMLEFT", 12, bottomInset)
+    W.StylePanel(ledgerSidebar, Theme.CONTROL_BG, Theme.BORDER_SUBTLE)
+
+    for i = 1, #LEDGER_CATEGORIES do
+        local cat = LEDGER_CATEGORIES[i]
+        ---@type POBUIStyledButton
+        ---@diagnostic disable-next-line: assign-type-mismatch
+        local sbtn = CreateFrame("Button", nil, ledgerSidebar)
+        sbtn:SetHeight(28)
+        sbtn:SetPoint("TOPLEFT", ledgerSidebar, "TOPLEFT", 4, -(6 + (i - 1) * 32))
+        sbtn:SetPoint("TOPRIGHT", ledgerSidebar, "TOPRIGHT", -4, -(6 + (i - 1) * 32))
+
+        local bg = sbtn:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints(sbtn)
+        W.SetColor(bg, Theme.ROW_BG)
+        sbtn._bg = bg
+
+        local accent = sbtn:CreateTexture(nil, "ARTWORK")
+        accent:SetWidth(3)
+        accent:SetPoint("TOPLEFT", sbtn, "TOPLEFT", 0, 0)
+        accent:SetPoint("BOTTOMLEFT", sbtn, "BOTTOMLEFT", 0, 0)
+        W.SetColor(accent, Theme.ACCENT)
+        accent:Hide()
+        sbtn._accent = accent
+
+        local lbl = sbtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        lbl:SetPoint("LEFT", sbtn, "LEFT", 10, 0)
+        lbl:SetPoint("RIGHT", sbtn, "RIGHT", -6, 0)
+        lbl:SetJustifyH("LEFT")
+        lbl:SetText(cat.label)
+        sbtn._label = lbl
+
+        sbtn:SetScript("OnEnter", function(self)
+            if not self._isActive then
+                W.SetColor(self._bg, Theme.ROW_SIDEBAR_HOVER)
+            end
+        end)
+        sbtn:SetScript("OnLeave", function(self)
+            W.SetColor(self._bg, self._isActive and Theme.TAB_ACTIVE or Theme.ROW_BG)
+        end)
+        sbtn:SetScript("OnClick", function()
+            lastLedgerCategory = cat.id
+            ns.Store.GetSettings().activeCategory = cat.id
+            UI.Refresh()
+        end)
+        sidebarButtons[cat.id] = sbtn
+    end
+    ledgerSidebar:Hide()
 
     -- Footer bar
     local footer = CreateFrame("Frame", nil, mainFrame)
@@ -1095,8 +1305,6 @@ function UI.Init()
     resetBtn:SetPoint("RIGHT", footer, "RIGHT", 0, 0)
 
     -- Scrollable content pane
-    local topInset = HEADER_H + TOOLBAR_H + CATBAR_H + 18
-    local bottomInset = FOOTER_H + 10
     scrollFrame, scrollChild, _, updateScrollHeight = W.CreateScrollPane(mainFrame, {
         left = 12,
         top = -topInset,
