@@ -18,6 +18,11 @@ local function loadScrivener()
     _G.UnitClassification = function() return "normal" end
     _G.UnitCreatureType = function() return "Humanoid" end
     _G.IsInInstance = function() return false, "none" end
+    _G.IsBagOpen = function() return false end
+    _G.WorldMapFrame = {
+        shown = false,
+        IsShown = function(self) return self.shown end,
+    }
     _G.GetTime = function() return 100 end
     _G.UnitHealth = function() return 1000 end
     _G.UnitHealthMax = function() return 1000 end
@@ -47,7 +52,8 @@ local function loadScrivener()
             local map = {
                 [8690] = "Hearthstone",
                 [635] = "Holy Light",
-                [2366] = "Herb Gathering",
+                [2366] = "Herbalism",
+                [1235236] = "Herb Gathering",
                 [2575] = "Mining",
                 [8613] = "Skinning",
                 [13262] = "Disenchant",
@@ -56,9 +62,17 @@ local function loadScrivener()
                 [433] = "Food",
                 [430] = "Drink",
                 [439] = "Healing Potion",
-                [746] = "Linen Bandage",
+                [746] = "First Aid",
+                [3275] = "Linen Bandage",
+                [2329] = "Elixir of Lion's Strength",
             }
             return map[id]
+        end,
+        GetSpellTradeSkillLink = function(id)
+            if id == 3275 or id == 2329 then
+                return "|cffffd000|Henchant:" .. id .. "|h[Recipe]|h|r"
+            end
+            return nil
         end,
     }
     local pendingTimers = {}
@@ -295,6 +309,13 @@ return function(T)
                 _G.IsFalling = function() return false end
                 ns.Tracker.OnJump()
 
+                -- Walked off a ledge (already falling before spacebar) -> ignored
+                _G.IsFalling = function() return true end
+                stepFrame()
+                ns.Tracker.OnJump()
+                _G.IsFalling = function() return false end
+                stepFrame()
+
                 -- Real jump #1 + mid-air spam -> counts once
                 _G.IsFalling = function() return true end
                 ns.Tracker.OnJump()
@@ -485,8 +506,9 @@ return function(T)
                 local ns = loadScrivener()
                 ns.Tracker.Init()
 
-                -- Professions & gathering
-                ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c1", 2366) -- Herb Gathering
+                -- Professions & gathering (both Herbalism 2366 and Herb Gathering 1235236)
+                ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c1", 2366) -- Herbalism
+                ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c1b", 1235236) -- Herb Gathering
                 ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c2", 2575) -- Mining
                 ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c3", 8613) -- Skinning
                 ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c4", 13262) -- Disenchant
@@ -496,11 +518,13 @@ return function(T)
                 ns.Tracker.OnEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player", "c6", 7620)
                 ns.Tracker.OnEvent("CHAT_MSG_LOOT", "You create: |cffffffff|Hitem:2589::::::::24:::::|h[Linen Bandage]|h|rx3.")
 
-                -- Consumables
+                -- Consumables vs crafting recipes (recipes must NOT count as consumables!)
                 ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c7", 433) -- Food
                 ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c8", 430) -- Drink
                 ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c9", 439) -- Healing Potion
-                ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c10", 746) -- Linen Bandage
+                ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c10", 746) -- First Aid (actual bandage use)
+                ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c11", 3275) -- Linen Bandage recipe -> ignored
+                ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c12", 2329) -- Elixir recipe -> ignored
 
                 -- Bosses, elites, critters, kill streak, resurrection
                 ns.Tracker.OnEvent("ENCOUNTER_END", 1, "Edwin VanCleef", 1, 5, 1)
@@ -532,12 +556,21 @@ return function(T)
                 ns.Tracker.OnEvent("AUCTION_HOUSE_AUCTION_CREATED", 1)
                 ns.Tracker.OnEvent("PLAYER_EQUIPMENT_CHANGED", 1, true)
                 ns.Tracker.OnEvent("SCREENSHOT_SUCCEEDED")
-                ns.Tracker.OnOpenBags()
-                ns.Tracker.OnOpenMap()
+
+                -- Bags & Map open/close transitions: only hidden -> shown counts
+                _G.IsBagOpen = function(i) return i == 0 end
+                ns.Tracker.OnOpenBags() -- hidden -> shown (counts)
+                _G.IsBagOpen = function() return false end
+                ns.Tracker.OnOpenBags() -- shown -> hidden (ignored)
+
+                _G.WorldMapFrame.shown = true
+                ns.Tracker.OnOpenMap() -- shown (counts)
+                _G.WorldMapFrame.shown = false
+                ns.Tracker.OnOpenMap() -- closed (ignored)
 
                 local b = ns.Store.GetBucketForScope("character")
                 local c = b.counters
-                T.assertEqual(c.herbs_gathered, 1)
+                T.assertEqual(c.herbs_gathered, 2)
                 T.assertEqual(c.ore_mined, 1)
                 T.assertEqual(c.beasts_skinned, 1)
                 T.assertEqual(c.items_disenchanted, 1)
@@ -564,6 +597,47 @@ return function(T)
                 T.assertEqual(c.screenshots_taken, 1)
                 T.assertEqual(c.bags_opened, 1)
                 T.assertEqual(c.map_opened, 1)
+            end,
+        },
+        {
+            name = "persists kill streak and level time across reloads, tracks live PvP HKs, and separates initial login from reload",
+            fn = function()
+                local ns = loadScrivener()
+                local hks = 10
+                _G.GetPVPLifetimeStats = function() return hks, 2 end
+                ns.Tracker.Init()
+
+                -- Initial login counts once; reload does not increment logins
+                ns.Tracker.OnEvent("PLAYER_ENTERING_WORLD", true, false)
+                ns.Tracker.OnEvent("PLAYER_ENTERING_WORLD", false, true)
+                T.assertEqual(ns.Store.GetBucketForScope("character").counters.logins, 1)
+
+                -- Live PvP HK updates both session and character
+                hks = 13
+                ns.Tracker.OnEvent("PLAYER_PVP_KILLS_CHANGED", "player")
+                T.assertEqual(ns.Store.GetBucketForScope("session").counters.pvp_honorable_kills, 3)
+                T.assertEqual(ns.Store.GetBucketForScope("character").counters.pvp_honorable_kills, 13)
+
+                -- Kill streak + seeded level time persist across reload without inflating session
+                ns.Seeder.OnTimePlayed(5000, 1200)
+                ns.Tracker.OnTick(60)
+                ns.Tracker.OnEvent("PARTY_KILL", "Player-1-000001", "Creature-0-1")
+                ns.Tracker.OnEvent("PARTY_KILL", "Player-1-000001", "Creature-0-2")
+
+                -- Simulate reload
+                ns.Tracker.Shutdown()
+                ns.Store.ResetSession()
+                ns.Tracker.Init()
+                ns.Tracker.OnEvent("PARTY_KILL", "Player-1-000001", "Creature-0-3")
+                ns.Tracker.OnTick(30)
+                ns.Tracker.OnEvent("PLAYER_LEVEL_UP", 25)
+
+                local charB = ns.Store.GetBucketForScope("character")
+                local sessB = ns.Store.GetBucketForScope("session")
+                T.assertEqual(charB.records.longest_kill_streak, 3)
+                T.assertEqual(sessB.records.longest_kill_streak, 1)
+                T.assertEqual(charB.levelSplits["Level 24"], 1290)
+                T.assertEqual(sessB.levelSplits["Level 24"], 30)
             end,
         },
         {

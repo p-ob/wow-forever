@@ -89,9 +89,14 @@ function Seeder.OnTimePlayed(totalSeconds, levelSeconds)
         end
     end
     if not isSecret(levelSeconds) and type(levelSeconds) == "number" and levelSeconds > 0 then
+        local secs = math.floor(levelSeconds)
+        local profile = ns.Store.GetCharacterProfile()
+        if secs > (profile.currentLevelElapsed or 0) then
+            profile.currentLevelElapsed = secs
+        end
         local st = ns.Tracker and ns.Tracker.GetState and ns.Tracker.GetState()
-        if st and levelSeconds > (st.levelElapsed or 0) then
-            st.levelElapsed = math.floor(levelSeconds)
+        if st and secs > (st.levelElapsed or 0) then
+            st.levelElapsed = secs
         end
     end
 end
@@ -101,6 +106,13 @@ end
 function Seeder.SeedFromWoW(force)
     local profile = ns.Store.GetCharacterProfile()
     if profile.seededFromWoW and not force then
+        -- Still keep lifetime PvP Honorable Kills in sync across logins
+        if type(GetPVPLifetimeStats) == "function" then
+            local ok, hks = pcall(GetPVPLifetimeStats)
+            if ok and not isSecret(hks) and type(hks) == "number" and hks > 0 then
+                ns.Store.SeedCounter("pvp_honorable_kills", math.floor(hks))
+            end
+        end
         return 0
     end
 

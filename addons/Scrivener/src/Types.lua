@@ -35,6 +35,9 @@
 ---@field firstSeen number
 ---@field lastSeen number
 ---@field seededFromWoW? boolean
+---@field currentLevelElapsed? number
+---@field currentKillStreak? number
+---@field currentDeathlessElapsed? number
 ---@field data ScrivenerBucket
 
 ---@class ScrivenerWindowPos
@@ -83,7 +86,11 @@
 ---@field SeedCounter fun(key: string, value: number): boolean
 ---@field SeedRecord fun(key: string, value: number): boolean
 ---@field RecordMax fun(key: string, value: number)
+---@field RecordCharacterMax fun(key: string, value: number)
+---@field RecordSessionMax fun(key: string, value: number)
 ---@field IncrementMap fun(mapName: "zones"|"dungeons"|"spells"|"emotes"|"levelSplits", entryKey: string, amount?: number)
+---@field IncrementCharacterMap fun(mapName: "zones"|"dungeons"|"spells"|"emotes"|"levelSplits", entryKey: string, amount?: number)
+---@field IncrementSessionMap fun(mapName: "zones"|"dungeons"|"spells"|"emotes"|"levelSplits", entryKey: string, amount?: number)
 ---@field GetStatValue fun(bucket: ScrivenerBucket, statDef: ScrivenerStatDef): number
 ---@field ResetSession fun()
 ---@field GetCharacterCount fun(): integer

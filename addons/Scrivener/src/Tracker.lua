@@ -14,6 +14,7 @@ local TRACKED_EVENTS = {
     "PLAYER_UNGHOST",
     "UNIT_HEALTH",
     "PARTY_KILL",
+    "PLAYER_PVP_KILLS_CHANGED",
     "ENCOUNTER_END",
     "UNIT_SPELLCAST_SUCCEEDED",
     "UNIT_SPELLCAST_CHANNEL_START",
@@ -66,18 +67,24 @@ local state = {
     combatElapsed = 0,
     dippedLowHp = false,
     deathlessElapsed = 0,
+    sessionDeathlessElapsed = 0,
     killStreak = 0,
+    sessionKillStreak = 0,
     wasDead = false,
     atMerchant = false,
     isFishing = false,
     fishingEndedAt = 0,
+    bagsWereOpen = false,
     lastBagsOpenAt = -1,
     lastMoney = nil,
+    lastHonorableKills = nil,
     lastZone = nil,
     lastInstance = nil,
     currentLevel = nil,
     levelElapsed = 0,
+    sessionLevelElapsed = 0,
     questTurnedInIds = {},
+    wasFalling = false,
     airborneJumpCounted = false,
 }
 
@@ -156,16 +163,33 @@ local function refreshUIIfOpen()
     end
 end
 
-local function watchForLanding()
-    if not eventFrame or type(eventFrame.SetScript) ~= "function" then
-        return
-    end
-    eventFrame:SetScript("OnUpdate", function(self)
-        if not state.airborneJumpCounted or not safeBool(IsFalling) then
-            state.airborneJumpCounted = false
-            self:SetScript("OnUpdate", nil)
+---@return boolean
+local function areAnyBagsOpen()
+    if type(IsBagOpen) == "function" then
+        for i = 0, 4 do
+            if safeBool(IsBagOpen, i) then
+                return true
+            end
         end
-    end)
+        return false
+    end
+    local combined = _G["ContainerFrameCombinedBags"]
+    if combined and type(combined.IsShown) == "function" and combined:IsShown() then
+        return true
+    end
+    local bag1 = _G["ContainerFrame1"]
+    if bag1 and type(bag1.IsShown) == "function" and bag1:IsShown() then
+        return true
+    end
+    return false
+end
+
+local function updateGroundState()
+    local falling = safeBool(IsFalling)
+    if not falling then
+        state.airborneJumpCounted = false
+    end
+    state.wasFalling = falling
 end
 
 function Tracker.OnJump()
@@ -176,21 +200,23 @@ function Tracker.OnJump()
         return
     end
 
-    -- Clear airborne lock if the player has already landed
-    if state.airborneJumpCounted and not safeBool(IsFalling) then
+    local nowFalling = safeBool(IsFalling)
+    if not nowFalling then
         state.airborneJumpCounted = false
+        state.wasFalling = false
+        -- Player did not leave the ground (e.g. rooted or stunned)
+        if type(IsFalling) == "function" then
+            return
+        end
     end
 
-    -- Ignore mid-air spacebar spam and presses that didn't leave the ground (stunned/rooted)
-    if state.airborneJumpCounted then
-        return
-    end
-    if type(IsFalling) == "function" and not safeBool(IsFalling) then
+    -- Ignore if already airborne before this input (walked off a ledge or mid-air spam)
+    if state.wasFalling or state.airborneJumpCounted then
         return
     end
 
+    state.wasFalling = true
     state.airborneJumpCounted = true
-    watchForLanding()
 
     ns.Store.Increment("jumps_total", 1)
     if safeBool(IsResting) then
@@ -240,6 +266,12 @@ function Tracker.OnTakeTaxi()
 end
 
 function Tracker.OnOpenBags()
+    local isOpen = areAnyBagsOpen()
+    local wasOpen = state.bagsWereOpen
+    state.bagsWereOpen = isOpen
+    if not isOpen or wasOpen then
+        return
+    end
     local now = safeNumber(GetTime) or 0
     if now > 0 and (now - state.lastBagsOpenAt) < 0.05 then
         return
@@ -250,6 +282,10 @@ function Tracker.OnOpenBags()
 end
 
 function Tracker.OnOpenMap()
+    local mapFrame = _G["WorldMapFrame"]
+    if mapFrame and type(mapFrame.IsShown) == "function" and not mapFrame:IsShown() then
+        return
+    end
     ns.Store.Increment("map_opened", 1)
     refreshUIIfOpen()
 end
@@ -323,7 +359,11 @@ local function handleSpellCast(spellId)
     if spellName and spellName ~= "" then
         ns.Store.IncrementMap("spells", spellName, 1)
 
-        if spellName == "Herb Gathering" then
+        local isTradeSkillRecipe = C_Spell
+            and type(C_Spell.GetSpellTradeSkillLink) == "function"
+            and safeString(C_Spell.GetSpellTradeSkillLink, spellId) ~= nil
+
+        if spellName == "Herb Gathering" or spellName == "Herbalism" then
             ns.Store.Increment("herbs_gathered", 1)
         elseif spellName == "Mining" then
             ns.Store.Increment("ore_mined", 1)
@@ -333,19 +373,21 @@ local function handleSpellCast(spellId)
             ns.Store.Increment("items_disenchanted", 1)
         elseif spellName == "Pick Lock" then
             ns.Store.Increment("locks_picked", 1)
-        elseif spellName == "Food" then
-            ns.Store.Increment("food_eaten", 1)
-        elseif spellName == "Drink" then
-            ns.Store.Increment("drinks_drunk", 1)
-        elseif spellName == "Food & Drink" then
-            ns.Store.Increment("food_eaten", 1)
-            ns.Store.Increment("drinks_drunk", 1)
-        elseif string.find(spellName, "Bandage", 1, true) or spellName == "First Aid" then
-            ns.Store.Increment("bandages_used", 1)
-        elseif string.find(spellName, "Potion", 1, true)
-            or string.find(spellName, "Elixir", 1, true)
-            or string.find(spellName, "Flask", 1, true) then
-            ns.Store.Increment("potions_used", 1)
+        elseif not isTradeSkillRecipe then
+            if spellName == "Food" then
+                ns.Store.Increment("food_eaten", 1)
+            elseif spellName == "Drink" then
+                ns.Store.Increment("drinks_drunk", 1)
+            elseif spellName == "Food & Drink" then
+                ns.Store.Increment("food_eaten", 1)
+                ns.Store.Increment("drinks_drunk", 1)
+            elseif spellName == "First Aid" then
+                ns.Store.Increment("bandages_used", 1)
+            elseif string.find(spellName, "Potion", 1, true)
+                or string.find(spellName, "Elixir", 1, true)
+                or string.find(spellName, "Flask", 1, true) then
+                ns.Store.Increment("potions_used", 1)
+            end
         end
     end
 
@@ -413,9 +455,14 @@ function Tracker.OnEvent(event, ...)
     elseif event == "PLAYER_DEAD" then
         ns.Store.Increment("deaths_total", 1)
         state.deathlessElapsed = 0
+        state.sessionDeathlessElapsed = 0
         state.killStreak = 0
+        state.sessionKillStreak = 0
         state.dippedLowHp = false
         state.wasDead = true
+        local profile = ns.Store.GetCharacterProfile()
+        profile.currentKillStreak = 0
+        profile.currentDeathlessElapsed = 0
         refreshUIIfOpen()
     elseif event == "PLAYER_UNGHOST" then
         ns.Store.Increment("resurrections", 1)
@@ -438,7 +485,10 @@ function Tracker.OnEvent(event, ...)
         if not isSecret(attackerGUID) and playerGUID and attackerGUID == playerGUID then
             ns.Store.Increment("kills_total", 1)
             state.killStreak = state.killStreak + 1
-            ns.Store.RecordMax("longest_kill_streak", state.killStreak)
+            state.sessionKillStreak = state.sessionKillStreak + 1
+            ns.Store.GetCharacterProfile().currentKillStreak = state.killStreak
+            ns.Store.RecordCharacterMax("longest_kill_streak", state.killStreak)
+            ns.Store.RecordSessionMax("longest_kill_streak", state.sessionKillStreak)
 
             local curTargetGUID = safeString(UnitGUID, "target")
             if not isSecret(targetGUID) and curTargetGUID and curTargetGUID == targetGUID then
@@ -452,6 +502,19 @@ function Tracker.OnEvent(event, ...)
                 end
             end
             refreshUIIfOpen()
+        end
+    elseif event == "PLAYER_PVP_KILLS_CHANGED" then
+        if type(GetPVPLifetimeStats) == "function" then
+            local ok, hks = pcall(GetPVPLifetimeStats)
+            if ok and not isSecret(hks) and type(hks) == "number" then
+                local currentHks = math.floor(hks)
+                if state.lastHonorableKills ~= nil and currentHks > state.lastHonorableKills then
+                    ns.Store.Increment("pvp_honorable_kills", currentHks - state.lastHonorableKills)
+                end
+                ns.Store.SeedCounter("pvp_honorable_kills", currentHks)
+                state.lastHonorableKills = currentHks
+                refreshUIIfOpen()
+            end
         end
     elseif event == "ENCOUNTER_END" then
         local _, _, _, _, success = ...
@@ -540,6 +603,11 @@ function Tracker.OnEvent(event, ...)
         end
         checkInstanceTransition()
     elseif event == "PLAYER_ENTERING_WORLD" then
+        local isInitialLogin, isReloadingUi = ...
+        if not isSecret(isInitialLogin) and isInitialLogin == true and not isReloadingUi then
+            ns.Store.Increment("logins", 1)
+            refreshUIIfOpen()
+        end
         checkInstanceTransition()
     elseif event == "SCREENSHOT_SUCCEEDED" then
         ns.Store.Increment("screenshots_taken", 1)
@@ -569,13 +637,21 @@ function Tracker.OnEvent(event, ...)
         ns.Store.Increment("levels_gained", 1)
         if not isSecret(newLevel) and type(newLevel) == "number" then
             local prevLevel = state.currentLevel or (newLevel - 1)
-            if state.levelElapsed > 0 and prevLevel > 0 then
-                ns.Store.IncrementMap("levelSplits", string.format("Level %d", prevLevel), state.levelElapsed)
+            if prevLevel > 0 then
+                local label = string.format("Level %d", prevLevel)
+                if state.levelElapsed > 0 then
+                    ns.Store.IncrementCharacterMap("levelSplits", label, state.levelElapsed)
+                end
+                if state.sessionLevelElapsed > 0 then
+                    ns.Store.IncrementSessionMap("levelSplits", label, state.sessionLevelElapsed)
+                end
             end
             state.currentLevel = newLevel
             state.levelElapsed = 0
+            state.sessionLevelElapsed = 0
             local profile = ns.Store.GetCharacterProfile()
             profile.level = newLevel
+            profile.currentLevelElapsed = 0
         end
         refreshUIIfOpen()
     elseif event == "TIME_PLAYED_MSG" then
@@ -589,8 +665,12 @@ end
 ---@param dt? number
 function Tracker.OnTick(dt)
     local step = (type(dt) == "number" and dt > 0) and dt or 1
+    state.bagsWereOpen = areAnyBagsOpen()
     ns.Store.Increment("time_tracked", step)
     state.levelElapsed = state.levelElapsed + step
+    state.sessionLevelElapsed = state.sessionLevelElapsed + step
+    local profile = ns.Store.GetCharacterProfile()
+    profile.currentLevelElapsed = state.levelElapsed
 
     if state.inCombat then
         state.combatElapsed = state.combatElapsed + step
@@ -603,7 +683,10 @@ function Tracker.OnTick(dt)
         ns.Store.Increment("time_ghost", step)
     else
         state.deathlessElapsed = state.deathlessElapsed + step
-        ns.Store.RecordMax("longest_deathless", state.deathlessElapsed)
+        state.sessionDeathlessElapsed = state.sessionDeathlessElapsed + step
+        profile.currentDeathlessElapsed = state.deathlessElapsed
+        ns.Store.RecordCharacterMax("longest_deathless", state.deathlessElapsed)
+        ns.Store.RecordSessionMax("longest_deathless", state.sessionDeathlessElapsed)
     end
 
     local onTaxi = safeBool(UnitOnTaxi, "player")
@@ -693,29 +776,40 @@ function Tracker.Init()
     end
     initialized = true
 
+    local profile = ns.Store.GetCharacterProfile()
     state.inCombat = safeBool(InCombatLockdown)
     state.combatElapsed = 0
     state.dippedLowHp = false
-    state.deathlessElapsed = 0
-    state.killStreak = 0
+    state.deathlessElapsed = profile.currentDeathlessElapsed or 0
+    state.sessionDeathlessElapsed = 0
+    state.killStreak = profile.currentKillStreak or 0
+    state.sessionKillStreak = 0
     state.wasDead = safeBool(UnitIsDeadOrGhost, "player")
     state.atMerchant = false
     state.isFishing = false
     state.fishingEndedAt = 0
+    state.bagsWereOpen = areAnyBagsOpen()
     state.lastBagsOpenAt = -1
     state.lastMoney = safeNumber(GetMoney)
+    state.lastHonorableKills = nil
+    if type(GetPVPLifetimeStats) == "function" then
+        local ok, hks = pcall(GetPVPLifetimeStats)
+        if ok and not isSecret(hks) and type(hks) == "number" then
+            state.lastHonorableKills = math.floor(hks)
+        end
+    end
     state.lastZone = getCurrentZoneName()
     state.lastInstance = nil
     state.currentLevel = safeNumber(UnitLevel, "player")
-    state.levelElapsed = 0
+    state.levelElapsed = profile.currentLevelElapsed or 0
+    state.sessionLevelElapsed = 0
     state.questTurnedInIds = {}
+    state.wasFalling = safeBool(IsFalling)
     state.airborneJumpCounted = false
 
     if state.lastMoney and state.lastMoney > 0 then
         ns.Store.RecordMax("peak_gold", state.lastMoney)
     end
-
-    ns.Store.Increment("logins", 1)
 
     if not eventFrame and type(CreateFrame) == "function" then
         eventFrame = CreateFrame("Frame")
@@ -725,6 +819,7 @@ function Tracker.Init()
         eventFrame:SetScript("OnEvent", function(_, event, ...)
             Tracker.OnEvent(event, ...)
         end)
+        eventFrame:SetScript("OnUpdate", updateGroundState)
     end
 
     installHooks()

@@ -331,13 +331,9 @@ end
 
 ---@param key string
 ---@param value number
-function Store.RecordMax(key, value)
+function Store.RecordCharacterMax(key, value)
     if type(value) ~= "number" or value <= 0 then
         return
-    end
-    local session = Store.GetSessionBucket()
-    if value > (session.records[key] or 0) then
-        session.records[key] = value
     end
     local charData = Store.GetCharacterProfile().data
     if value > (charData.records[key] or 0) then
@@ -345,10 +341,47 @@ function Store.RecordMax(key, value)
     end
 end
 
+---@param key string
+---@param value number
+function Store.RecordSessionMax(key, value)
+    if type(value) ~= "number" or value <= 0 then
+        return
+    end
+    local session = Store.GetSessionBucket()
+    if value > (session.records[key] or 0) then
+        session.records[key] = value
+    end
+end
+
+---@param key string
+---@param value number
+function Store.RecordMax(key, value)
+    Store.RecordSessionMax(key, value)
+    Store.RecordCharacterMax(key, value)
+end
+
 ---@param mapName "zones"|"dungeons"|"spells"|"emotes"|"levelSplits"
 ---@param entryKey string
 ---@param amount? number
-function Store.IncrementMap(mapName, entryKey, amount)
+function Store.IncrementCharacterMap(mapName, entryKey, amount)
+    if type(entryKey) ~= "string" or entryKey == "" then
+        return
+    end
+    local delta = amount or 1
+    if type(delta) ~= "number" or delta == 0 then
+        return
+    end
+    local charData = Store.GetCharacterProfile().data
+    local cMap = charData[mapName]
+    if type(cMap) == "table" then
+        cMap[entryKey] = (cMap[entryKey] or 0) + delta
+    end
+end
+
+---@param mapName "zones"|"dungeons"|"spells"|"emotes"|"levelSplits"
+---@param entryKey string
+---@param amount? number
+function Store.IncrementSessionMap(mapName, entryKey, amount)
     if type(entryKey) ~= "string" or entryKey == "" then
         return
     end
@@ -361,12 +394,14 @@ function Store.IncrementMap(mapName, entryKey, amount)
     if type(sMap) == "table" then
         sMap[entryKey] = (sMap[entryKey] or 0) + delta
     end
+end
 
-    local charData = Store.GetCharacterProfile().data
-    local cMap = charData[mapName]
-    if type(cMap) == "table" then
-        cMap[entryKey] = (cMap[entryKey] or 0) + delta
-    end
+---@param mapName "zones"|"dungeons"|"spells"|"emotes"|"levelSplits"
+---@param entryKey string
+---@param amount? number
+function Store.IncrementMap(mapName, entryKey, amount)
+    Store.IncrementSessionMap(mapName, entryKey, amount)
+    Store.IncrementCharacterMap(mapName, entryKey, amount)
 end
 
 ---@param bucket ScrivenerBucket
