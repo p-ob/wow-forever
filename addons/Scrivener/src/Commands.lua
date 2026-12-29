@@ -120,6 +120,35 @@ function Commands.Handle(msg)
             Commands.Print(nextMode == "class"
                 and "World Map desire paths colored by character class."
                 or "World Map desire paths colored by traffic heat.")
+        elseif sub == "all" or sub == "30d" or sub == "7d" or sub == "today"
+            or sub == "window all" or sub == "window 30d" or sub == "window 7d" or sub == "window today" then
+            local win = string.gsub(sub, "^window%s+", "")
+            settings.mapTrailWindow = win
+            if ns.MapOverlay and ns.MapOverlay.Refresh then
+                ns.MapOverlay.Refresh()
+            end
+            Commands.Print("World Map trail time window set to " .. win .. ".")
+        elseif string.sub(sub, 1, 7) == "falloff" then
+            local arg = string.gsub(string.sub(sub, 8), "^%s*(.-)%s*$", "%1")
+            if arg == "" then
+                local cur = settings.mapTrailFalloffDays or 0
+                Commands.Print(cur > 0
+                    and string.format("Trail auto-falloff is set to %d days.", cur)
+                    or "Trail auto-falloff is off (keeping all paths).")
+            elseif arg == "off" or arg == "none" or arg == "0" then
+                settings.mapTrailFalloffDays = 0
+                Commands.Print("Trail auto-falloff disabled.")
+            else
+                local days = tonumber(arg)
+                if days and days >= 1 then
+                    local rounded = math.floor(days)
+                    settings.mapTrailFalloffDays = rounded
+                    local pruned = (ns.Trails and ns.Trails.PruneExpired) and ns.Trails.PruneExpired() or 0
+                    Commands.Print(string.format("Trail auto-falloff set to %d days (%d expired path(s) pruned).", rounded, pruned))
+                else
+                    Commands.Print("Usage: /scriv trails falloff <days|off>")
+                end
+            end
         elseif sub == "transit" or sub == "taxi" then
             local nextVal = not (settings.showTransitTrails ~= false)
             settings.showTransitTrails = nextVal
@@ -141,7 +170,7 @@ function Commands.Handle(msg)
             end
             Commands.Print("Cleared this character's saved desire paths.")
         else
-            Commands.Print("Usage: /scriv trails [on|off|session|character|account|both|paths|heat|class|transit|clear [session|character]]")
+            Commands.Print("Usage: /scriv trails [on|off|session|character|account|both|paths|heat|class|all|30d|7d|today|falloff <days|off>|transit|clear [session|character]]")
         end
     elseif string.sub(trimmed, 1, 5) == "note " then
         local rawNote = string.gsub(string.sub(rawTrimmed, 6), "^%s*(.-)%s*$", "%1")

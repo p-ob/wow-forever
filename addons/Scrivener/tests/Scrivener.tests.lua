@@ -1374,5 +1374,225 @@ return function(T)
                 T.assertEqual(#ns.Trails.GetVoyages("character"), 0)
             end,
         },
+        {
+            name = "fades session trails from older to newer and draws sparse directional chevrons",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Trails.Init()
+                _G.GetUnitSpeed = function() return 7 end
+
+                local createdLines = {}
+                local canvas = {
+                    GetWidth = function() return 1000 end,
+                    GetHeight = function() return 600 end,
+                    GetFrameLevel = function() return 10 end,
+                }
+                local origCreateFrame = _G.CreateFrame
+                _G.CreateFrame = function(frameType, name, parent)
+                    local f = origCreateFrame(frameType, name, parent)
+                    f.CreateLine = function(_, _, layer)
+                        local line = {
+                            layer = layer,
+                            shown = false,
+                            thickness = 1,
+                            SetThickness = function(self, t) self.thickness = t end,
+                            SetColorTexture = function(self, r, g, b, a) self.color = { r, g, b, a } end,
+                            SetStartPoint = function(self, _, _, x, y) self.x1, self.y1 = x, y end,
+                            SetEndPoint = function(self, _, _, x, y) self.x2, self.y2 = x, y end,
+                            Show = function(self) self.shown = true end,
+                            Hide = function(self) self.shown = false end,
+                        }
+                        createdLines[#createdLines + 1] = line
+                        return line
+                    end
+                    return f
+                end
+
+                local curX, curY = 0.20, 0.50
+                _G.C_Map = {
+                    GetMapInfo = function(id) return { mapID = id, mapType = 3, name = "Elwynn Forest" } end,
+                    GetBestMapForUnit = function() return 1429 end,
+                    GetPlayerMapPosition = function()
+                        return { GetXY = function() return curX, curY end }
+                    end,
+                }
+                _G.WorldMapFrame = {
+                    shown = true,
+                    IsShown = function(self) return self.shown end,
+                    GetMapID = function() return 1429 end,
+                    GetCanvas = function() return canvas end,
+                    GetFrameLevel = function() return 10 end,
+                    ScrollContainer = { GetCanvasScale = function() return 1 end },
+                    AddDataProvider = function(self, p) self._provider = p end,
+                }
+
+                ns.Store.GetSettings().mapTrailScope = "session"
+                ns.MapOverlay.Init()
+
+                -- Record 6 points spanning 0.20 -> 0.40 (200px wide -> 5 segments + multiple chevrons)
+                for step = 0, 5 do
+                    curX = 0.20 + step * 0.04
+                    ns.Trails.Sample(100 + step * 2)
+                end
+                ns.MapOverlay.Refresh()
+
+                -- Separate the 5 horizontal session lines from diagonal chevron wings (since Sample triggers Refresh)
+                local sessionLines = {}
+                local chevronLines = {}
+                for i = 1, #createdLines do
+                    local ln = createdLines[i]
+                    if ln.layer == "ARTWORK" and ln.shown then
+                        if math.abs(ln.y1 - ln.y2) < 0.01 then
+                            sessionLines[#sessionLines + 1] = ln
+                        else
+                            chevronLines[#chevronLines + 1] = ln
+                        end
+                    end
+                end
+                table.sort(sessionLines, function(a, b) return a.x1 < b.x1 end)
+                T.assertEqual(#sessionLines, 5)
+                T.assertTrue(#chevronLines >= 4)
+                -- First segment (oldest, leftmost) is dimmer and thinner than the 5th segment (newest, rightmost)
+                local oldestSeg = sessionLines[1]
+                local newestSeg = sessionLines[5]
+                T.assertTrue(newestSeg.color[4] > oldestSeg.color[4])
+                T.assertTrue(newestSeg.thickness > oldestSeg.thickness)
+
+                -- Toggling trails off hides both session segments and chevron wings
+                ns.MapOverlay.SetEnabled(false)
+                local anyShown = false
+                for i = 1, #createdLines do
+                    if createdLines[i].shown then anyShown = true end
+                end
+                T.assertFalse(anyShown)
+            end,
+        },
+        {
+            name = "filters desire paths by time window (all/30d/7d/today) and prunes expired paths via falloff",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Trails.Init()
+
+                local today = 20800
+                ns.Store.Now = function() return today * 86400 + 3600 end
+
+                local eToday = ns.Trails.EncodeEdge(10, 10, 11, 10)
+                local e5d = ns.Trails.EncodeEdge(11, 10, 12, 10)
+                local e20d = ns.Trails.EncodeEdge(12, 10, 13, 10)
+                local e45d = ns.Trails.EncodeEdge(13, 10, 14, 10)
+                local eLegacy = ns.Trails.EncodeEdge(14, 10, 15, 10)
+
+                ns.Store.GetCharacterProfile().trails[1429] = {
+                    [eToday] = { 3, today },
+                    [e5d] = { 2, today - 5 },
+                    [e20d] = { 4, today - 20 },
+                    [e45d] = { 1, today - 45 },
+                    [eLegacy] = 5, -- legacy numeric format (lastDay = 0)
+                }
+
+                ns.Commands.Handle("trails all")
+                T.assertEqual(#ns.Trails.GetDesireEdges(1429, "character"), 5)
+
+                ns.Commands.Handle("trails 30d")
+                T.assertEqual(#ns.Trails.GetDesireEdges(1429, "character"), 3)
+
+                ns.Commands.Handle("trails 7d")
+                T.assertEqual(#ns.Trails.GetDesireEdges(1429, "character"), 2)
+
+                ns.Commands.Handle("trails today")
+                T.assertEqual(#ns.Trails.GetDesireEdges(1429, "character"), 1)
+
+                local eAltOld = ns.Trails.EncodeEdge(15, 10, 16, 10)
+                ScrivenerDB.characters["Alt-Camelot"] = {
+                    name = "Alt",
+                    realm = "Camelot",
+                    classFile = "MAGE",
+                    firstSeen = 1,
+                    lastSeen = 2,
+                    trails = { [1429] = { [eAltOld] = { 2, today - 40 } } },
+                    data = ns.Store.CreateEmptyBucket(),
+                }
+
+                -- Setting falloff 30 prunes expired edges across BOTH the current character and alts
+                ns.Commands.Handle("trails falloff 30")
+                T.assertEqual(ns.Store.GetSettings().mapTrailFalloffDays, 30)
+                ns.Commands.Handle("trails all")
+                T.assertEqual(#ns.Trails.GetDesireEdges(1429, "character"), 4)
+                T.assertEqual(#ns.Trails.GetDesireEdges(1429, "account"), 4)
+
+                ns.Commands.Handle("trails falloff off")
+                T.assertEqual(ns.Store.GetSettings().mapTrailFalloffDays, 0)
+            end,
+        },
+        {
+            name = "preserves session stats, chronicle, streaks, and map trails across /reload but resets on fresh login",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Trails.Init()
+                _G.GetUnitSpeed = function() return 7 end
+
+                local curX = 0.30
+                _G.C_Map = {
+                    GetBestMapForUnit = function() return 1429 end,
+                    GetPlayerMapPosition = function()
+                        return { GetXY = function() return curX, 0.50 end }
+                    end,
+                }
+
+                ns.Store.Increment("jumps_total", 14)
+                ns.Store.AddChronicleEntry("note", "Before reload", "Elwynn Forest")
+                ns.Tracker.OnEvent("PARTY_KILL", "Player-1-000001", "Creature-0-1")
+                ns.Trails.Sample(100)
+                curX = 0.33
+                ns.Trails.Sample(102)
+
+                -- Enter a dungeon before reloading -> reloading inside the same dungeon does NOT double-count it
+                _G.IsInInstance = function() return true, "party" end
+                _G.GetRealZoneText = function() return "The Deadmines" end
+                ns.Tracker.OnEvent("ZONE_CHANGED_NEW_AREA")
+                T.assertEqual(ns.Store.GetBucketForScope("session").counters.dungeons_entered, 1)
+
+                -- Trigger /reload + PLAYER_LOGOUT
+                ns.Tracker.OnReload()
+                ns.Tracker.OnEvent("PLAYER_LOGOUT")
+                local savedDB = _G.ScrivenerDB
+
+                -- Simulate fresh Lua state after /reload (keeping SavedVariables & staying in The Deadmines)
+                local ns2 = loadScrivener()
+                _G.IsInInstance = function() return true, "party" end
+                _G.GetRealZoneText = function() return "The Deadmines" end
+                _G.ScrivenerDB = savedDB
+                ns2.Store.Init()
+                ns2.Trails.Init()
+                ns2.Tracker.Shutdown()
+                ns2.Tracker.Init()
+                ns2.Tracker.OnEvent("PLAYER_ENTERING_WORLD", false, true)
+
+                T.assertEqual(ns2.Store.GetBucketForScope("session").counters.jumps_total, 14)
+                T.assertEqual(ns2.Store.GetBucketForScope("session").counters.reloads, 1)
+                T.assertEqual(ns2.Store.GetBucketForScope("session").counters.dungeons_entered, 1)
+                T.assertEqual(#ns2.Store.GetChronicleForScope("session"), 2)
+                T.assertEqual(ns2.Tracker.ExportSessionState().killStreak, 1)
+                T.assertEqual(ns2.Tracker.ExportSessionState().lastInstance, "The Deadmines")
+                T.assertEqual(#ns2.Trails.GetSessionSegments(1429), 1)
+                T.assertEqual(#ns2.Trails.GetSessionSegments(1429)[1], 2)
+
+                -- Simulate normal logout + real fresh login -> session starts clean
+                ns2.Tracker.OnEvent("PLAYER_LOGOUT")
+                local savedDB2 = _G.ScrivenerDB
+                local ns3 = loadScrivener()
+                _G.ScrivenerDB = savedDB2
+                ns3.Store.Init()
+                ns3.Trails.Init()
+                ns3.Tracker.Shutdown()
+                ns3.Tracker.Init()
+                ns3.Tracker.OnEvent("PLAYER_ENTERING_WORLD", true, false)
+
+                T.assertNil(ns3.Store.GetBucketForScope("session").counters.jumps_total)
+                T.assertEqual(#ns3.Store.GetChronicleForScope("session"), 0)
+                T.assertEqual(#ns3.Trails.GetSessionSegments(1429), 0)
+                T.assertNil(ns3.Store.GetCharacterProfile().lastSession)
+            end,
+        },
     })
 end

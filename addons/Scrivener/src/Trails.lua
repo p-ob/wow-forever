@@ -280,7 +280,52 @@ local function isTransitMode(mode)
     return mode == "taxi" or mode == "transport"
 end
 
----@param mapEdges table<integer, integer>
+---@param nowOverride? number
+---@return integer
+local function getTodayDay(nowOverride)
+    local ts = nowOverride or ns.Store.Now()
+    if type(ts) ~= "number" or ts <= 0 then
+        return 0
+    end
+    return math.floor(ts / 86400)
+end
+
+---@param raw any
+---@return integer count, integer lastDay
+local function unpackEdgeValue(raw)
+    if type(raw) == "number" then
+        return raw, 0
+    end
+    if type(raw) == "table" then
+        local c = type(raw[1]) == "number" and raw[1] or 0
+        local d = type(raw[2]) == "number" and raw[2] or 0
+        return c, d
+    end
+    return 0, 0
+end
+
+---@return integer? minDay
+local function getActiveWindowMinDay()
+    local settings = ns.Store.GetSettings()
+    local w = settings.mapTrailWindow or "all"
+    if w == "all" then
+        return nil
+    end
+    local today = getTodayDay()
+    if today <= 0 then
+        return nil
+    end
+    if w == "today" then
+        return today
+    elseif w == "7d" then
+        return today - 6
+    elseif w == "30d" then
+        return today - 29
+    end
+    return nil
+end
+
+---@param mapEdges table<integer, ScrivenerTrailEdgeValue>
 local function pruneEdgesIfNeeded(mapEdges)
     local count = 0
     for _ in pairs(mapEdges) do
@@ -290,12 +335,16 @@ local function pruneEdgesIfNeeded(mapEdges)
         return
     end
     local entries = {}
-    for k, v in pairs(mapEdges) do
-        entries[#entries + 1] = { key = k, val = v }
+    for k, raw in pairs(mapEdges) do
+        local cnt, lastDay = unpackEdgeValue(raw)
+        entries[#entries + 1] = { key = k, val = cnt, day = lastDay }
     end
     table.sort(entries, function(a, b)
         if a.val ~= b.val then
             return a.val < b.val
+        end
+        if a.day ~= b.day then
+            return a.day < b.day
         end
         return a.key < b.key
     end)
@@ -339,6 +388,7 @@ local function recordDesireEdge(mapID, gx1, gy1, gx2, gy2, isTransit)
 
     -- Rasterize into adjacent 8-connected grid-cell edges so walking and mounted
     -- speeds increment the exact same shared road segments.
+    local today = getTodayDay()
     local steps = math.max(math.abs(dx), math.abs(dy))
     local prevX = gx1
     local prevY = gy1
@@ -351,9 +401,10 @@ local function recordDesireEdge(mapID, gx1, gy1, gx2, gy2, isTransit)
             local existing = mapEdges[edgeKey]
             if existing == nil then
                 pruneEdgesIfNeeded(mapEdges)
-                mapEdges[edgeKey] = 1
+                mapEdges[edgeKey] = { 1, today }
             else
-                mapEdges[edgeKey] = existing + 1
+                local prevCnt = unpackEdgeValue(existing)
+                mapEdges[edgeKey] = { prevCnt + 1, today }
             end
             prevX = curX
             prevY = curY
@@ -455,6 +506,49 @@ function Trails.ClearCharacterTrails(mapID)
     if ns.MapOverlay and ns.MapOverlay.Refresh then
         ns.MapOverlay.Refresh()
     end
+end
+
+---@param nowOverride? number
+---@return integer pruned
+function Trails.PruneExpired(nowOverride)
+    local falloff = ns.Store.GetSettings().mapTrailFalloffDays or 0
+    if type(falloff) ~= "number" or falloff <= 0 then
+        return 0
+    end
+    local today = getTodayDay(nowOverride)
+    if today <= 0 then
+        return 0
+    end
+    local cutoff = today - falloff
+    local chars = ns.Store.GetAllCharacters()
+    local pruned = 0
+    local fields = { "trails", "flightTrails" }
+    for c = 1, #chars do
+        local profile = chars[c].profile
+        for f = 1, #fields do
+            local container = profile[fields[f]]
+            if type(container) == "table" then
+                for mapID, mapEdges in pairs(container) do
+                    if type(mapEdges) == "table" then
+                        for edgeKey, raw in pairs(mapEdges) do
+                            local _, lastDay = unpackEdgeValue(raw)
+                            if lastDay > 0 and lastDay <= cutoff then
+                                mapEdges[edgeKey] = nil
+                                pruned = pruned + 1
+                            end
+                        end
+                        if next(mapEdges) == nil then
+                            container[mapID] = nil
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if pruned > 0 and ns.MapOverlay and ns.MapOverlay.Refresh then
+        ns.MapOverlay.Refresh()
+    end
+    return pruned
 end
 
 function Trails.Init()
@@ -641,6 +735,94 @@ function Trails.GetAllSessionSegments()
     return sessionTrails
 end
 
+---@return ScrivenerTrailsSessionSnapshot
+function Trails.ExportSessionSnapshot()
+    ---@type table<integer, ScrivenerTrailPoint[][]>
+    local segsCopy = {}
+    for mapID, segs in pairs(sessionTrails) do
+        local list = {}
+        for i = 1, #segs do
+            local seg = segs[i]
+            local pts = {}
+            for j = 1, #seg do
+                local p = seg[j]
+                pts[j] = { x = p.x, y = p.y, mode = p.mode, seq = p.seq }
+            end
+            list[i] = pts
+        end
+        segsCopy[mapID] = list
+    end
+    ---@type table<string, integer>
+    local voyagesCopy = {}
+    for id, cnt in pairs(sessionVoyages) do
+        voyagesCopy[id] = cnt
+    end
+    return {
+        segments = segsCopy,
+        voyages = voyagesCopy,
+        seq = sessionSeq,
+    }
+end
+
+---@param snapshot? ScrivenerTrailsSessionSnapshot
+function Trails.ImportSessionSnapshot(snapshot)
+    sessionTrails = {}
+    sessionPointCounts = {}
+    sessionVoyages = {}
+    sessionSeq = 0
+    Trails.BreakSegment()
+    if type(snapshot) ~= "table" then
+        return
+    end
+    local maxSeq = type(snapshot.seq) == "number" and snapshot.seq or 0
+    if type(snapshot.segments) == "table" then
+        for mapID, segs in pairs(snapshot.segments) do
+            if type(mapID) == "number" and type(segs) == "table" then
+                local list = {}
+                local ptCount = 0
+                for i = 1, #segs do
+                    local seg = segs[i]
+                    if type(seg) == "table" and #seg > 0 then
+                        local pts = {}
+                        for j = 1, #seg do
+                            local p = seg[j]
+                            if type(p) == "table" and type(p.x) == "number" and type(p.y) == "number" then
+                                local seq = type(p.seq) == "number" and p.seq or 0
+                                if seq > maxSeq then maxSeq = seq end
+                                pts[#pts + 1] = {
+                                    x = p.x,
+                                    y = p.y,
+                                    mode = p.mode or "foot",
+                                    seq = seq,
+                                }
+                                ptCount = ptCount + 1
+                            end
+                        end
+                        if #pts > 0 then
+                            list[#list + 1] = pts
+                        end
+                    end
+                end
+                if #list > 0 then
+                    sessionTrails[mapID] = list
+                    sessionPointCounts[mapID] = ptCount
+                end
+            end
+        end
+    end
+    if type(snapshot.voyages) == "table" then
+        for id, cnt in pairs(snapshot.voyages) do
+            if type(id) == "string" and type(cnt) == "number" and cnt > 0 then
+                sessionVoyages[id] = cnt
+            end
+        end
+    end
+    sessionSeq = maxSeq
+    if ns.MapOverlay and ns.MapOverlay.Refresh then
+        ns.MapOverlay.Refresh()
+    end
+end
+
 ---@param mapID integer
 ---@param scope ScrivenerScope
 ---@param field "trails"|"flightTrails"
@@ -658,6 +840,7 @@ local function getEdgesFromField(mapID, scope, field)
     local dominantCount = {}
     ---@type table<integer, string>
     local dominantKey = {}
+    local minDay = getActiveWindowMinDay()
 
     if scope == "account" then
         local chars = ns.Store.GetAllCharacters()
@@ -667,8 +850,9 @@ local function getEdgesFromField(mapID, scope, field)
             local container = p[field]
             local mapEdges = type(container) == "table" and container[mapID] or nil
             if type(mapEdges) == "table" then
-                for edgeKey, cnt in pairs(mapEdges) do
-                    if type(edgeKey) == "number" and type(cnt) == "number" and cnt > 0 then
+                for edgeKey, raw in pairs(mapEdges) do
+                    local cnt, lastDay = unpackEdgeValue(raw)
+                    if type(edgeKey) == "number" and cnt > 0 and (minDay == nil or (lastDay > 0 and lastDay >= minDay)) then
                         merged[edgeKey] = (merged[edgeKey] or 0) + cnt
                         local prevDom = dominantCount[edgeKey] or 0
                         if cnt > prevDom or (cnt == prevDom and (dominantKey[edgeKey] == nil or charKey < dominantKey[edgeKey])) then
@@ -685,8 +869,9 @@ local function getEdgesFromField(mapID, scope, field)
         local container = profile[field]
         local mapEdges = type(container) == "table" and container[mapID] or nil
         if type(mapEdges) == "table" then
-            for edgeKey, cnt in pairs(mapEdges) do
-                if type(edgeKey) == "number" and type(cnt) == "number" and cnt > 0 then
+            for edgeKey, raw in pairs(mapEdges) do
+                local cnt, lastDay = unpackEdgeValue(raw)
+                if type(edgeKey) == "number" and cnt > 0 and (minDay == nil or (lastDay > 0 and lastDay >= minDay)) then
                     merged[edgeKey] = cnt
                     dominantClass[edgeKey] = profile.classFile
                 end
@@ -731,14 +916,16 @@ end
 ---@return ScrivenerZoneContributor[]
 function Trails.GetZoneContributors(mapID)
     local chars = ns.Store.GetAllCharacters()
+    local minDay = getActiveWindowMinDay()
     local out = {}
     for i = 1, #chars do
         local p = chars[i].profile
         local mapEdges = type(p.trails) == "table" and p.trails[mapID] or nil
         if type(mapEdges) == "table" then
             local edgeCount = 0
-            for _, cnt in pairs(mapEdges) do
-                if type(cnt) == "number" and cnt > 0 then
+            for _, raw in pairs(mapEdges) do
+                local cnt, lastDay = unpackEdgeValue(raw)
+                if cnt > 0 and (minDay == nil or (lastDay > 0 and lastDay >= minDay)) then
                     edgeCount = edgeCount + 1
                 end
             end

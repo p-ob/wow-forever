@@ -8,6 +8,8 @@
 ---@alias ScrivenerTravelMode "foot"|"mounted"|"swim"|"ghost"|"taxi"|"transport"
 ---@alias ScrivenerTrailLayer "both"|"session"|"desire"
 ---@alias ScrivenerTrailColorMode "heat"|"class"
+---@alias ScrivenerTrailWindow "all"|"30d"|"7d"|"today"
+---@alias ScrivenerTrailEdgeValue integer|table
 ---@alias ScrivenerVoyageKind "boat"|"zeppelin"
 
 ---@class ScrivenerVoyageEndpoint
@@ -114,6 +116,24 @@
 ---@field emotes table<string, number>
 ---@field levelSplits table<string, number>
 
+---@class ScrivenerTrailsSessionSnapshot
+---@field segments table<integer, ScrivenerTrailPoint[][]>
+---@field voyages table<string, integer>
+---@field seq integer
+
+---@class ScrivenerTrackerSessionSnapshot
+---@field killStreak number
+---@field deathlessElapsed number
+---@field levelElapsed number
+---@field lastInstance? string
+
+---@class ScrivenerSessionSnapshot
+---@field bucket ScrivenerBucket
+---@field chronicle ScrivenerChronicleEntry[]
+---@field trails? ScrivenerTrailsSessionSnapshot
+---@field tracker? ScrivenerTrackerSessionSnapshot
+---@field savedAt number
+
 ---@class ScrivenerCharProfile
 ---@field name string
 ---@field realm string
@@ -125,10 +145,12 @@
 ---@field currentLevelElapsed? number
 ---@field currentKillStreak? number
 ---@field currentDeathlessElapsed? number
+---@field pendingReload? boolean
+---@field lastSession? ScrivenerSessionSnapshot
 ---@field chronicle? ScrivenerChronicleEntry[]
 ---@field deeds? table<string, ScrivenerDeedUnlock>
----@field trails? table<integer, table<integer, integer>>
----@field flightTrails? table<integer, table<integer, integer>>
+---@field trails? table<integer, table<integer, ScrivenerTrailEdgeValue>>
+---@field flightTrails? table<integer, table<integer, ScrivenerTrailEdgeValue>>
 ---@field voyages? table<string, integer>
 ---@field data ScrivenerBucket
 
@@ -150,6 +172,8 @@
 ---@field mapTrailScope? ScrivenerScope
 ---@field mapTrailLayer? ScrivenerTrailLayer
 ---@field mapTrailColorMode? ScrivenerTrailColorMode
+---@field mapTrailWindow? ScrivenerTrailWindow
+---@field mapTrailFalloffDays? integer
 ---@field showTransitTrails? boolean
 ---@field includeTaxiTrails? boolean
 
@@ -198,6 +222,9 @@
 ---@field IncrementSessionMap fun(mapName: "zones"|"xpByZone"|"dungeons"|"dungeonTime"|"dungeonXp"|"spells"|"emotes"|"levelSplits", entryKey: string, amount?: number)
 ---@field GetStatValue fun(bucket: ScrivenerBucket, statDef: ScrivenerStatDef): number
 ---@field ResetSession fun()
+---@field SaveSessionSnapshot fun(isReload?: boolean)
+---@field RestoreSessionSnapshot fun(): boolean
+---@field ClearSessionSnapshot fun()
 ---@field GetCharacterCount fun(): integer
 ---@field GetAllCharacters fun(): { key: string, profile: ScrivenerCharProfile }[]
 ---@field AddChronicleEntry fun(kind: ScrivenerChronicleKind, text: string, zone?: string): ScrivenerChronicleEntry?
@@ -216,6 +243,8 @@
 ---@field OnOpenBags fun()
 ---@field OnOpenMap fun()
 ---@field OnVendorItem fun()
+---@field ExportSessionState fun(): ScrivenerTrackerSessionSnapshot
+---@field RestoreSessionState fun(snapshot?: ScrivenerTrackerSessionSnapshot)
 ---@field GetState fun(): table
 
 ---@class ScrivenerUIModule
@@ -265,12 +294,15 @@
 ---@field Init fun()
 ---@field ResetSession fun()
 ---@field ClearCharacterTrails fun(mapID?: integer)
+---@field PruneExpired fun(nowOverride?: number): integer
 ---@field BreakSegment fun()
 ---@field SuppressVoyage fun(nowOverride?: number)
 ---@field OnWorldTransition fun(nowOverride?: number): ScrivenerVoyageRouteDef?
 ---@field Sample fun(nowOverride?: number): boolean
 ---@field GetSessionSegments fun(mapID: integer): ScrivenerTrailPoint[][]
 ---@field GetAllSessionSegments fun(): table<integer, ScrivenerTrailPoint[][]>
+---@field ExportSessionSnapshot fun(): ScrivenerTrailsSessionSnapshot
+---@field ImportSessionSnapshot fun(snapshot?: ScrivenerTrailsSessionSnapshot)
 ---@field GetDesireEdges fun(mapID: integer, scope: ScrivenerScope): ScrivenerDesireEdge[], integer
 ---@field GetAllDesireMapIDs fun(scope: ScrivenerScope): integer[]
 ---@field GetTransitEdges fun(mapID: integer, scope: ScrivenerScope): ScrivenerDesireEdge[], integer
@@ -287,6 +319,7 @@
 ---@field CycleScope fun(): ScrivenerScope
 ---@field CycleLayer fun(): ScrivenerTrailLayer
 ---@field CycleColorMode fun(): ScrivenerTrailColorMode
+---@field CycleWindow fun(): ScrivenerTrailWindow
 
 ---@class ScrivenerNS
 ---@field Catalog ScrivenerCatalogModule

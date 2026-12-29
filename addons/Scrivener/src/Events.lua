@@ -19,6 +19,7 @@ bootstrapFrame:SetScript("OnEvent", function(self, event, arg1)
         ns.Store.Init()
         if ns.Trails then
             ns.Trails.Init()
+            ns.Trails.PruneExpired()
         end
         ns.Tracker.Init()
         if ns.Seeder then

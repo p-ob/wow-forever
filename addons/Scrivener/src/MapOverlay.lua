@@ -9,6 +9,10 @@ ns.MapOverlay = MapOverlay
 local MAX_RENDER_DESIRE_LINES = 1200
 local MAX_RENDER_TRANSIT_LINES = 600
 local MAX_RENDER_SESSION_LINES = 800
+local MAX_RENDER_CHEVRONS = 80
+local CHEVRON_SPACING_PX = 42
+local CHEVRON_ARM_LEN_PX = 5.5
+local CHEVRON_ANGLE_RAD = 2.55 -- ~146 deg back from forward vector (crisp '>' head)
 
 local MODE_COLORS = {
     foot      = { 0.96, 0.86, 0.44, 0.90 },
@@ -21,6 +25,7 @@ local MODE_COLORS = {
 
 local SCOPE_ORDER = { "session", "character", "account" }
 local LAYER_ORDER = { "both", "desire", "session" }
+local WINDOW_ORDER = { "all", "30d", "7d", "today" }
 
 local SCOPE_LABELS = {
     session = "Session",
@@ -37,6 +42,20 @@ local LAYER_LABELS = {
 local COLOR_MODE_LABELS = {
     heat = "Heat",
     class = "Class",
+}
+
+local WINDOW_LABELS = {
+    all = "All",
+    ["30d"] = "30d",
+    ["7d"] = "7d",
+    today = "Today",
+}
+
+local WINDOW_LONG_LABELS = {
+    all = "All Time",
+    ["30d"] = "Last 30 Days",
+    ["7d"] = "Last 7 Days",
+    today = "Today",
 }
 
 local CLASS_COLOR_FALLBACKS = {
@@ -71,12 +90,16 @@ local toggleBtn = nil
 local scopeBtn = nil
 ---@type ScrivenerMapPillButton?
 local colorBtn = nil
+---@type ScrivenerMapPillButton?
+local windowBtn = nil
 ---@type table[]
 local desireLinePool = {}
 ---@type table[]
 local transitLinePool = {}
 ---@type table[]
 local sessionLinePool = {}
+---@type table[]
+local chevronLinePool = {}
 
 ---@return any
 local function getWorldMapFrame()
@@ -328,9 +351,26 @@ local function updateControlBar()
                     colorBtn.label:SetTextColor(0.95, 0.78, 0.42, 1)
                     colorBtn.border:SetColorTexture(0.32, 0.35, 0.40, 0.75)
                 end
-                controlBar:SetSize(236, 22)
+                if windowBtn then
+                    local win = settings.mapTrailWindow or "all"
+                    windowBtn:Show()
+                    windowBtn.label:SetText(WINDOW_LABELS[win] or "All")
+                    if win ~= "all" then
+                        windowBtn.label:SetTextColor(0.60, 0.95, 0.72, 1)
+                        windowBtn.border:SetColorTexture(0.36, 0.76, 0.52, 0.80)
+                    else
+                        windowBtn.label:SetTextColor(0.84, 0.86, 0.92, 1)
+                        windowBtn.border:SetColorTexture(0.32, 0.35, 0.40, 0.75)
+                    end
+                    controlBar:SetSize(286, 22)
+                else
+                    controlBar:SetSize(236, 22)
+                end
             else
                 colorBtn:Hide()
+                if windowBtn then
+                    windowBtn:Hide()
+                end
                 controlBar:SetSize(184, 22)
             end
         else
@@ -340,6 +380,9 @@ local function updateControlBar()
         scopeBtn:Hide()
         if colorBtn then
             colorBtn:Hide()
+        end
+        if windowBtn then
+            windowBtn:Hide()
         end
         controlBar:SetSize(74, 22)
     end
@@ -388,6 +431,22 @@ local function showControlTooltip(anchor)
             0.72, 0.76, 0.82,
             colorMode == "class" and 0.64 or 0.98, colorMode == "class" and 0.88 or 0.76, colorMode == "class" and 1.00 or 0.34
         )
+        local win = settings.mapTrailWindow or "all"
+        tip:AddDoubleLine(
+            "Time Window:",
+            WINDOW_LONG_LABELS[win] or "All Time",
+            0.72, 0.76, 0.82,
+            win ~= "all" and 0.60 or 0.85, win ~= "all" and 0.95 or 0.90, win ~= "all" and 0.72 or 0.96
+        )
+        local falloff = settings.mapTrailFalloffDays or 0
+        if falloff > 0 then
+            tip:AddDoubleLine(
+                "Auto-Falloff:",
+                string.format("%d days", falloff),
+                0.72, 0.76, 0.82,
+                0.95, 0.72, 0.42
+            )
+        end
     end
     tip:AddDoubleLine(
         "Flights / Boats / Zeppelins:",
@@ -515,6 +574,7 @@ local function showControlTooltip(anchor)
     tip:AddLine("Trails button: Toggle overlay on/off", 0.45, 0.85, 0.65)
     tip:AddLine("Scope button: Left-click Scope · Right-click Layers", 1.00, 0.85, 0.40)
     tip:AddLine("Heat/Class button: Left-click Color · Right-click Transit", 0.64, 0.88, 1.00)
+    tip:AddLine("Time button: Cycle All / 30d / 7d / Today", 0.60, 0.95, 0.72)
     tip:Show()
 end
 
@@ -620,10 +680,24 @@ local function ensureControlBar()
         if _G["GameTooltip"] then _G["GameTooltip"]:Hide() end
     end)
 
+    local wBtn = createPillButton(bar, 46, 22)
+    wBtn:SetPoint("LEFT", cBtn, "RIGHT", 4, 0)
+    wBtn:SetScript("OnClick", function()
+        MapOverlay.CycleWindow()
+        if _G["GameTooltip"] and _G["GameTooltip"].IsOwned and _G["GameTooltip"]:IsOwned(wBtn) then
+            showControlTooltip(wBtn)
+        end
+    end)
+    wBtn:SetScript("OnEnter", function(self) showControlTooltip(self) end)
+    wBtn:SetScript("OnLeave", function()
+        if _G["GameTooltip"] then _G["GameTooltip"]:Hide() end
+    end)
+
     controlBar = bar
     toggleBtn = tBtn
     scopeBtn = sBtn
     colorBtn = cBtn
+    windowBtn = wBtn
     updateControlBar()
     return bar
 end
@@ -684,6 +758,23 @@ function MapOverlay.CycleColorMode()
     return nextMode
 end
 
+---@return ScrivenerTrailWindow
+function MapOverlay.CycleWindow()
+    local settings = ns.Store.GetSettings()
+    local current = settings.mapTrailWindow or "all"
+    local nextWin = WINDOW_ORDER[1]
+    for i = 1, #WINDOW_ORDER do
+        if WINDOW_ORDER[i] == current then
+            nextWin = WINDOW_ORDER[(i % #WINDOW_ORDER) + 1]
+            break
+        end
+    end
+    settings.mapTrailWindow = nextWin
+    updateControlBar()
+    MapOverlay.Refresh()
+    return nextWin
+end
+
 local function hideAllLines()
     for i = 1, #desireLinePool do
         desireLinePool[i]:Hide()
@@ -693,6 +784,9 @@ local function hideAllLines()
     end
     for i = 1, #sessionLinePool do
         sessionLinePool[i]:Hide()
+    end
+    for i = 1, #chevronLinePool do
+        chevronLinePool[i]:Hide()
     end
 end
 
@@ -986,20 +1080,87 @@ function MapOverlay.Refresh()
         if #drawSegments > MAX_RENDER_SESSION_LINES then
             startIdx = #drawSegments - MAX_RENDER_SESSION_LINES + 1
         end
+        local segCount = #drawSegments - startIdx + 1
         local baseThick = (mapType == 2) and 1.6 or 2.2
-        local thick = math.max(1.0, math.min(5.0, baseThick * invScale))
         local lineIdx = 0
+        local chevronLineIdx = 0
+        local chevronsDrawn = 0
+        local distSinceChevron = CHEVRON_SPACING_PX * 0.5
+        local prevEndX, prevEndY = nil, nil
+        local armLen = math.max(3.0, math.min(9.0, CHEVRON_ARM_LEN_PX * invScale))
+        local cosA = math.cos(CHEVRON_ANGLE_RAD)
+        local sinA = math.sin(CHEVRON_ANGLE_RAD)
+
         for i = startIdx, #drawSegments do
             local seg = drawSegments[i]
             lineIdx = lineIdx + 1
             local line = acquireLine(sessionLinePool, lineIdx, overlay, "ARTWORK")
+            local ageT = (segCount > 1) and ((i - startIdx) / (segCount - 1)) or 1
+            local col = MODE_COLORS[seg.mode] or MODE_COLORS.foot
+            local segAlpha = col[4] * (0.35 + 0.65 * ageT)
+            local segThick = math.max(0.9, math.min(5.2, baseThick * (0.85 + 0.30 * ageT) * invScale))
+
+            local sx1 = seg.x1 * width
+            local sy1 = -seg.y1 * height
+            local sx2 = seg.x2 * width
+            local sy2 = -seg.y2 * height
+
             if line then
-                local col = MODE_COLORS[seg.mode] or MODE_COLORS.foot
-                line:SetThickness(thick)
-                line:SetColorTexture(col[1], col[2], col[3], col[4])
-                line:SetStartPoint("TOPLEFT", overlay, seg.x1 * width, -seg.y1 * height)
-                line:SetEndPoint("TOPLEFT", overlay, seg.x2 * width, -seg.y2 * height)
+                line:SetThickness(segThick)
+                line:SetColorTexture(col[1], col[2], col[3], segAlpha)
+                line:SetStartPoint("TOPLEFT", overlay, sx1, sy1)
+                line:SetEndPoint("TOPLEFT", overlay, sx2, sy2)
                 line:Show()
+            end
+
+            -- Reset spacing accumulator across disconnected segments
+            if prevEndX ~= nil and (math.abs(sx1 - prevEndX) > 1.5 or math.abs(sy1 - prevEndY) > 1.5) then
+                distSinceChevron = CHEVRON_SPACING_PX * 0.5
+            end
+            prevEndX, prevEndY = sx2, sy2
+
+            local dx = sx2 - sx1
+            local dy = sy2 - sy1
+            local segLen = math.sqrt(dx * dx + dy * dy)
+            distSinceChevron = distSinceChevron + segLen
+
+            if chevronsDrawn < MAX_RENDER_CHEVRONS and segLen > 0.5 and distSinceChevron >= CHEVRON_SPACING_PX then
+                distSinceChevron = 0
+                local ux = dx / segLen
+                local uy = dy / segLen
+                local mx = (sx1 + sx2) * 0.5
+                local my = (sy1 + sy2) * 0.5
+
+                -- Left & right wings of the directional chevron
+                local lx = mx + (ux * cosA - uy * sinA) * armLen
+                local ly = my + (ux * sinA + uy * cosA) * armLen
+                local rx = mx + (ux * cosA + uy * sinA) * armLen
+                local ry = my + (-ux * sinA + uy * cosA) * armLen
+
+                local chevThick = math.max(0.9, math.min(3.5, segThick * 0.85))
+                local chevAlpha = math.min(1, segAlpha + 0.08)
+
+                chevronLineIdx = chevronLineIdx + 1
+                local leftWing = acquireLine(chevronLinePool, chevronLineIdx, overlay, "ARTWORK")
+                if leftWing then
+                    leftWing:SetThickness(chevThick)
+                    leftWing:SetColorTexture(col[1], col[2], col[3], chevAlpha)
+                    leftWing:SetStartPoint("TOPLEFT", overlay, mx, my)
+                    leftWing:SetEndPoint("TOPLEFT", overlay, lx, ly)
+                    leftWing:Show()
+                end
+
+                chevronLineIdx = chevronLineIdx + 1
+                local rightWing = acquireLine(chevronLinePool, chevronLineIdx, overlay, "ARTWORK")
+                if rightWing then
+                    rightWing:SetThickness(chevThick)
+                    rightWing:SetColorTexture(col[1], col[2], col[3], chevAlpha)
+                    rightWing:SetStartPoint("TOPLEFT", overlay, mx, my)
+                    rightWing:SetEndPoint("TOPLEFT", overlay, rx, ry)
+                    rightWing:Show()
+                end
+
+                chevronsDrawn = chevronsDrawn + 1
             end
         end
     end
