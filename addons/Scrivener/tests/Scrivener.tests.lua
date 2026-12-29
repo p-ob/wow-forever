@@ -1,0 +1,548 @@
+---@diagnostic disable: undefined-global, duplicate-set-field, assign-type-mismatch, missing-fields, param-type-mismatch, need-check-nil, inject-field
+local Mock = require("wow_mock")
+
+local function loadScrivener()
+    Mock.Reset()
+    _G.POBCore = nil
+    _G.POBUI = nil
+    _G.ScrivenerDB = nil
+    _G.issecretvalue = nil
+    _G.UnitName = function() return "Aldric" end
+    _G.GetRealmName = function() return "Camelot" end
+    _G.UnitClass = function() return "Paladin", "PALADIN" end
+    _G.UnitLevel = function() return 24 end
+    _G.UnitGUID = function() return "Player-1-000001" end
+    _G.UnitHealth = function() return 1000 end
+    _G.UnitHealthMax = function() return 1000 end
+    _G.UnitIsDeadOrGhost = function() return false end
+    _G.IsResting = function() return false end
+    _G.InCombatLockdown = function() return false end
+    _G.IsMounted = function() return false end
+    _G.IsSwimming = function() return false end
+    _G.IsFlying = function() return false end
+    _G.IsFalling = function() return false end
+    _G.UnitOnTaxi = function() return false end
+    _G.UnitIsAFK = function() return false end
+    _G.GetUnitSpeed = function() return 0 end
+    _G.GetMoney = function() return 50000 end
+    _G.GetRepairAllCost = function() return 0, false end
+    _G.GetRealZoneText = function() return "Elwynn Forest" end
+    _G.GetZoneText = function() return "Elwynn Forest" end
+    _G.GetPVPLifetimeStats = nil
+    _G.GetStatistic = nil
+    _G.RequestTimePlayed = nil
+    _G.C_QuestLog = nil
+    _G.C_Item = {
+        GetItemQualityByID = function() return nil end,
+    }
+    _G.C_Spell = {
+        GetSpellName = function(id)
+            if id == 8690 then return "Hearthstone" end
+            if id == 635 then return "Holy Light" end
+            return nil
+        end,
+    }
+    local pendingTimers = {}
+    _G.C_Timer = {
+        NewTicker = function(_, fn)
+            return { Cancel = function() end, _fn = fn }
+        end,
+        After = function(_, fn)
+            pendingTimers[#pendingTimers + 1] = fn
+        end,
+    }
+    _G.SlashCmdList = {}
+    _G.DEFAULT_CHAT_FRAME = {
+        messages = {},
+        AddMessage = function(self, msg)
+            self.messages[#self.messages + 1] = msg
+        end,
+    }
+
+    local hooks = {}
+    _G.hooksecurefunc = function(name, fn)
+        hooks[name] = fn
+    end
+    _G.JumpOrAscendStart = function() end
+    _G.DoEmote = function() end
+    _G.ReloadUI = function() end
+    _G.RepairAllItems = function() end
+    _G.TakeTaxiNode = function() end
+
+    -- Load POBCore Safe + Identity first
+    local safeChunk = assert(loadfile("libs/POBCore/Safe.lua"))
+    safeChunk("Scrivener", {})
+    local idChunk = assert(loadfile("libs/POBCore/Identity.lua"))
+    idChunk("Scrivener", {})
+
+    local ns = {}
+    local files = {
+        "addons/Scrivener/src/Catalog.lua",
+        "addons/Scrivener/src/Store.lua",
+        "addons/Scrivener/src/Seeder.lua",
+        "addons/Scrivener/src/Tracker.lua",
+        "addons/Scrivener/src/Commands.lua",
+    }
+    for i = 1, #files do
+        local chunk = assert(loadfile(files[i]))
+        chunk("Scrivener", ns)
+    end
+
+    -- Minimal UI / MinimapButton stubs for unit testing
+    ns.UI = {
+        shown = false,
+        refreshed = 0,
+        Init = function() end,
+        Show = function() ns.UI.shown = true end,
+        Hide = function() ns.UI.shown = false end,
+        Toggle = function() ns.UI.shown = not ns.UI.shown end,
+        IsShown = function() return ns.UI.shown end,
+        Refresh = function() ns.UI.refreshed = ns.UI.refreshed + 1 end,
+        GetFrame = function() return nil end,
+    }
+    ns.MinimapButton = {
+        shown = true,
+        Init = function() end,
+        Refresh = function() end,
+        SetShown = function(v)
+            ns.Store.GetSettings().showMinimapButton = v == true
+            ns.MinimapButton.shown = v == true
+        end,
+        IsShown = function() return ns.MinimapButton.shown end,
+        ResetPosition = function() end,
+    }
+
+    local createdFrames = {}
+    local origCreateFrame = _G.CreateFrame
+    _G.CreateFrame = function(...)
+        local f = origCreateFrame and origCreateFrame(...) or {
+            scripts = {},
+            RegisterEvent = function() end,
+            UnregisterAllEvents = function() end,
+            SetScript = function(self, name, fn) self.scripts[name] = fn end,
+        }
+        if not f.scripts then
+            f.scripts = {}
+            local origSetScript = f.SetScript
+            f.SetScript = function(self, name, fn)
+                self.scripts[name] = fn
+                if origSetScript then origSetScript(self, name, fn) end
+            end
+        end
+        createdFrames[#createdFrames + 1] = f
+        return f
+    end
+
+    ns.Store.Init()
+    return ns, hooks, createdFrames
+end
+
+return function(T)
+    T.suite("Scrivener Catalog formatting", {
+        {
+            name = "formats counts with thousand separators",
+            fn = function()
+                local ns = loadScrivener()
+                T.assertEqual(ns.Catalog.FormatCount(0), "0")
+                T.assertEqual(ns.Catalog.FormatCount(42), "42")
+                T.assertEqual(ns.Catalog.FormatCount(1234), "1,234")
+                T.assertEqual(ns.Catalog.FormatCount(1234567), "1,234,567")
+            end,
+        },
+        {
+            name = "formats durations cleanly across scales",
+            fn = function()
+                local ns = loadScrivener()
+                T.assertEqual(ns.Catalog.FormatDuration(0), "0s")
+                T.assertEqual(ns.Catalog.FormatDuration(45), "45s")
+                T.assertEqual(ns.Catalog.FormatDuration(125), "2m 5s")
+                T.assertEqual(ns.Catalog.FormatDuration(3665), "1h 1m")
+                T.assertEqual(ns.Catalog.FormatDuration(86400 + 7200 + 180), "1d 2h 3m")
+            end,
+        },
+        {
+            name = "formats money in gold, silver, and copper",
+            fn = function()
+                local ns = loadScrivener()
+                T.assertContains(ns.Catalog.FormatMoney(42), "42c")
+                T.assertContains(ns.Catalog.FormatMoney(350), "3s")
+                local goldStr = ns.Catalog.FormatMoney(123456)
+                T.assertContains(goldStr, "12g")
+                T.assertContains(goldStr, "34s")
+                T.assertContains(goldStr, "56c")
+            end,
+        },
+        {
+            name = "formats distance in yards and miles",
+            fn = function()
+                local ns = loadScrivener()
+                T.assertEqual(ns.Catalog.FormatDistance(0), "0 yd")
+                T.assertEqual(ns.Catalog.FormatDistance(850), "850 yd")
+                T.assertEqual(ns.Catalog.FormatDistance(1760), "1.00 mi")
+                T.assertEqual(ns.Catalog.FormatDistance(4400), "2.50 mi")
+                T.assertEqual(ns.Catalog.FormatDistance(1760 * 150), "150 mi")
+            end,
+        },
+        {
+            name = "sorts top entries descending with deterministic tie-breaking",
+            fn = function()
+                local ns = loadScrivener()
+                local top = ns.Catalog.GetTopEntries({ Stormwind = 300, Elwynn = 300, Westfall = 600, Duskwood = 10 }, 3)
+                T.assertEqual(#top, 3)
+                T.assertEqual(top[1].key, "Westfall")
+                T.assertEqual(top[2].key, "Elwynn")
+                T.assertEqual(top[3].key, "Stormwind")
+            end,
+        },
+    })
+
+    T.suite("Scrivener Store scopes", {
+        {
+            name = "tracks session, character, and account-wide totals independently",
+            fn = function()
+                local ns = loadScrivener()
+                ScrivenerDB.characters["Bryn-Camelot"] = {
+                    name = "Bryn",
+                    realm = "Camelot",
+                    firstSeen = 100,
+                    lastSeen = 200,
+                    data = {
+                        counters = { jumps_total = 100, kills_total = 50 },
+                        records = { longest_combat = 90 },
+                        zones = { ["Stormwind City"] = 500 },
+                        spells = { ["Fireball"] = 20 },
+                        emotes = {},
+                        levelSplits = {},
+                    },
+                }
+
+                ns.Store.Increment("jumps_total", 12)
+                ns.Store.RecordMax("longest_combat", 45)
+                ns.Store.IncrementMap("zones", "Stormwind City", 120)
+
+                T.assertEqual(ns.Store.GetBucketForScope("session").counters.jumps_total, 12)
+                T.assertEqual(ns.Store.GetBucketForScope("character").counters.jumps_total, 12)
+                T.assertEqual(ns.Store.GetBucketForScope("account").counters.jumps_total, 112)
+                T.assertEqual(ns.Store.GetBucketForScope("account").records.longest_combat, 90)
+                T.assertEqual(ns.Store.GetBucketForScope("account").zones["Stormwind City"], 620)
+                T.assertEqual(ns.Store.GetCharacterCount(), 2)
+
+                ns.Store.ResetSession()
+                T.assertNil(ns.Store.GetBucketForScope("session").counters.jumps_total)
+                T.assertEqual(ns.Store.GetBucketForScope("character").counters.jumps_total, 12)
+            end,
+        },
+        {
+            name = "cleans up ghost GUID-realm and Unknown-Unknown character profiles on Init",
+            fn = function()
+                local ns = loadScrivener()
+                ScrivenerDB.characters["Longbottom-Player69320687951F"] = {
+                    name = "Longbottom",
+                    realm = "Player-6932-0687951F",
+                    firstSeen = 1,
+                    lastSeen = 1,
+                    data = ns.Store.CreateEmptyBucket(),
+                }
+                ScrivenerDB.characters["Unknown-Unknown"] = {
+                    name = "Unknown",
+                    realm = "Unknown",
+                    firstSeen = 1,
+                    lastSeen = 1,
+                    data = ns.Store.CreateEmptyBucket(),
+                }
+                ns.Store.Init()
+                T.assertNil(ScrivenerDB.characters["Longbottom-Player69320687951F"])
+                T.assertNil(ScrivenerDB.characters["Unknown-Unknown"])
+                T.assertEqual(ns.Store.GetCharacterCount(), 1)
+            end,
+        },
+    })
+
+    T.suite("Scrivener Tracker events and hooks", {
+        {
+            name = "counts real jumps with resting and combat splits and ignores mid-air spam",
+            fn = function()
+                local ns, _, frames = loadScrivener()
+                ns.Tracker.Init()
+
+                local function stepFrame()
+                    for i = 1, #frames do
+                        local fn = frames[i].scripts and frames[i].scripts.OnUpdate
+                        if fn then fn(frames[i], 0.016) end
+                    end
+                end
+
+                -- Press while rooted (not falling) -> ignored
+                _G.IsFalling = function() return false end
+                ns.Tracker.OnJump()
+
+                -- Real jump #1 + mid-air spam -> counts once
+                _G.IsFalling = function() return true end
+                ns.Tracker.OnJump()
+                ns.Tracker.OnJump()
+                ns.Tracker.OnJump()
+
+                -- Land (1 frame) -> unlocks immediately for bunny-hopping
+                _G.IsFalling = function() return false end
+                stepFrame()
+
+                -- Real jump #2 while resting
+                _G.IsResting = function() return true end
+                _G.IsFalling = function() return true end
+                ns.Tracker.OnJump()
+                _G.IsFalling = function() return false end
+                stepFrame()
+
+                -- Real jump #3 in combat
+                _G.IsResting = function() return false end
+                _G.InCombatLockdown = function() return true end
+                _G.IsFalling = function() return true end
+                ns.Tracker.OnJump()
+                _G.IsFalling = function() return false end
+                stepFrame()
+
+                -- Swimming / flying / taxi spacebar -> ignored
+                _G.IsSwimming = function() return true end
+                _G.IsFalling = function() return true end
+                ns.Tracker.OnJump()
+                _G.IsSwimming = function() return false end
+                _G.IsFlying = function() return true end
+                ns.Tracker.OnJump()
+
+                local c = ns.Store.GetBucketForScope("character").counters
+                T.assertEqual(c.jumps_total, 3)
+                T.assertEqual(c.jumps_city, 1)
+                T.assertEqual(c.jumps_combat, 1)
+            end,
+        },
+        {
+            name = "tracks combat fights, close calls, longest fight, kills, and deaths",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Tracker.Init()
+
+                ns.Tracker.OnEvent("PLAYER_REGEN_DISABLED")
+                ns.Tracker.OnTick(10)
+                _G.UnitHealth = function() return 80 end
+                _G.UnitHealthMax = function() return 1000 end
+                ns.Tracker.OnEvent("UNIT_HEALTH", "player")
+                ns.Tracker.OnEvent("PARTY_KILL", "Player-1-000001", "Creature-0-1")
+                ns.Tracker.OnEvent("PARTY_KILL", "Player-1-999999", "Creature-0-2")
+                ns.Tracker.OnEvent("PLAYER_REGEN_ENABLED")
+
+                ns.Tracker.OnEvent("PLAYER_DEAD")
+
+                local b = ns.Store.GetBucketForScope("character")
+                T.assertEqual(b.counters.combats_total, 1)
+                T.assertEqual(b.counters.time_combat, 10)
+                T.assertEqual(b.records.longest_combat, 10)
+                T.assertEqual(b.counters.close_calls, 1)
+                T.assertEqual(b.counters.kills_total, 1)
+                T.assertEqual(b.counters.deaths_total, 1)
+            end,
+        },
+        {
+            name = "tracks spells, hearthstones, emotes, reloads, and flight paths",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Tracker.Init()
+
+                ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast1", 635)
+                ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast2", 8690)
+                ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "target", "cast3", 635)
+                ns.Tracker.OnEmote("dance")
+                ns.Tracker.OnReload()
+                ns.Tracker.OnTakeTaxi()
+
+                local b = ns.Store.GetBucketForScope("character")
+                T.assertEqual(b.counters.spells_cast, 2)
+                T.assertEqual(b.counters.hearthstones_used, 1)
+                T.assertEqual(b.spells["Holy Light"], 1)
+                T.assertEqual(b.spells["Hearthstone"], 1)
+                T.assertEqual(b.counters.emotes_used, 1)
+                T.assertEqual(b.emotes["DANCE"], 1)
+                T.assertEqual(b.counters.reloads, 1)
+                T.assertEqual(b.counters.flight_paths_taken, 1)
+            end,
+        },
+        {
+            name = "tracks gold earned/spent, repairs, visits, and loot by rarity",
+            fn = function()
+                local ns = loadScrivener()
+                _G.GetMoney = function() return 10000 end
+                ns.Tracker.Init()
+
+                _G.GetMoney = function() return 15000 end
+                ns.Tracker.OnEvent("PLAYER_MONEY")
+                _G.GetMoney = function() return 12000 end
+                ns.Tracker.OnEvent("PLAYER_MONEY")
+
+                _G.GetRepairAllCost = function() return 2500, true end
+                ns.Tracker.OnRepair()
+
+                ns.Tracker.OnEvent("MERCHANT_SHOW")
+                ns.Tracker.OnEvent("AUCTION_HOUSE_SHOW")
+                ns.Tracker.OnEvent("MAIL_SHOW")
+                ns.Tracker.OnEvent("TRADE_SHOW")
+
+                ns.Tracker.OnEvent("CHAT_MSG_LOOT", "You receive loot: |cff1eff00|Hitem:1234::::::::24:::::|h[Green Sword]|h|rx2.")
+                ns.Tracker.OnEvent("CHAT_MSG_LOOT", "You receive loot: |cffa335ee|Hitem:9999::::::::24:::::|h[Epic Helm]|h|r.")
+                ns.Tracker.OnEvent("CHAT_MSG_LOOT", "PartyMember receives loot: |cff1eff00|Hitem:1234::::::::24:::::|h[Green Sword]|h|r.")
+
+                local b = ns.Store.GetBucketForScope("character")
+                T.assertEqual(b.counters.gold_earned, 5000)
+                T.assertEqual(b.counters.gold_spent, 3000)
+                T.assertEqual(b.counters.repair_spent, 2500)
+                T.assertEqual(b.records.max_repair_bill, 2500)
+                T.assertEqual(b.counters.vendor_visits, 1)
+                T.assertEqual(b.counters.ah_visits, 1)
+                T.assertEqual(b.counters.mail_visits, 1)
+                T.assertEqual(b.counters.trades_opened, 1)
+                T.assertEqual(b.counters.loot_total, 3)
+                T.assertEqual(b.counters.loot_uncommon, 2)
+                T.assertEqual(b.counters.loot_epic, 1)
+            end,
+        },
+        {
+            name = "tracks quests, distinguishes turn-in from abandon, and records level splits",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Tracker.Init()
+
+                ns.Tracker.OnEvent("QUEST_ACCEPTED")
+                ns.Tracker.OnEvent("QUEST_TURNED_IN", 101)
+                ns.Tracker.OnEvent("QUEST_REMOVED", 101)
+                ns.Tracker.OnEvent("QUEST_REMOVED", 102)
+
+                ns.Tracker.OnTick(60)
+                ns.Tracker.OnEvent("PLAYER_LEVEL_UP", 25)
+
+                _G.GetRealZoneText = function() return "Westfall" end
+                ns.Tracker.OnEvent("ZONE_CHANGED_NEW_AREA")
+
+                local b = ns.Store.GetBucketForScope("character")
+                T.assertEqual(b.counters.quests_accepted, 1)
+                T.assertEqual(b.counters.quests_completed, 1)
+                T.assertEqual(b.counters.quests_abandoned, 1)
+                T.assertEqual(b.counters.levels_gained, 1)
+                T.assertEqual(b.levelSplits["Level 24"], 60)
+                T.assertEqual(b.counters.zones_entered, 1)
+                T.assertEqual(b.zones["Elwynn Forest"], 60)
+            end,
+        },
+        {
+            name = "tracks distance traveled on foot, mounted, and swimming (excluding taxi)",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Tracker.Init()
+
+                _G.GetUnitSpeed = function() return 7 end
+                ns.Tracker.OnTick(10) -- 70 yd on foot
+
+                _G.IsMounted = function() return true end
+                _G.GetUnitSpeed = function() return 14 end
+                ns.Tracker.OnTick(5) -- 70 yd mounted
+
+                _G.IsMounted = function() return false end
+                _G.IsSwimming = function() return true end
+                _G.GetUnitSpeed = function() return 5 end
+                ns.Tracker.OnTick(4) -- 20 yd swimming
+
+                _G.IsSwimming = function() return false end
+                _G.UnitOnTaxi = function() return true end
+                _G.GetUnitSpeed = function() return 30 end
+                ns.Tracker.OnTick(10) -- taxi ignored for distance
+
+                local c = ns.Store.GetBucketForScope("character").counters
+                T.assertEqual(c.distance_foot, 70)
+                T.assertEqual(c.distance_mounted, 70)
+                T.assertEqual(c.distance_swimming, 20)
+                T.assertEqual(c.distance_total, 160)
+            end,
+        },
+        {
+            name = "ignores 12.0 secret values without throwing errors",
+            fn = function()
+                local ns = loadScrivener()
+                local secretSentinel = {}
+                _G.issecretvalue = function(v) return v == secretSentinel end
+                _G.UnitHealth = function() return secretSentinel end
+                _G.UnitHealthMax = function() return secretSentinel end
+                ns.Tracker.Init()
+
+                ns.Tracker.OnEvent("UNIT_HEALTH", secretSentinel)
+                ns.Tracker.OnEvent("PARTY_KILL", secretSentinel, "Creature-0-1")
+                ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c", secretSentinel)
+                ns.Tracker.OnEvent("CHAT_MSG_LOOT", secretSentinel)
+                ns.Tracker.OnEmote(secretSentinel)
+                T.assertTrue(true)
+            end,
+        },
+    })
+
+    T.suite("Scrivener Seeder", {
+        {
+            name = "seeds lifetime stats from WoW without polluting session or lowering existing values",
+            fn = function()
+                local ns = loadScrivener()
+                local playedRequested = 0
+                _G.C_QuestLog = {
+                    GetAllCompletedQuestIDs = function() return { 1, 2, 3, 4, 5 } end,
+                }
+                _G.GetPVPLifetimeStats = function() return 42, 4 end
+                _G.GetStatistic = function(id)
+                    if id == 60 then return "19" end
+                    if id == 1197 then return "1,234" end
+                    if id == 328 then return "12|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t 34|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t 56|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:2:0|t" end
+                    return "--"
+                end
+                _G.RequestTimePlayed = function() playedRequested = playedRequested + 1 end
+
+                ns.Store.Increment("deaths_total", 25) -- already higher than WoW's 19
+                local seeded = ns.Seeder.SeedFromWoW(false)
+                T.assertTrue(seeded >= 4)
+                T.assertEqual(playedRequested, 1)
+
+                ns.Tracker.OnEvent("TIME_PLAYED_MSG", 36000, 1200)
+
+                local charC = ns.Store.GetBucketForScope("character").counters
+                local sessC = ns.Store.GetBucketForScope("session").counters
+                T.assertEqual(charC.quests_completed, 5)
+                T.assertEqual(charC.pvp_honorable_kills, 42)
+                T.assertEqual(charC.kills_total, 1234)
+                T.assertEqual(charC.gold_earned, 123456)
+                T.assertEqual(charC.deaths_total, 25) -- preserved higher value
+                T.assertEqual(charC.time_tracked, 36000)
+                T.assertNil(sessC.quests_completed) -- session untouched
+                T.assertNil(sessC.kills_total)
+
+                -- Running again without force is a no-op
+                T.assertEqual(ns.Seeder.SeedFromWoW(false), 0)
+            end,
+        },
+    })
+
+    T.suite("Scrivener Commands", {
+        {
+            name = "handles toggle, summary, reset, minimap, and help",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Store.Increment("jumps_total", 7)
+
+                ns.Commands.Handle("")
+                T.assertTrue(ns.UI.IsShown())
+                ns.Commands.Handle("hide")
+                T.assertFalse(ns.UI.IsShown())
+
+                ns.Commands.Handle("summary")
+                T.assertTrue(#_G.DEFAULT_CHAT_FRAME.messages >= 1)
+
+                ns.Commands.Handle("reset")
+                T.assertNil(ns.Store.GetBucketForScope("session").counters.jumps_total)
+
+                ns.Commands.Handle("minimap")
+                T.assertFalse(ns.MinimapButton.IsShown())
+            end,
+        },
+    })
+end

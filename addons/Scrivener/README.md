@@ -1,0 +1,37 @@
+# Scrivener
+
+A lifetime, character, and session stats ledger for **World of Warcraft: Forever** that tracks everything from kills, deaths, and gold flow to jumps, hearthstones, and favorite zones.
+
+## What It Tracks
+
+- **Movement & Habits:** Total jumps (plus jumps in cities/inns and jumps in combat), distance traveled (total, on foot, mounted, and swimming), time mounted, swimming, on flight paths, resting, AFK, and dead/ghost, hearthstones used, emotes performed (and top emotes), logins, and `/reload` count.
+- **Combat & Survival:** Killing blows, lifetime PvP Honorable Kills, fights entered, time in combat, longest fight, spells cast (and most-cast spells), deaths, close calls (surviving a fight after dipping below 10% health), and longest deathless streak.
+- **Economy & Loot:** Gold earned and spent, repair bills paid, largest single repair, items looted by rarity (poor through legendary), plus vendor, Auction House, mailbox, and trade visits.
+- **World & Quests:** Quests accepted, completed, and abandoned, levels gained, leveling splits, zone transitions, top zones by time spent, and flight paths taken.
+
+## Viewing Your Ledger
+
+- **Automatic first-run sync:** On a fresh install, Scrivener automatically seeds your character's lifetime totals with data WoW already tracks (completed quests, total `/played` time, PvP Honorable Kills, and any available Blizzard Statistics) without affecting your current session counters.
+- Click the **Scrivener** minimap button (or type `/scriv`) to open the ledger window.
+- Switch between **Session**, **Character**, and **Account** (all characters combined) at the top of the window.
+- Browse the **Highlights** overview for headline totals and fun facts, explore individual category tabs, or use the search box to filter any stat.
+- Right-click the minimap button for a quick menu (open/hide, print summary to chat, reset session, or hide the minimap button).
+
+## Slash Commands
+
+- `/scriv` or `/scrivener` — Toggle the Scrivener ledger window.
+- `/scriv summary` — Print a quick character summary to chat *(add `session` or `account` for other scopes)*.
+- `/scriv reset` — Reset current session stats.
+- `/scriv seed` — Re-sync lifetime stats from WoW.
+- `/scriv minimap` — Show or hide the minimap button.
+- `/scriv help` — List available commands.
+
+## Installation
+
+1. Download the latest release from the [Releases page](https://github.com/p-ob/wow-forever/releases).
+2. Extract the `Scrivener` folder into `World of Warcraft\_forever_\Interface\AddOns\`.
+3. Start the game and enable **Scrivener** at the character select screen if needed.
+
+## Contributing
+
+Developer setup, source layout, and testing notes are in the [repository README](../../README.md) and [`AGENTS.md`](../../AGENTS.md).
