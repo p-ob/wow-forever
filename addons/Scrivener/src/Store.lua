@@ -39,6 +39,35 @@ function Store.CreateEmptyBucket()
     }
 end
 
+---@param map table<string, number>
+---@param dungeonTimeMap? table<string, number>
+local function migrateLegacyDungeonKeys(map, dungeonTimeMap)
+    if not (ns.Catalog and ns.Catalog.DUNGEON_PARENT_ZONE) then
+        return
+    end
+    local toMigrate = nil
+    for k, v in pairs(map) do
+        local parent = ns.Catalog.DUNGEON_PARENT_ZONE[k]
+        if parent and parent ~= k and type(v) == "number" then
+            if not toMigrate then
+                toMigrate = {}
+            end
+            toMigrate[k] = v
+        end
+    end
+    if not toMigrate then
+        return
+    end
+    for dungeonName, val in pairs(toMigrate) do
+        local parent = ns.Catalog.DUNGEON_PARENT_ZONE[dungeonName]
+        map[parent] = (map[parent] or 0) + val
+        map[dungeonName] = nil
+        if dungeonTimeMap and val > (dungeonTimeMap[dungeonName] or 0) then
+            dungeonTimeMap[dungeonName] = val
+        end
+    end
+end
+
 ---@param bucket any
 ---@return ScrivenerBucket
 local function ensureBucket(bucket)
@@ -55,6 +84,9 @@ local function ensureBucket(bucket)
     if type(bucket.spells) ~= "table" then bucket.spells = {} end
     if type(bucket.emotes) ~= "table" then bucket.emotes = {} end
     if type(bucket.levelSplits) ~= "table" then bucket.levelSplits = {} end
+
+    migrateLegacyDungeonKeys(bucket.zones, bucket.dungeonTime)
+    migrateLegacyDungeonKeys(bucket.xpByZone, bucket.dungeonXp)
     return bucket
 end
 

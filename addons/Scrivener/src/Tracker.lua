@@ -82,6 +82,7 @@ local state = {
     lastXp = nil,
     lastXpMax = nil,
     lastXpLevel = nil,
+    crossedLevelsXp = 0,
     lastZone = nil,
     lastInstance = nil,
     currentLevel = nil,
@@ -637,7 +638,10 @@ function Tracker.OnEvent(event, ...)
             local curLevel = safeNumber(UnitLevel, "player")
             if curXp ~= nil and state.lastXp ~= nil then
                 local gained = 0
-                if curLevel and state.lastXpLevel and curLevel > state.lastXpLevel then
+                if state.crossedLevelsXp > 0 then
+                    gained = math.max(0, state.crossedLevelsXp - state.lastXp + curXp)
+                    state.crossedLevelsXp = 0
+                elseif curLevel and state.lastXpLevel and curLevel > state.lastXpLevel then
                     gained = math.max(0, (state.lastXpMax or 0) - state.lastXp) + curXp
                 elseif curXp >= state.lastXp then
                     gained = curXp - state.lastXp
@@ -660,6 +664,8 @@ function Tracker.OnEvent(event, ...)
                     end
                     refreshUIIfOpen()
                 end
+            else
+                state.crossedLevelsXp = 0
             end
             state.lastXp = curXp
             state.lastXpMax = curMax
@@ -679,6 +685,16 @@ function Tracker.OnEvent(event, ...)
         local newLevel = ...
         ns.Store.Increment("levels_gained", 1)
         if not isSecret(newLevel) and type(newLevel) == "number" then
+            if state.lastXpLevel == nil or newLevel > state.lastXpLevel then
+                if state.lastXpMax and state.lastXpMax > 0 then
+                    state.crossedLevelsXp = state.crossedLevelsXp + state.lastXpMax
+                end
+                state.lastXpLevel = newLevel
+                local newMax = safeNumber(UnitXPMax, "player")
+                if newMax and newMax > 0 then
+                    state.lastXpMax = newMax
+                end
+            end
             local prevLevel = state.currentLevel or (newLevel - 1)
             if prevLevel > 0 then
                 local label = string.format("Level %d", prevLevel)
@@ -855,6 +871,7 @@ function Tracker.Init()
     state.lastXp = safeNumber(UnitXP, "player")
     state.lastXpMax = safeNumber(UnitXPMax, "player")
     state.lastXpLevel = safeNumber(UnitLevel, "player")
+    state.crossedLevelsXp = 0
     state.lastZone = getCurrentZoneName()
     state.lastInstance = nil
     state.currentLevel = safeNumber(UnitLevel, "player")
