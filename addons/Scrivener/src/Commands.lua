@@ -109,6 +109,17 @@ function Commands.Handle(msg)
                 ns.MapOverlay.Refresh()
             end
             Commands.Print("World Map trail layer set to " .. targetLayer .. ".")
+        elseif sub == "color" or sub == "color heat" or sub == "color class" or sub == "heat" or sub == "class" then
+            local nextMode = (sub == "color heat" or sub == "heat") and "heat"
+                or ((sub == "color class" or sub == "class") and "class"
+                or ((settings.mapTrailColorMode == "class") and "heat" or "class"))
+            settings.mapTrailColorMode = nextMode
+            if ns.MapOverlay and ns.MapOverlay.Refresh then
+                ns.MapOverlay.Refresh()
+            end
+            Commands.Print(nextMode == "class"
+                and "World Map desire paths colored by character class."
+                or "World Map desire paths colored by traffic heat.")
         elseif sub == "taxi" then
             settings.includeTaxiTrails = not (settings.includeTaxiTrails == true)
             Commands.Print(settings.includeTaxiTrails
@@ -125,7 +136,7 @@ function Commands.Handle(msg)
             end
             Commands.Print("Cleared this character's saved desire paths.")
         else
-            Commands.Print("Usage: /scriv trails [on|off|session|character|account|both|paths|taxi|clear [session|character]]")
+            Commands.Print("Usage: /scriv trails [on|off|session|character|account|both|paths|heat|class|taxi|clear [session|character]]")
         end
     elseif string.sub(trimmed, 1, 5) == "note " then
         local rawNote = string.gsub(string.sub(rawTrimmed, 6), "^%s*(.-)%s*$", "%1")

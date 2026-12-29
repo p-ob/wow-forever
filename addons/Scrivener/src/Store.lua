@@ -179,6 +179,7 @@ function Store.Init()
             showMapTrails = true,
             mapTrailScope = "character",
             mapTrailLayer = "both",
+            mapTrailColorMode = "heat",
             includeTaxiTrails = false,
         }
     end
@@ -192,6 +193,9 @@ function Store.Init()
     end
     if s.mapTrailLayer ~= "both" and s.mapTrailLayer ~= "session" and s.mapTrailLayer ~= "desire" then
         s.mapTrailLayer = "both"
+    end
+    if s.mapTrailColorMode ~= "heat" and s.mapTrailColorMode ~= "class" then
+        s.mapTrailColorMode = "heat"
     end
     if type(s.minimapAngle) ~= "number" then s.minimapAngle = DEFAULT_MINIMAP_ANGLE end
     if s.activeScope ~= "session" and s.activeScope ~= "character" and s.activeScope ~= "account" then

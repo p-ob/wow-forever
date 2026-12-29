@@ -431,15 +431,30 @@ function Trails.GetDesireEdges(mapID, scope)
 
     ---@type table<integer, integer>
     local merged = {}
+    ---@type table<integer, string?>
+    local dominantClass = {}
+    ---@type table<integer, integer>
+    local dominantCount = {}
+    ---@type table<integer, string>
+    local dominantKey = {}
+
     if scope == "account" then
         local chars = ns.Store.GetAllCharacters()
         for i = 1, #chars do
-            local trails = chars[i].profile.trails
+            local charKey = chars[i].key
+            local p = chars[i].profile
+            local trails = p.trails
             local mapEdges = type(trails) == "table" and trails[mapID] or nil
             if type(mapEdges) == "table" then
                 for edgeKey, cnt in pairs(mapEdges) do
                     if type(edgeKey) == "number" and type(cnt) == "number" and cnt > 0 then
                         merged[edgeKey] = (merged[edgeKey] or 0) + cnt
+                        local prevDom = dominantCount[edgeKey] or 0
+                        if cnt > prevDom or (cnt == prevDom and (dominantKey[edgeKey] == nil or charKey < dominantKey[edgeKey])) then
+                            dominantCount[edgeKey] = cnt
+                            dominantClass[edgeKey] = p.classFile
+                            dominantKey[edgeKey] = charKey
+                        end
                     end
                 end
             end
@@ -451,6 +466,7 @@ function Trails.GetDesireEdges(mapID, scope)
             for edgeKey, cnt in pairs(mapEdges) do
                 if type(edgeKey) == "number" and type(cnt) == "number" and cnt > 0 then
                     merged[edgeKey] = cnt
+                    dominantClass[edgeKey] = profile.classFile
                 end
             end
         end
@@ -466,12 +482,46 @@ function Trails.GetDesireEdges(mapID, scope)
             x2 = x2,
             y2 = y2,
             count = cnt,
+            classFile = dominantClass[edgeKey],
         }
         if cnt > maxCount then
             maxCount = cnt
         end
     end
     return out, maxCount
+end
+
+---@param mapID integer
+---@return ScrivenerZoneContributor[]
+function Trails.GetZoneContributors(mapID)
+    local chars = ns.Store.GetAllCharacters()
+    local out = {}
+    for i = 1, #chars do
+        local p = chars[i].profile
+        local mapEdges = type(p.trails) == "table" and p.trails[mapID] or nil
+        if type(mapEdges) == "table" then
+            local edgeCount = 0
+            for _, cnt in pairs(mapEdges) do
+                if type(cnt) == "number" and cnt > 0 then
+                    edgeCount = edgeCount + 1
+                end
+            end
+            if edgeCount > 0 then
+                out[#out + 1] = {
+                    name = p.name or chars[i].key,
+                    classFile = p.classFile,
+                    edges = edgeCount,
+                }
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.edges ~= b.edges then
+            return a.edges > b.edges
+        end
+        return a.name < b.name
+    end)
+    return out
 end
 
 ---@param scope ScrivenerScope

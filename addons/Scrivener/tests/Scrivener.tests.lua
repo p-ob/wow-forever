@@ -1069,6 +1069,7 @@ return function(T)
                 ScrivenerDB.characters["Alt-Camelot"] = {
                     name = "Alt",
                     realm = "Camelot",
+                    classFile = "MAGE",
                     firstSeen = 1,
                     lastSeen = 2,
                     trails = {
@@ -1081,6 +1082,24 @@ return function(T)
                 local acctEdges, acctMax = ns.Trails.GetDesireEdges(1429, "account")
                 T.assertEqual(#acctEdges, 2)
                 T.assertEqual(acctMax, 7)
+
+                -- Dominant class attribution: Alt (MAGE) walked edgeA 4x vs Aldric (PALADIN) 3x -> MAGE
+                local classByCount = {}
+                for i = 1, #acctEdges do
+                    classByCount[acctEdges[i].count] = acctEdges[i].classFile
+                end
+                T.assertEqual(classByCount[7], "MAGE")
+                T.assertEqual(classByCount[2], "MAGE")
+
+                -- Zone contributors sorted by edge count descending
+                local contributors = ns.Trails.GetZoneContributors(1429)
+                T.assertEqual(#contributors, 2)
+                T.assertEqual(contributors[1].name, "Alt")
+                T.assertEqual(contributors[1].classFile, "MAGE")
+                T.assertEqual(contributors[1].edges, 2)
+                T.assertEqual(contributors[2].name, "Aldric")
+                T.assertEqual(contributors[2].classFile, "PALADIN")
+                T.assertEqual(contributors[2].edges, 1)
 
                 local acctMaps = ns.Trails.GetAllDesireMapIDs("account")
                 T.assertEqual(#acctMaps, 2)
@@ -1184,6 +1203,16 @@ return function(T)
                 ns.Commands.Handle("trails account")
                 T.assertTrue(ns.MapOverlay.IsEnabled())
                 T.assertEqual(ns.Store.GetSettings().mapTrailScope, "account")
+
+                ns.Commands.Handle("trails class")
+                T.assertEqual(ns.Store.GetSettings().mapTrailColorMode, "class")
+                -- Class color mode applies Paladin pink (r > b > g) to Aldric's edge
+                local renderedLine = createdLines[1]
+                T.assertTrue(renderedLine.color[1] > 0.90)
+                T.assertTrue(renderedLine.color[3] > renderedLine.color[2])
+
+                ns.Commands.Handle("trails heat")
+                T.assertEqual(ns.Store.GetSettings().mapTrailColorMode, "heat")
 
                 ns.Commands.Handle("trails taxi")
                 T.assertTrue(ns.Store.GetSettings().includeTaxiTrails)

@@ -7,6 +7,7 @@
 ---@alias ScrivenerChronicleKind "level"|"boss"|"loot"|"death"|"close_call"|"dungeon"|"deed"|"note"
 ---@alias ScrivenerTravelMode "foot"|"mounted"|"swim"|"ghost"|"taxi"
 ---@alias ScrivenerTrailLayer "both"|"session"|"desire"
+---@alias ScrivenerTrailColorMode "heat"|"class"
 
 ---@class ScrivenerTrailPoint
 ---@field x number
@@ -19,6 +20,12 @@
 ---@field x2 number
 ---@field y2 number
 ---@field count integer
+---@field classFile? string
+
+---@class ScrivenerZoneContributor
+---@field name string
+---@field classFile? string
+---@field edges integer
 
 ---@class ScrivenerChronicleEntry
 ---@field ts number
@@ -114,6 +121,7 @@
 ---@field showMapTrails? boolean
 ---@field mapTrailScope? ScrivenerScope
 ---@field mapTrailLayer? ScrivenerTrailLayer
+---@field mapTrailColorMode? ScrivenerTrailColorMode
 ---@field includeTaxiTrails? boolean
 
 ---@class ScrivenerDB
@@ -233,6 +241,7 @@
 ---@field GetAllSessionSegments fun(): table<integer, ScrivenerTrailPoint[][]>
 ---@field GetDesireEdges fun(mapID: integer, scope: ScrivenerScope): ScrivenerDesireEdge[], integer
 ---@field GetAllDesireMapIDs fun(scope: ScrivenerScope): integer[]
+---@field GetZoneContributors fun(mapID: integer): ScrivenerZoneContributor[]
 ---@field GetMapStats fun(mapID: integer, scope: ScrivenerScope): integer, integer, integer
 
 ---@class ScrivenerMapOverlayModule
@@ -242,6 +251,7 @@
 ---@field IsEnabled fun(): boolean
 ---@field CycleScope fun(): ScrivenerScope
 ---@field CycleLayer fun(): ScrivenerTrailLayer
+---@field CycleColorMode fun(): ScrivenerTrailColorMode
 
 ---@class ScrivenerNS
 ---@field Catalog ScrivenerCatalogModule
