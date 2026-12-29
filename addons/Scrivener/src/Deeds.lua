@@ -253,7 +253,7 @@ local function showNextToast()
         ---@type ScrivenerDeedToastFrame
         ---@diagnostic disable-next-line: assign-type-mismatch
         toastFrame = W.CreateWowFrame("ScrivenerDeedToast", UIParent, Theme.BORDER_GOLD)
-        toastFrame:SetSize(320, 62)
+        toastFrame:SetSize(330, 72)
         toastFrame:SetPoint("TOP", UIParent, "TOP", 0, -110)
         toastFrame:SetFrameStrata("FULLSCREEN_DIALOG")
 
@@ -264,26 +264,26 @@ local function showNextToast()
         toastFrame._seal = seal
 
         local icon = toastFrame:CreateTexture(nil, "ARTWORK")
-        icon:SetSize(36, 36)
+        icon:SetSize(42, 42)
         icon:SetPoint("LEFT", toastFrame, "LEFT", 14, 0)
         icon:SetTexture("Interface\\AddOns\\Scrivener\\icon.tga")
 
         local kicker = toastFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        kicker:SetPoint("TOPLEFT", icon, "TOPRIGHT", 10, -2)
-        kicker:SetPoint("TOPRIGHT", toastFrame, "TOPRIGHT", -12, -2)
+        kicker:SetPoint("TOPLEFT", toastFrame, "TOPLEFT", 66, -11)
+        kicker:SetPoint("TOPRIGHT", toastFrame, "TOPRIGHT", -12, -11)
         kicker:SetJustifyH("LEFT")
         toastFrame._kicker = kicker
 
         local title = toastFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-        title:SetPoint("TOPLEFT", kicker, "BOTTOMLEFT", 0, -2)
-        title:SetPoint("TOPRIGHT", toastFrame, "TOPRIGHT", -12, -2)
+        title:SetPoint("TOPLEFT", kicker, "BOTTOMLEFT", 0, -3)
+        title:SetPoint("TOPRIGHT", kicker, "BOTTOMRIGHT", 0, -3)
         title:SetJustifyH("LEFT")
         title:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
         toastFrame._title = title
 
         local sub = toastFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        sub:SetPoint("BOTTOMLEFT", icon, "BOTTOMRIGHT", 10, 1)
-        sub:SetPoint("BOTTOMRIGHT", toastFrame, "BOTTOMRIGHT", -12, 1)
+        sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+        sub:SetPoint("TOPRIGHT", title, "BOTTOMRIGHT", 0, -4)
         sub:SetJustifyH("LEFT")
         sub:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
         toastFrame._sub = sub
