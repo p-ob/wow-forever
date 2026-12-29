@@ -843,6 +843,24 @@ local function scheduleRefresh()
     end
 end
 
+local function rescaleChevrons(overlay, count, invScale)
+    if not overlay then
+        return
+    end
+    local armLen = math.max(3.0, math.min(9.0, CHEVRON_ARM_LEN_PX * invScale))
+    for i = 1, count do
+        local line = chevronLinePool[i]
+        if line then
+            if line._baseThick then
+                line:SetThickness(math.max(line._minThick or 0.9, math.min(line._maxThick or 3.5, line._baseThick * invScale)))
+            end
+            if line._mx and line._my and line._wx and line._wy then
+                line:SetEndPoint("TOPLEFT", overlay, line._mx + line._wx * armLen, line._my + line._wy * armLen)
+            end
+        end
+    end
+end
+
 local function onCanvasScaleChanged()
     local wmf = getWorldMapFrame()
     if not wmf or not wmf.IsShown or not wmf:IsShown() then
@@ -861,11 +879,10 @@ local function onCanvasScaleChanged()
     rescalePool(desireLinePool, shownDesireCount, invScale)
     rescalePool(transitLinePool, shownTransitCount, invScale)
     rescalePool(sessionLinePool, shownSessionCount, invScale)
-    rescalePool(chevronLinePool, shownChevronCount, invScale)
+    rescaleChevrons(overlayFrame, shownChevronCount, invScale)
 end
 
 function MapOverlay.Refresh()
-    pendingRefresh = false
     if not worldMapHooked and getWorldMapFrame() then
         MapOverlay.Init()
     end
@@ -1209,11 +1226,15 @@ function MapOverlay.Refresh()
                 local mx = (sx1 + sx2) * 0.5
                 local my = (sy1 + sy2) * 0.5
 
-                -- Left & right wings of the directional chevron
-                local lx = mx + (ux * cosA - uy * sinA) * armLen
-                local ly = my + (ux * sinA + uy * cosA) * armLen
-                local rx = mx + (ux * cosA + uy * sinA) * armLen
-                local ry = my + (-ux * sinA + uy * cosA) * armLen
+                -- Left & right unit wing vectors of the directional chevron
+                local lwx = ux * cosA - uy * sinA
+                local lwy = ux * sinA + uy * cosA
+                local rwx = ux * cosA + uy * sinA
+                local rwy = -ux * sinA + uy * cosA
+                local lx = mx + lwx * armLen
+                local ly = my + lwy * armLen
+                local rx = mx + rwx * armLen
+                local ry = my + rwy * armLen
 
                 local chevBaseThick = segBaseThick * 0.85
                 local chevAlpha = math.min(1, segAlpha + 0.08)
@@ -1222,6 +1243,7 @@ function MapOverlay.Refresh()
                 local leftWing = acquireLine(chevronLinePool, chevronLineIdx, overlay, "ARTWORK")
                 if leftWing then
                     applyScaledThickness(leftWing, chevBaseThick, 0.9, 3.5, invScale)
+                    leftWing._mx, leftWing._my, leftWing._wx, leftWing._wy = mx, my, lwx, lwy
                     leftWing:SetColorTexture(col[1], col[2], col[3], chevAlpha)
                     leftWing:SetStartPoint("TOPLEFT", overlay, mx, my)
                     leftWing:SetEndPoint("TOPLEFT", overlay, lx, ly)
@@ -1233,6 +1255,7 @@ function MapOverlay.Refresh()
                 local rightWing = acquireLine(chevronLinePool, chevronLineIdx, overlay, "ARTWORK")
                 if rightWing then
                     applyScaledThickness(rightWing, chevBaseThick, 0.9, 3.5, invScale)
+                    rightWing._mx, rightWing._my, rightWing._wx, rightWing._wy = mx, my, rwx, rwy
                     rightWing:SetColorTexture(col[1], col[2], col[3], chevAlpha)
                     rightWing:SetStartPoint("TOPLEFT", overlay, mx, my)
                     rightWing:SetEndPoint("TOPLEFT", overlay, rx, ry)

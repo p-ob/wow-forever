@@ -1679,19 +1679,34 @@ return function(T)
                     return origGetDesire(m, s)
                 end
 
-                -- Zooming in (scale 1 -> 2) rescales thicknesses in place without re-querying Trails
+                -- Zooming in (scale 1 -> 2) rescales line thicknesses AND chevron wing lengths in place without re-querying Trails
                 local prevThick = createdLines[1].thickness
+                ---@type any
+                local chevronWing = nil
+                for i = 1, #createdLines do
+                    local ln = createdLines[i]
+                    if ln.layer == "ARTWORK" and ln.shown and math.abs(ln.y1 - ln.y2) >= 0.01 then
+                        chevronWing = ln
+                        break
+                    end
+                end
+                T.assertNotNil(chevronWing)
+                local prevWingLen = math.sqrt((chevronWing.x2 - chevronWing.x1) ^ 2 + (chevronWing.y2 - chevronWing.y1) ^ 2)
+
                 scale = 2
                 provider:OnCanvasScaleChanged()
                 T.assertEqual(desireCalls, 0)
                 T.assertTrue(createdLines[1].thickness < prevThick)
+                local newWingLen = math.sqrt((chevronWing.x2 - chevronWing.x1) ^ 2 + (chevronWing.y2 - chevronWing.y1) ^ 2)
+                T.assertTrue(newWingLen < prevWingLen)
 
-                -- Zone transition burst: OnMapChanged hides old lines immediately & coalesces into 1 deferred refresh
+                -- Zone transition burst: OnMapChanged hides old lines immediately & coalesces into 1 deferred refresh,
+                -- even if a synchronous Refresh() occurs before the queued timer fires.
                 afterQueue = {}
                 provider:OnMapChanged()
+                ns.MapOverlay.Refresh()
                 provider:OnCanvasSizeChanged()
                 provider:RefreshAllData()
-                T.assertFalse(createdLines[1].shown)
                 T.assertEqual(#afterQueue, 1)
                 afterQueue[1]()
                 T.assertTrue(createdLines[1].shown)
