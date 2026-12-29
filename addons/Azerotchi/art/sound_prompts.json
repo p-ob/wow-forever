@@ -930,13 +930,13 @@
       "id": "voice_skyborne_bear_happy",
       "duration": 1.0,
       "influence": 0.65,
-      "prompt": "Warm joyful bear cub humming purr-trill with a gentle airy mountain breeze shimmer, affectionate Warcraft Windborne Bear Spirit cub sound, pure animal vocalization, no human voice, isolated close-mic"
+      "prompt": "Cheerful playful black bear cub making a warm friendly double low hum-grunt and soft happy bear chuff, joyful affectionate woodland bear cub vocalization, authentic wildlife close-mic recording, isolated"
     },
     {
       "id": "voice_skyborne_bear_sad",
       "duration": 1.0,
       "influence": 0.65,
-      "prompt": "Soft downward plaintive bear cub whimper moan fading into a quiet airy breeze hush, Warcraft spirit bear cub feeling lonely, pure animal vocalization, no human voice, isolated close-mic"
+      "prompt": "Soft low descending baby bear cub sighing hum trailing off gently, wistful warm deep woodland bear cub vocalization, authentic wildlife close-mic recording, isolated"
     },
     {
       "id": "voice_skyborne_bear_grumpy",
@@ -946,21 +946,21 @@
     },
     {
       "id": "voice_skyborne_bear_annoyed",
-      "duration": 0.8,
+      "duration": 0.85,
       "influence": 0.65,
-      "prompt": "Sharp double bear cub chuffing woof and impatient nasal huff bark with a quick airy wind snap, pure animal vocalization, no human voice, isolated close-mic"
+      "prompt": "Irritated young grizzly bear cub letting out two sharp forceful nasal huff-snorts and a short testy low bear cub grunt, annoyed woodland bear foley, pure bear animal vocalization, no dog, no barking, no woof, no human voice, isolated close-mic"
     },
     {
       "id": "voice_skyborne_bear_sick",
       "duration": 1.0,
       "influence": 0.65,
-      "prompt": "Weak shaky baby bear animal whimper and faint stuffy nasal bear snort with a fragile trembling rumble, pure animal vocalization, no human voice, isolated close-mic"
+      "prompt": "Tired young grizzly bear cub making a weak low muffled ursine throat grunt followed by a slow stuffy bear nasal snort, sluggish sick woodland bear cub vocalization, pure bear animal sound, no puppy, no dog, no whining, no human voice, isolated close-mic"
     },
     {
       "id": "voice_skyborne_bear_eat",
       "duration": 1.0,
       "influence": 0.65,
-      "prompt": "Contented bear cub crunching crisp honeycomb and berries with warm satisfied muffled bear grunts and jaw chomps, pure animal foley, no human voice, close-mic"
+      "prompt": "Crisp rhythmic crunchy chewing and happy mouth-smacking of a small bear cub munching sweet honeycomb and crunchy berries, cozy woodland animal eating foley, no growl, no roar, no dog, no human voice, isolated close-mic"
     },
     {
       "id": "voice_skyborne_bear_drink",
