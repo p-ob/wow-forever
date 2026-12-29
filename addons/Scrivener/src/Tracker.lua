@@ -687,9 +687,6 @@ function Tracker.OnEvent(event, ...)
             state.lastZone = zone
             refreshUIIfOpen()
         end
-        if ns.Trails and ns.Trails.BreakSegment then
-            ns.Trails.BreakSegment()
-        end
         checkInstanceTransition()
     elseif event == "PLAYER_ENTERING_WORLD" then
         local isInitialLogin, isReloadingUi = ...
