@@ -1,0 +1,151 @@
+---@meta
+-- LuaLS type definitions for Scrivener (not loaded by WoW at runtime).
+
+---@alias ScrivenerScope "session"|"character"|"account"
+---@alias ScrivenerCategoryId "highlights"|"movement"|"combat"|"economy"|"world"
+---@alias ScrivenerFormatType "count"|"duration"|"money"|"distance"|"max_duration"|"max_money"
+
+---@class ScrivenerStatDef
+---@field key string
+---@field label string
+---@field category "movement"|"combat"|"economy"|"world"
+---@field group string
+---@field format ScrivenerFormatType
+---@field description? string
+---@field aggregate? "sum"|"max"
+
+---@class ScrivenerCategoryDef
+---@field id ScrivenerCategoryId
+---@field label string
+
+---@class ScrivenerBucket
+---@field counters table<string, number>
+---@field records table<string, number>
+---@field zones table<string, number>
+---@field dungeons table<string, number>
+---@field spells table<string, number>
+---@field emotes table<string, number>
+---@field levelSplits table<string, number>
+
+---@class ScrivenerCharProfile
+---@field name string
+---@field realm string
+---@field classFile? string
+---@field level? number
+---@field firstSeen number
+---@field lastSeen number
+---@field seededFromWoW? boolean
+---@field currentLevelElapsed? number
+---@field currentKillStreak? number
+---@field currentDeathlessElapsed? number
+---@field data ScrivenerBucket
+
+---@class ScrivenerWindowPos
+---@field point FramePoint
+---@field relativePoint FramePoint
+---@field x number
+---@field y number
+
+---@class ScrivenerSettings
+---@field showMinimapButton boolean
+---@field minimapAngle number
+---@field activeScope ScrivenerScope
+---@field activeCategory ScrivenerCategoryId
+---@field windowPos? ScrivenerWindowPos
+
+---@class ScrivenerDB
+---@field version integer
+---@field settings ScrivenerSettings
+---@field characters table<string, ScrivenerCharProfile>
+
+---@class ScrivenerCatalogModule
+---@field CATEGORIES ScrivenerCategoryDef[]
+---@field STATS ScrivenerStatDef[]
+---@field STAT_BY_KEY table<string, ScrivenerStatDef>
+---@field HEARTHSTONE_SPELLS table<integer, boolean>
+---@field FormatCount fun(n: number): string
+---@field FormatDuration fun(seconds: number): string
+---@field FormatMoney fun(copper: number): string
+---@field FormatDistance fun(yards: number): string
+---@field FormatValue fun(formatType: ScrivenerFormatType, value: number): string
+---@field GetStatsForCategory fun(categoryId: string): ScrivenerStatDef[]
+---@field GetTopEntries fun(map: table<string, number>?, limit?: integer): { key: string, value: number }[]
+---@field BuildFunFacts fun(bucket: ScrivenerBucket, scope: ScrivenerScope): string[]
+
+---@class ScrivenerStoreModule
+---@field Now fun(): number
+---@field CreateEmptyBucket fun(): ScrivenerBucket
+---@field Init fun(): ScrivenerDB
+---@field GetDB fun(): ScrivenerDB
+---@field GetSettings fun(): ScrivenerSettings
+---@field GetCharKey fun(): string
+---@field GetCharacterProfile fun(): ScrivenerCharProfile
+---@field GetSessionBucket fun(): ScrivenerBucket
+---@field GetBucketForScope fun(scope: ScrivenerScope): ScrivenerBucket
+---@field Increment fun(key: string, amount?: number)
+---@field SeedCounter fun(key: string, value: number): boolean
+---@field SeedRecord fun(key: string, value: number): boolean
+---@field RecordMax fun(key: string, value: number)
+---@field RecordCharacterMax fun(key: string, value: number)
+---@field RecordSessionMax fun(key: string, value: number)
+---@field IncrementMap fun(mapName: "zones"|"dungeons"|"spells"|"emotes"|"levelSplits", entryKey: string, amount?: number)
+---@field IncrementCharacterMap fun(mapName: "zones"|"dungeons"|"spells"|"emotes"|"levelSplits", entryKey: string, amount?: number)
+---@field IncrementSessionMap fun(mapName: "zones"|"dungeons"|"spells"|"emotes"|"levelSplits", entryKey: string, amount?: number)
+---@field GetStatValue fun(bucket: ScrivenerBucket, statDef: ScrivenerStatDef): number
+---@field ResetSession fun()
+---@field GetCharacterCount fun(): integer
+
+---@class ScrivenerTrackerModule
+---@field Init fun()
+---@field Shutdown fun()
+---@field OnEvent fun(event: string, ...: any)
+---@field OnTick fun(dt?: number)
+---@field OnJump fun()
+---@field OnEmote fun(emote: any)
+---@field OnReload fun()
+---@field OnRepair fun()
+---@field OnTakeTaxi fun()
+---@field OnOpenBags fun()
+---@field OnOpenMap fun()
+---@field OnVendorItem fun()
+---@field GetState fun(): table
+
+---@class ScrivenerUIModule
+---@field Init fun()
+---@field Show fun()
+---@field Hide fun()
+---@field Toggle fun()
+---@field IsShown fun(): boolean
+---@field Refresh fun()
+---@field GetFrame fun(): Frame?
+
+---@class ScrivenerMinimapButtonModule
+---@field Init fun()
+---@field Refresh fun()
+---@field SetShown fun(shown: boolean)
+---@field IsShown fun(): boolean
+---@field ResetPosition fun()
+
+---@class ScrivenerCommandsModule
+---@field Register fun()
+---@field Handle fun(msg?: string)
+---@field Print fun(text: string)
+---@field PrintSummary fun(scope?: ScrivenerScope)
+
+---@class ScrivenerSeederModule
+---@field ParseStatisticNumber fun(raw: any): number?
+---@field ParseStatisticMoney fun(raw: any): number?
+---@field SeedFromWoW fun(force?: boolean): integer
+---@field OnTimePlayed fun(totalSeconds: any, levelSeconds: any)
+
+---@class ScrivenerNS
+---@field Catalog ScrivenerCatalogModule
+---@field Store ScrivenerStoreModule
+---@field Seeder ScrivenerSeederModule
+---@field Tracker ScrivenerTrackerModule
+---@field UI ScrivenerUIModule
+---@field MinimapButton ScrivenerMinimapButtonModule
+---@field Commands ScrivenerCommandsModule
+
+---@type ScrivenerDB?
+ScrivenerDB = ScrivenerDB

@@ -1,0 +1,429 @@
+---@type string, ScrivenerNS
+local _, ns = ...
+
+---@type ScrivenerStoreModule
+---@diagnostic disable-next-line: missing-fields
+local Store = {}
+ns.Store = Store
+
+local DB_VERSION = 1
+local DEFAULT_MINIMAP_ANGLE = 225
+
+---@type ScrivenerBucket
+local sessionBucket = nil
+
+---@type string?
+local cachedCharKey = nil
+
+---@return number
+function Store.Now()
+    if type(time) == "function" then
+        return time()
+    end
+    return 0
+end
+
+---@return ScrivenerBucket
+function Store.CreateEmptyBucket()
+    return {
+        counters = {},
+        records = {},
+        zones = {},
+        dungeons = {},
+        spells = {},
+        emotes = {},
+        levelSplits = {},
+    }
+end
+
+---@param bucket any
+---@return ScrivenerBucket
+local function ensureBucket(bucket)
+    if type(bucket) ~= "table" then
+        return Store.CreateEmptyBucket()
+    end
+    if type(bucket.counters) ~= "table" then bucket.counters = {} end
+    if type(bucket.records) ~= "table" then bucket.records = {} end
+    if type(bucket.zones) ~= "table" then bucket.zones = {} end
+    if type(bucket.dungeons) ~= "table" then bucket.dungeons = {} end
+    if type(bucket.spells) ~= "table" then bucket.spells = {} end
+    if type(bucket.emotes) ~= "table" then bucket.emotes = {} end
+    if type(bucket.levelSplits) ~= "table" then bucket.levelSplits = {} end
+    return bucket
+end
+
+---@return string name, string realm, string? classFile, number? level
+local function getCurrentCharacterInfo()
+    local safe = POBCore and POBCore.Safe
+    local name, realm
+    if POBCore and POBCore.Identity and POBCore.Identity.GetUnitFullName then
+        local n, r = POBCore.Identity.GetUnitFullName("player")
+        name = n
+        realm = r
+    end
+    if not name and type(UnitName) == "function" then
+        if safe then
+            name = safe.TryString(UnitName, "player")
+        else
+            name = UnitName("player")
+        end
+    end
+    if not realm and POBCore and POBCore.Identity and POBCore.Identity.GetOwnRealm then
+        realm = POBCore.Identity.GetOwnRealm()
+    end
+    if not realm and type(GetRealmName) == "function" then
+        if safe then
+            realm = safe.TryString(GetRealmName)
+        else
+            realm = GetRealmName()
+        end
+    end
+
+    local classFile = nil
+    if type(UnitClass) == "function" then
+        local ok, _, cf = pcall(UnitClass, "player")
+        if ok and type(cf) == "string" and (not safe or not safe.IsSecret(cf)) then
+            classFile = cf
+        end
+    end
+
+    local level = nil
+    if type(UnitLevel) == "function" then
+        if safe then
+            level = safe.TryNumber(UnitLevel, "player")
+        else
+            level = UnitLevel("player")
+        end
+    end
+
+    return (name and name ~= "" and name or "Unknown"),
+        (realm and realm ~= "" and realm or "Unknown"),
+        classFile,
+        level
+end
+
+---@return string
+function Store.GetCharKey()
+    if cachedCharKey then
+        return cachedCharKey
+    end
+    local name, realm = getCurrentCharacterInfo()
+    local compactRealm = realm
+    if POBCore and POBCore.Identity and POBCore.Identity.CompactRealm then
+        compactRealm = POBCore.Identity.CompactRealm(realm) or realm
+    else
+        compactRealm = string.gsub(realm, "[%s%-']", "")
+    end
+    cachedCharKey = name .. "-" .. compactRealm
+    return cachedCharKey
+end
+
+---@return ScrivenerDB
+function Store.Init()
+    cachedCharKey = nil
+    if type(ScrivenerDB) ~= "table" then
+        ScrivenerDB = {}
+    end
+    local db = ScrivenerDB
+    db.version = DB_VERSION
+    if type(db.settings) ~= "table" then
+        db.settings = {
+            showMinimapButton = true,
+            minimapAngle = DEFAULT_MINIMAP_ANGLE,
+            activeScope = "character",
+            activeCategory = "highlights",
+        }
+    end
+    local s = db.settings
+    if s.showMinimapButton == nil then s.showMinimapButton = true end
+    if type(s.minimapAngle) ~= "number" then s.minimapAngle = DEFAULT_MINIMAP_ANGLE end
+    if s.activeScope ~= "session" and s.activeScope ~= "character" and s.activeScope ~= "account" then
+        s.activeScope = "character"
+    end
+    if s.activeCategory ~= "highlights"
+        and s.activeCategory ~= "movement"
+        and s.activeCategory ~= "combat"
+        and s.activeCategory ~= "economy"
+        and s.activeCategory ~= "world" then
+        s.activeCategory = "highlights"
+    end
+
+    if type(db.characters) ~= "table" then
+        db.characters = {}
+    end
+
+    -- Clean up any ghost profiles created before PLAYER_LOGIN or with a Player GUID as realm
+    for k, profile in pairs(db.characters) do
+        if type(k) == "string" and (
+            k == "Unknown-Unknown"
+            or string.find(k, "%-Player%x+$") ~= nil
+            or (type(profile) == "table" and type(profile.realm) == "string" and string.find(profile.realm, "^Player%-") ~= nil)
+        ) then
+            db.characters[k] = nil
+        end
+    end
+
+    if not sessionBucket then
+        sessionBucket = Store.CreateEmptyBucket()
+    end
+
+    Store.GetCharacterProfile()
+    return db
+end
+
+---@return ScrivenerDB
+function Store.GetDB()
+    if type(ScrivenerDB) ~= "table" or type(ScrivenerDB.settings) ~= "table" then
+        return Store.Init()
+    end
+    return ScrivenerDB
+end
+
+---@return ScrivenerSettings
+function Store.GetSettings()
+    return Store.GetDB().settings
+end
+
+---@return ScrivenerCharProfile
+function Store.GetCharacterProfile()
+    local db = Store.GetDB()
+    local key = Store.GetCharKey()
+    local profile = db.characters[key]
+    local name, realm, classFile, level = getCurrentCharacterInfo()
+    local now = Store.Now()
+    if type(profile) ~= "table" then
+        profile = {
+            name = name,
+            realm = realm,
+            classFile = classFile,
+            level = level,
+            firstSeen = now,
+            lastSeen = now,
+            data = Store.CreateEmptyBucket(),
+        }
+        db.characters[key] = profile
+    else
+        profile.name = name
+        profile.realm = realm
+        if classFile then profile.classFile = classFile end
+        if level and level > 0 then profile.level = level end
+        profile.lastSeen = now
+        profile.data = ensureBucket(profile.data)
+    end
+    return profile
+end
+
+---@return ScrivenerBucket
+function Store.GetSessionBucket()
+    if not sessionBucket then
+        sessionBucket = Store.CreateEmptyBucket()
+    end
+    return sessionBucket
+end
+
+---@param target ScrivenerBucket
+---@param source ScrivenerBucket
+local function mergeBucketInto(target, source)
+    for k, v in pairs(source.counters) do
+        if type(v) == "number" then
+            target.counters[k] = (target.counters[k] or 0) + v
+        end
+    end
+    for k, v in pairs(source.records) do
+        if type(v) == "number" and v > (target.records[k] or 0) then
+            target.records[k] = v
+        end
+    end
+    for k, v in pairs(source.zones) do
+        if type(v) == "number" then
+            target.zones[k] = (target.zones[k] or 0) + v
+        end
+    end
+    for k, v in pairs(source.dungeons) do
+        if type(v) == "number" then
+            target.dungeons[k] = (target.dungeons[k] or 0) + v
+        end
+    end
+    for k, v in pairs(source.spells) do
+        if type(v) == "number" then
+            target.spells[k] = (target.spells[k] or 0) + v
+        end
+    end
+    for k, v in pairs(source.emotes) do
+        if type(v) == "number" then
+            target.emotes[k] = (target.emotes[k] or 0) + v
+        end
+    end
+    for k, v in pairs(source.levelSplits) do
+        if type(v) == "number" then
+            target.levelSplits[k] = (target.levelSplits[k] or 0) + v
+        end
+    end
+end
+
+---@param scope ScrivenerScope
+---@return ScrivenerBucket
+function Store.GetBucketForScope(scope)
+    if scope == "session" then
+        return Store.GetSessionBucket()
+    end
+    if scope == "account" then
+        local agg = Store.CreateEmptyBucket()
+        local db = Store.GetDB()
+        for _, profile in pairs(db.characters) do
+            if type(profile) == "table" and type(profile.data) == "table" then
+                mergeBucketInto(agg, ensureBucket(profile.data))
+            end
+        end
+        return agg
+    end
+    return Store.GetCharacterProfile().data
+end
+
+---@param key string
+---@param amount? number
+function Store.Increment(key, amount)
+    local delta = amount or 1
+    if type(delta) ~= "number" or delta == 0 then
+        return
+    end
+    local session = Store.GetSessionBucket()
+    session.counters[key] = (session.counters[key] or 0) + delta
+
+    local charData = Store.GetCharacterProfile().data
+    charData.counters[key] = (charData.counters[key] or 0) + delta
+end
+
+--- Seeds a lifetime counter on the current character only (never modifies session),
+--- keeping whichever value is higher so live progress is never lost or double-counted.
+---@param key string
+---@param value number
+---@return boolean updated
+function Store.SeedCounter(key, value)
+    if type(value) ~= "number" or value <= 0 then
+        return false
+    end
+    local charData = Store.GetCharacterProfile().data
+    local current = charData.counters[key] or 0
+    if value > current then
+        charData.counters[key] = value
+        return true
+    end
+    return false
+end
+
+--- Seeds a lifetime record on the current character only (never modifies session).
+---@param key string
+---@param value number
+---@return boolean updated
+function Store.SeedRecord(key, value)
+    if type(value) ~= "number" or value <= 0 then
+        return false
+    end
+    local charData = Store.GetCharacterProfile().data
+    local current = charData.records[key] or 0
+    if value > current then
+        charData.records[key] = value
+        return true
+    end
+    return false
+end
+
+---@param key string
+---@param value number
+function Store.RecordCharacterMax(key, value)
+    if type(value) ~= "number" or value <= 0 then
+        return
+    end
+    local charData = Store.GetCharacterProfile().data
+    if value > (charData.records[key] or 0) then
+        charData.records[key] = value
+    end
+end
+
+---@param key string
+---@param value number
+function Store.RecordSessionMax(key, value)
+    if type(value) ~= "number" or value <= 0 then
+        return
+    end
+    local session = Store.GetSessionBucket()
+    if value > (session.records[key] or 0) then
+        session.records[key] = value
+    end
+end
+
+---@param key string
+---@param value number
+function Store.RecordMax(key, value)
+    Store.RecordSessionMax(key, value)
+    Store.RecordCharacterMax(key, value)
+end
+
+---@param mapName "zones"|"dungeons"|"spells"|"emotes"|"levelSplits"
+---@param entryKey string
+---@param amount? number
+function Store.IncrementCharacterMap(mapName, entryKey, amount)
+    if type(entryKey) ~= "string" or entryKey == "" then
+        return
+    end
+    local delta = amount or 1
+    if type(delta) ~= "number" or delta == 0 then
+        return
+    end
+    local charData = Store.GetCharacterProfile().data
+    local cMap = charData[mapName]
+    if type(cMap) == "table" then
+        cMap[entryKey] = (cMap[entryKey] or 0) + delta
+    end
+end
+
+---@param mapName "zones"|"dungeons"|"spells"|"emotes"|"levelSplits"
+---@param entryKey string
+---@param amount? number
+function Store.IncrementSessionMap(mapName, entryKey, amount)
+    if type(entryKey) ~= "string" or entryKey == "" then
+        return
+    end
+    local delta = amount or 1
+    if type(delta) ~= "number" or delta == 0 then
+        return
+    end
+    local session = Store.GetSessionBucket()
+    local sMap = session[mapName]
+    if type(sMap) == "table" then
+        sMap[entryKey] = (sMap[entryKey] or 0) + delta
+    end
+end
+
+---@param mapName "zones"|"dungeons"|"spells"|"emotes"|"levelSplits"
+---@param entryKey string
+---@param amount? number
+function Store.IncrementMap(mapName, entryKey, amount)
+    Store.IncrementSessionMap(mapName, entryKey, amount)
+    Store.IncrementCharacterMap(mapName, entryKey, amount)
+end
+
+---@param bucket ScrivenerBucket
+---@param statDef ScrivenerStatDef
+---@return number
+function Store.GetStatValue(bucket, statDef)
+    if statDef.aggregate == "max" then
+        return (bucket.records and bucket.records[statDef.key]) or 0
+    end
+    return (bucket.counters and bucket.counters[statDef.key]) or 0
+end
+
+function Store.ResetSession()
+    sessionBucket = Store.CreateEmptyBucket()
+end
+
+---@return integer
+function Store.GetCharacterCount()
+    local db = Store.GetDB()
+    local count = 0
+    for _ in pairs(db.characters) do
+        count = count + 1
+    end
+    return count
+end
