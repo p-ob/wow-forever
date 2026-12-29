@@ -682,7 +682,9 @@ function Tracker.OnEvent(event, ...)
             ns.Store.Increment("logins", 1)
             refreshUIIfOpen()
         end
-        if ns.Trails and ns.Trails.BreakSegment then
+        if ns.Trails and ns.Trails.OnWorldTransition then
+            ns.Trails.OnWorldTransition()
+        elseif ns.Trails and ns.Trails.BreakSegment then
             ns.Trails.BreakSegment()
         end
         checkInstanceTransition()

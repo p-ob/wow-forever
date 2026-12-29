@@ -7,14 +7,16 @@ local MapOverlay = {}
 ns.MapOverlay = MapOverlay
 
 local MAX_RENDER_DESIRE_LINES = 1200
+local MAX_RENDER_TRANSIT_LINES = 600
 local MAX_RENDER_SESSION_LINES = 800
 
 local MODE_COLORS = {
-    foot    = { 0.96, 0.86, 0.44, 0.90 },
-    mounted = { 0.36, 0.86, 1.00, 0.92 },
-    swim    = { 0.22, 0.66, 0.96, 0.90 },
-    ghost   = { 0.92, 0.42, 0.52, 0.90 },
-    taxi    = { 0.82, 0.82, 0.88, 0.65 },
+    foot      = { 0.96, 0.86, 0.44, 0.90 },
+    mounted   = { 0.36, 0.86, 1.00, 0.92 },
+    swim      = { 0.22, 0.66, 0.96, 0.90 },
+    ghost     = { 0.92, 0.42, 0.52, 0.90 },
+    taxi      = { 0.80, 0.82, 0.96, 0.78 },
+    transport = { 0.30, 0.92, 0.76, 0.90 },
 }
 
 local SCOPE_ORDER = { "session", "character", "account" }
@@ -71,6 +73,8 @@ local scopeBtn = nil
 local colorBtn = nil
 ---@type table[]
 local desireLinePool = {}
+---@type table[]
+local transitLinePool = {}
 ---@type table[]
 local sessionLinePool = {}
 
@@ -167,7 +171,7 @@ end
 ---@param pool table[]
 ---@param index integer
 ---@param parent Frame
----@param layer "BACKGROUND"|"ARTWORK"
+---@param layer "BACKGROUND"|"BORDER"|"ARTWORK"
 ---@return any
 local function acquireLine(pool, index, parent, layer)
     local line = pool[index]
@@ -232,6 +236,24 @@ local function getDesireStyle(count, maxCount, colorMode, classFile)
     local g = 0.54 + 0.40 * t
     local b = 0.20 + 0.38 * (t * t)
     local a = 0.34 + 0.54 * t
+    return r, g, b, a, thickness
+end
+
+---@param count integer
+---@param maxCount integer
+---@return number r, number g, number b, number a, number thickness
+local function getTransitStyle(count, maxCount)
+    local denom = math.log((maxCount > 1 and maxCount or 2) + 1)
+    local t = denom > 0 and (math.log(count + 1) / denom) or 0
+    if t < 0 then t = 0 end
+    if t > 1 then t = 1 end
+
+    -- Cool silver-lavender tint so flight paths & transports stand out from ground roads
+    local r = 0.72 + 0.16 * t
+    local g = 0.76 + 0.14 * t
+    local b = 0.94 + 0.06 * t
+    local a = 0.36 + 0.44 * t
+    local thickness = 1.4 + 1.4 * t
     return r, g, b, a, thickness
 end
 
@@ -334,8 +356,10 @@ local function showControlTooltip(anchor)
     local scope = settings.mapTrailScope or "character"
     local layer = settings.mapTrailLayer or "both"
     local colorMode = settings.mapTrailColorMode or "heat"
+    local showTransit = settings.showTransitTrails ~= false
     local wmf = getWorldMapFrame()
     local mapID = wmf and wmf.GetMapID and wmf:GetMapID() or nil
+    local mapType = getMapType(mapID)
 
     tip:SetOwner(anchor, "ANCHOR_TOP")
     tip:AddLine("|cffe6c27aScrivener Trails|r", 1, 1, 1)
@@ -365,8 +389,32 @@ local function showControlTooltip(anchor)
             colorMode == "class" and 0.64 or 0.98, colorMode == "class" and 0.88 or 0.76, colorMode == "class" and 1.00 or 0.34
         )
     end
+    tip:AddDoubleLine(
+        "Flights / Boats / Zeppelins:",
+        showTransit and "Shown" or "Hidden",
+        0.72, 0.76, 0.82,
+        showTransit and 0.76 or 0.60, showTransit and 0.82 or 0.62, showTransit and 0.98 or 0.66
+    )
 
-    if mapID and ns.Trails and ns.Trails.GetMapStats then
+    if mapType == 1 and ns.Trails and ns.Trails.GetVoyages then
+        local voyages = ns.Trails.GetVoyages(scope)
+        tip:AddLine(" ")
+        tip:AddLine("Recorded Voyages (" .. (SCOPE_LABELS[scope] or "Character") .. ")", 0.92, 0.86, 0.68)
+        if #voyages == 0 then
+            tip:AddLine("  No boat or zeppelin crossings recorded yet.", 0.66, 0.70, 0.76)
+        else
+            for i = 1, #voyages do
+                local v = voyages[i]
+                local isBoat = v.route.kind == "boat"
+                tip:AddDoubleLine(
+                    "  " .. v.route.label,
+                    ns.Catalog.FormatCount(v.count) .. "x",
+                    isBoat and 0.30 or 0.94, isBoat and 0.88 or 0.84, isBoat and 0.90 or 0.62,
+                    0.92, 0.94, 0.98
+                )
+            end
+        end
+    elseif mapID and ns.Trails and ns.Trails.GetMapStats then
         local sessionPts, desireEdges, totalVisits = ns.Trails.GetMapStats(mapID, scope)
         tip:AddLine(" ")
         tip:AddLine(getMapDisplayName(mapID), 0.92, 0.86, 0.68)
@@ -397,11 +445,11 @@ local function showControlTooltip(anchor)
 
     tip:AddLine(" ")
     tip:AddLine("Trail Colors: |cfff5db70Foot|r · |cff5cdbffMounted|r · |cff38a8f5Swim|r · |cffeb6b85Ghost|r", 0.72, 0.76, 0.82)
-    tip:AddLine("Desire Paths glow brighter the more you travel them.", 0.66, 0.70, 0.76)
+    tip:AddLine("Transit: |cffccd1f5Flight Paths|r · |cff4cebc2Boats/Zeppelins|r", 0.72, 0.76, 0.82)
     tip:AddLine(" ")
     tip:AddLine("Trails button: Toggle overlay on/off", 0.45, 0.85, 0.65)
     tip:AddLine("Scope button: Left-click Scope · Right-click Layers", 1.00, 0.85, 0.40)
-    tip:AddLine("Heat/Class button: Toggle traffic heat vs. class colors", 0.64, 0.88, 1.00)
+    tip:AddLine("Heat/Class button: Left-click Color · Right-click Transit", 0.64, 0.88, 1.00)
     tip:Show()
 end
 
@@ -489,8 +537,15 @@ local function ensureControlBar()
 
     local cBtn = createPillButton(bar, 48, 22)
     cBtn:SetPoint("LEFT", sBtn, "RIGHT", 4, 0)
-    cBtn:SetScript("OnClick", function()
-        MapOverlay.CycleColorMode()
+    cBtn:SetScript("OnClick", function(_, mouseButton)
+        if mouseButton == "RightButton" then
+            local s = ns.Store.GetSettings()
+            s.showTransitTrails = not (s.showTransitTrails ~= false)
+            s.includeTaxiTrails = s.showTransitTrails
+            MapOverlay.Refresh()
+        else
+            MapOverlay.CycleColorMode()
+        end
         if _G["GameTooltip"] and _G["GameTooltip"].IsOwned and _G["GameTooltip"]:IsOwned(cBtn) then
             showControlTooltip(cBtn)
         end
@@ -568,6 +623,9 @@ local function hideAllLines()
     for i = 1, #desireLinePool do
         desireLinePool[i]:Hide()
     end
+    for i = 1, #transitLinePool do
+        transitLinePool[i]:Hide()
+    end
     for i = 1, #sessionLinePool do
         sessionLinePool[i]:Hide()
     end
@@ -610,20 +668,71 @@ function MapOverlay.Refresh()
     end
 
     local mapType = getMapType(mapID)
-    -- Keep World/Cosmic overview maps clean
-    if mapType <= 1 then
+    -- Keep Cosmic overview clean
+    if mapType <= 0 then
         return
     end
 
     local scope = settings.mapTrailScope or "character"
     local layer = settings.mapTrailLayer or "both"
     local colorMode = settings.mapTrailColorMode or "heat"
+    local showTransit = settings.showTransitTrails ~= false
     local showDesire = (scope ~= "session") and (layer == "both" or layer == "desire")
     local showSession = (scope == "session") or (layer == "both" or layer == "session")
 
     local canvasScale = getWorldMapCanvasScale(wmf)
     local invScale = (canvasScale > 0) and (1 / canvasScale) or 1
     local rectCache = {}
+
+    -- 0. Azeroth World Map (mapType == 1): draw dashed sea & airship arcs for recorded boat/zeppelin voyages
+    if mapType == 1 then
+        if showTransit and ns.Trails and ns.Trails.GetVoyages then
+            local voyages, maxVoyages = ns.Trails.GetVoyages(scope)
+            local lineIdx = 0
+            local dashSegments = 18
+            for v = 1, #voyages do
+                local item = voyages[v]
+                local rDef = item.route
+                local denom = math.log((maxVoyages > 1 and maxVoyages or 2) + 1)
+                local t = denom > 0 and (math.log(item.count + 1) / denom) or 0
+                local thick = math.max(1.2, math.min(4.2, (1.8 + 1.4 * t) * invScale))
+                local isBoat = rDef.kind == "boat"
+                local cr = isBoat and 0.28 or 0.94
+                local cg = isBoat and 0.86 or 0.84
+                local cb = isBoat and 0.88 or 0.60
+                local ca = 0.55 + 0.35 * t
+
+                -- Quadratic Bezier control point offset perpendicular to the chord
+                local mx = (rDef.wx1 + rDef.wx2) * 0.5
+                local my = (rDef.wy1 + rDef.wy2) * 0.5
+                local cx = mx
+                local cy = my + (rDef.arc or 0)
+
+                -- Draw every other sub-segment for a clean dashed sea/airship lane look
+                for s = 0, dashSegments - 1, 2 do
+                    local u1 = s / dashSegments
+                    local u2 = math.min(1, (s + 1) / dashSegments)
+                    local inv1 = 1 - u1
+                    local inv2 = 1 - u2
+                    local x1 = inv1 * inv1 * rDef.wx1 + 2 * inv1 * u1 * cx + u1 * u1 * rDef.wx2
+                    local y1 = inv1 * inv1 * rDef.wy1 + 2 * inv1 * u1 * cy + u1 * u1 * rDef.wy2
+                    local x2 = inv2 * inv2 * rDef.wx1 + 2 * inv2 * u2 * cx + u2 * u2 * rDef.wx2
+                    local y2 = inv2 * inv2 * rDef.wy1 + 2 * inv2 * u2 * cy + u2 * u2 * rDef.wy2
+
+                    lineIdx = lineIdx + 1
+                    local line = acquireLine(transitLinePool, lineIdx, overlay, "BORDER")
+                    if line then
+                        line:SetThickness(thick)
+                        line:SetColorTexture(cr, cg, cb, ca)
+                        line:SetStartPoint("TOPLEFT", overlay, x1 * width, -y1 * height)
+                        line:SetEndPoint("TOPLEFT", overlay, x2 * width, -y2 * height)
+                        line:Show()
+                    end
+                end
+            end
+        end
+        return
+    end
 
     -- 1. Render Desire Paths (Character or Account)
     if showDesire and ns.Trails then
@@ -688,6 +797,67 @@ function MapOverlay.Refresh()
         end
     end
 
+    -- 1b. Render Transit Paths (Flight Paths, Boats & Zeppelins) in a distinct silver-lavender layer
+    if showDesire and showTransit and ns.Trails and ns.Trails.GetTransitEdges then
+        ---@type ScrivenerDesireEdge[]
+        local drawTransit = {}
+        local maxTransit = 0
+
+        if mapType >= 3 then
+            drawTransit, maxTransit = ns.Trails.GetTransitEdges(mapID, scope)
+        elseif mapType == 2 then
+            local childMaps = ns.Trails.GetAllTransitMapIDs(scope)
+            for m = 1, #childMaps do
+                local childID = childMaps[m]
+                local rect = getProjectedRect(childID, mapID, rectCache)
+                if rect then
+                    local rx = rect[2] - rect[1]
+                    local ry = rect[4] - rect[3]
+                    local childEdges, childMax = ns.Trails.GetTransitEdges(childID, scope)
+                    if childMax > maxTransit then
+                        maxTransit = childMax
+                    end
+                    for e = 1, #childEdges do
+                        local edge = childEdges[e]
+                        drawTransit[#drawTransit + 1] = {
+                            x1 = rect[1] + edge.x1 * rx,
+                            y1 = rect[3] + edge.y1 * ry,
+                            x2 = rect[1] + edge.x2 * rx,
+                            y2 = rect[3] + edge.y2 * ry,
+                            count = edge.count,
+                        }
+                    end
+                end
+            end
+        end
+
+        if #drawTransit > MAX_RENDER_TRANSIT_LINES then
+            table.sort(drawTransit, function(a, b)
+                return a.count > b.count
+            end)
+        end
+
+        local countToDraw = math.min(#drawTransit, MAX_RENDER_TRANSIT_LINES)
+        local lineIdx = 0
+        for i = 1, countToDraw do
+            local edge = drawTransit[i]
+            lineIdx = lineIdx + 1
+            local line = acquireLine(transitLinePool, lineIdx, overlay, "BORDER")
+            if line then
+                local r, g, b, a, baseThick = getTransitStyle(edge.count, maxTransit)
+                local thick = math.max(0.8, math.min(4.5, baseThick * invScale))
+                if mapType == 2 then
+                    thick = math.max(0.8, thick * 0.8)
+                end
+                line:SetThickness(thick)
+                line:SetColorTexture(r, g, b, a)
+                line:SetStartPoint("TOPLEFT", overlay, edge.x1 * width, -edge.y1 * height)
+                line:SetEndPoint("TOPLEFT", overlay, edge.x2 * width, -edge.y2 * height)
+                line:Show()
+            end
+        end
+    end
+
     -- 2. Render Session Polylines
     if showSession and ns.Trails then
         ---@type { x1: number, y1: number, x2: number, y2: number, mode: ScrivenerTravelMode }[]
@@ -700,13 +870,16 @@ function MapOverlay.Refresh()
                 for p = 2, #seg do
                     local a = seg[p - 1]
                     local b = seg[p]
-                    drawSegments[#drawSegments + 1] = {
-                        x1 = a.x,
-                        y1 = a.y,
-                        x2 = b.x,
-                        y2 = b.y,
-                        mode = b.mode or "foot",
-                    }
+                    local mode = b.mode or "foot"
+                    if showTransit or (mode ~= "taxi" and mode ~= "transport") then
+                        drawSegments[#drawSegments + 1] = {
+                            x1 = a.x,
+                            y1 = a.y,
+                            x2 = b.x,
+                            y2 = b.y,
+                            mode = mode,
+                        }
+                    end
                 end
             end
         elseif mapType == 2 then
@@ -721,13 +894,16 @@ function MapOverlay.Refresh()
                         for p = 2, #seg do
                             local a = seg[p - 1]
                             local b = seg[p]
-                            drawSegments[#drawSegments + 1] = {
-                                x1 = rect[1] + a.x * rx,
-                                y1 = rect[3] + a.y * ry,
-                                x2 = rect[1] + b.x * rx,
-                                y2 = rect[3] + b.y * ry,
-                                mode = b.mode or "foot",
-                            }
+                            local mode = b.mode or "foot"
+                            if showTransit or (mode ~= "taxi" and mode ~= "transport") then
+                                drawSegments[#drawSegments + 1] = {
+                                    x1 = rect[1] + a.x * rx,
+                                    y1 = rect[3] + a.y * ry,
+                                    x2 = rect[1] + b.x * rx,
+                                    y2 = rect[3] + b.y * ry,
+                                    mode = mode,
+                                }
+                            end
                         end
                     end
                 end

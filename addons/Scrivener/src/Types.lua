@@ -5,9 +5,32 @@
 ---@alias ScrivenerCategoryId "highlights"|"deeds"|"chronicle"|"roster"|"movement"|"combat"|"economy"|"world"
 ---@alias ScrivenerFormatType "count"|"duration"|"money"|"distance"|"max_duration"|"max_money"
 ---@alias ScrivenerChronicleKind "level"|"boss"|"loot"|"death"|"close_call"|"dungeon"|"deed"|"note"
----@alias ScrivenerTravelMode "foot"|"mounted"|"swim"|"ghost"|"taxi"
+---@alias ScrivenerTravelMode "foot"|"mounted"|"swim"|"ghost"|"taxi"|"transport"
 ---@alias ScrivenerTrailLayer "both"|"session"|"desire"
 ---@alias ScrivenerTrailColorMode "heat"|"class"
+---@alias ScrivenerVoyageKind "boat"|"zeppelin"
+
+---@class ScrivenerVoyageEndpoint
+---@field mapID integer
+---@field x number
+---@field y number
+---@field radius number
+
+---@class ScrivenerVoyageRouteDef
+---@field id string
+---@field kind ScrivenerVoyageKind
+---@field label string
+---@field a ScrivenerVoyageEndpoint
+---@field b ScrivenerVoyageEndpoint
+---@field wx1 number
+---@field wy1 number
+---@field wx2 number
+---@field wy2 number
+---@field arc number
+
+---@class ScrivenerVoyageSummary
+---@field route ScrivenerVoyageRouteDef
+---@field count integer
 
 ---@class ScrivenerTrailPoint
 ---@field x number
@@ -102,6 +125,8 @@
 ---@field chronicle? ScrivenerChronicleEntry[]
 ---@field deeds? table<string, ScrivenerDeedUnlock>
 ---@field trails? table<integer, table<integer, integer>>
+---@field flightTrails? table<integer, table<integer, integer>>
+---@field voyages? table<string, integer>
 ---@field data ScrivenerBucket
 
 ---@class ScrivenerWindowPos
@@ -122,6 +147,7 @@
 ---@field mapTrailScope? ScrivenerScope
 ---@field mapTrailLayer? ScrivenerTrailLayer
 ---@field mapTrailColorMode? ScrivenerTrailColorMode
+---@field showTransitTrails? boolean
 ---@field includeTaxiTrails? boolean
 
 ---@class ScrivenerDB
@@ -230,17 +256,22 @@
 ---@field GRID_SIZE integer
 ---@field GRID_STRIDE integer
 ---@field EDGE_SHIFT integer
+---@field VOYAGE_ROUTES ScrivenerVoyageRouteDef[]
 ---@field EncodeEdge fun(gx1: integer, gy1: integer, gx2: integer, gy2: integer): integer
 ---@field DecodeEdge fun(edgeKey: integer): number, number, number, number
 ---@field Init fun()
 ---@field ResetSession fun()
 ---@field ClearCharacterTrails fun(mapID?: integer)
 ---@field BreakSegment fun()
+---@field OnWorldTransition fun(nowOverride?: number): ScrivenerVoyageRouteDef?
 ---@field Sample fun(nowOverride?: number): boolean
 ---@field GetSessionSegments fun(mapID: integer): ScrivenerTrailPoint[][]
 ---@field GetAllSessionSegments fun(): table<integer, ScrivenerTrailPoint[][]>
 ---@field GetDesireEdges fun(mapID: integer, scope: ScrivenerScope): ScrivenerDesireEdge[], integer
 ---@field GetAllDesireMapIDs fun(scope: ScrivenerScope): integer[]
+---@field GetTransitEdges fun(mapID: integer, scope: ScrivenerScope): ScrivenerDesireEdge[], integer
+---@field GetAllTransitMapIDs fun(scope: ScrivenerScope): integer[]
+---@field GetVoyages fun(scope: ScrivenerScope): ScrivenerVoyageSummary[], integer
 ---@field GetZoneContributors fun(mapID: integer): ScrivenerZoneContributor[]
 ---@field GetMapStats fun(mapID: integer, scope: ScrivenerScope): integer, integer, integer
 

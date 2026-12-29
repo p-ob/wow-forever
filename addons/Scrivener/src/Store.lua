@@ -180,14 +180,16 @@ function Store.Init()
             mapTrailScope = "character",
             mapTrailLayer = "both",
             mapTrailColorMode = "heat",
-            includeTaxiTrails = false,
+            showTransitTrails = true,
+            includeTaxiTrails = true,
         }
     end
     local s = db.settings
     if s.showMinimapButton == nil then s.showMinimapButton = true end
     if s.showDeedToasts == nil then s.showDeedToasts = true end
     if s.showMapTrails == nil then s.showMapTrails = true end
-    if s.includeTaxiTrails == nil then s.includeTaxiTrails = false end
+    if s.showTransitTrails == nil then s.showTransitTrails = true end
+    if s.includeTaxiTrails == nil then s.includeTaxiTrails = s.showTransitTrails ~= false end
     if s.mapTrailScope ~= "session" and s.mapTrailScope ~= "character" and s.mapTrailScope ~= "account" then
         s.mapTrailScope = "character"
     end
@@ -290,6 +292,8 @@ function Store.GetCharacterProfile()
             chronicle = {},
             deeds = {},
             trails = {},
+            flightTrails = {},
+            voyages = {},
             data = Store.CreateEmptyBucket(),
         }
         db.characters[key] = profile
@@ -302,6 +306,8 @@ function Store.GetCharacterProfile()
         if type(profile.chronicle) ~= "table" then profile.chronicle = {} end
         if type(profile.deeds) ~= "table" then profile.deeds = {} end
         if type(profile.trails) ~= "table" then profile.trails = {} end
+        if type(profile.flightTrails) ~= "table" then profile.flightTrails = {} end
+        if type(profile.voyages) ~= "table" then profile.voyages = {} end
         profile.data = ensureBucket(profile.data)
     end
     return profile

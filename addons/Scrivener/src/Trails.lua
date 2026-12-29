@@ -17,15 +17,85 @@ local MAX_GRID_STEP = 8
 local MAX_SESSION_POINTS_PER_MAP = 800
 local MAX_DESIRE_EDGES_PER_MAP = 1500
 local PRUNE_TARGET_EDGES = 1350
+local MAX_VOYAGE_TRANSITION_SECONDS = 90
 
 Trails.GRID_SIZE = GRID_SIZE
 Trails.GRID_STRIDE = GRID_STRIDE
 Trails.EDGE_SHIFT = EDGE_SHIFT
 
+--- Classic Azeroth boat & zeppelin routes with dock endpoints and Azeroth World Map (mapType=1) arc coords.
+---@type ScrivenerVoyageRouteDef[]
+Trails.VOYAGE_ROUTES = {
+    {
+        id = "menethil_theramore",
+        kind = "boat",
+        label = "Menethil Harbor <-> Theramore",
+        a = { mapID = 1437, x = 0.05, y = 0.63, radius = 0.16 },
+        b = { mapID = 1445, x = 0.71, y = 0.56, radius = 0.18 },
+        wx1 = 0.72, wy1 = 0.51, wx2 = 0.34, wy2 = 0.68, arc = 0.04,
+    },
+    {
+        id = "menethil_auberdine",
+        kind = "boat",
+        label = "Menethil Harbor <-> Auberdine",
+        a = { mapID = 1437, x = 0.05, y = 0.63, radius = 0.16 },
+        b = { mapID = 1439, x = 0.32, y = 0.44, radius = 0.18 },
+        wx1 = 0.72, wy1 = 0.51, wx2 = 0.24, wy2 = 0.33, arc = -0.05,
+    },
+    {
+        id = "bootybay_ratchet",
+        kind = "boat",
+        label = "Booty Bay <-> Ratchet",
+        a = { mapID = 1434, x = 0.26, y = 0.73, radius = 0.18 },
+        b = { mapID = 1413, x = 0.63, y = 0.38, radius = 0.18 },
+        wx1 = 0.71, wy1 = 0.80, wx2 = 0.33, wy2 = 0.56, arc = 0.05,
+    },
+    {
+        id = "auberdine_rutheran",
+        kind = "boat",
+        label = "Auberdine <-> Rut'theran Village",
+        a = { mapID = 1439, x = 0.33, y = 0.40, radius = 0.18 },
+        b = { mapID = 1438, x = 0.55, y = 0.94, radius = 0.20 },
+        wx1 = 0.24, wy1 = 0.33, wx2 = 0.20, wy2 = 0.22, arc = -0.03,
+    },
+    {
+        id = "org_undercity",
+        kind = "zeppelin",
+        label = "Orgrimmar <-> Undercity",
+        a = { mapID = 1411, x = 0.51, y = 0.14, radius = 0.18 },
+        b = { mapID = 1420, x = 0.61, y = 0.59, radius = 0.18 },
+        wx1 = 0.35, wy1 = 0.47, wx2 = 0.71, wy2 = 0.34, arc = -0.06,
+    },
+    {
+        id = "org_gromgol",
+        kind = "zeppelin",
+        label = "Orgrimmar <-> Grom'gol",
+        a = { mapID = 1411, x = 0.51, y = 0.14, radius = 0.18 },
+        b = { mapID = 1434, x = 0.31, y = 0.29, radius = 0.18 },
+        wx1 = 0.35, wy1 = 0.47, wx2 = 0.72, wy2 = 0.74, arc = -0.04,
+    },
+    {
+        id = "undercity_gromgol",
+        kind = "zeppelin",
+        label = "Undercity <-> Grom'gol",
+        a = { mapID = 1420, x = 0.61, y = 0.59, radius = 0.18 },
+        b = { mapID = 1434, x = 0.31, y = 0.29, radius = 0.18 },
+        wx1 = 0.71, wy1 = 0.34, wx2 = 0.72, wy2 = 0.74, arc = -0.06,
+    },
+}
+
+---@type table<string, ScrivenerVoyageRouteDef>
+local VOYAGE_BY_ID = {}
+for i = 1, #Trails.VOYAGE_ROUTES do
+    VOYAGE_BY_ID[Trails.VOYAGE_ROUTES[i].id] = Trails.VOYAGE_ROUTES[i]
+end
+
 ---@type table<integer, ScrivenerTrailPoint[][]>
 local sessionTrails = {}
 ---@type table<integer, integer>
 local sessionPointCounts = {}
+---@type table<string, integer>
+local sessionVoyages = {}
 
 local lastState = {
     mapID = nil,
@@ -33,8 +103,16 @@ local lastState = {
     y = nil,
     gx = nil,
     gy = nil,
+    mode = nil,
     sampleAt = nil,
     activeSegment = nil,
+}
+
+local lastKnownPos = {
+    mapID = nil,
+    x = nil,
+    y = nil,
+    sampleAt = nil,
 }
 
 ---@param fn any
@@ -169,8 +247,9 @@ local function getPlayerMapCoords()
     return mapID, x, y
 end
 
+---@param movedOnMap? boolean
 ---@return ScrivenerTravelMode
-local function getCurrentTravelMode()
+local function getCurrentTravelMode(movedOnMap)
     if safeBool(UnitOnTaxi, "player") then
         return "taxi"
     end
@@ -180,10 +259,22 @@ local function getCurrentTravelMode()
     if safeBool(IsSwimming) then
         return "swim"
     end
+    if movedOnMap and not safeBool(IsFalling) and not safeBool(IsMounted) then
+        local speed = safeNumber(GetUnitSpeed, "player")
+        if speed ~= nil and speed == 0 then
+            return "transport"
+        end
+    end
     if safeBool(IsMounted) then
         return "mounted"
     end
     return "foot"
+end
+
+---@param mode ScrivenerTravelMode?
+---@return boolean
+local function isTransitMode(mode)
+    return mode == "taxi" or mode == "transport"
 end
 
 ---@param mapEdges table<integer, integer>
@@ -219,7 +310,8 @@ end
 ---@param gy1 integer
 ---@param gx2 integer
 ---@param gy2 integer
-local function recordDesireEdge(mapID, gx1, gy1, gx2, gy2)
+---@param isTransit? boolean
+local function recordDesireEdge(mapID, gx1, gy1, gx2, gy2, isTransit)
     if gx1 == gx2 and gy1 == gy2 then
         return
     end
@@ -228,13 +320,16 @@ local function recordDesireEdge(mapID, gx1, gy1, gx2, gy2)
         return
     end
     local profile = ns.Store.GetCharacterProfile()
-    if type(profile.trails) ~= "table" then
-        profile.trails = {}
+    local field = isTransit and "flightTrails" or "trails"
+    local container = profile[field]
+    if type(container) ~= "table" then
+        container = {}
+        profile[field] = container
     end
-    local mapEdges = profile.trails[mapID]
+    local mapEdges = container[mapID]
     if type(mapEdges) ~= "table" then
         mapEdges = {}
-        profile.trails[mapID] = mapEdges
+        container[mapID] = mapEdges
     end
     local edgeKey = Trails.EncodeEdge(gx1, gy1, gx2, gy2)
     local existing = mapEdges[edgeKey]
@@ -302,6 +397,7 @@ function Trails.BreakSegment()
     lastState.y = nil
     lastState.gx = nil
     lastState.gy = nil
+    lastState.mode = nil
     lastState.sampleAt = nil
     lastState.activeSegment = nil
 end
@@ -309,6 +405,7 @@ end
 function Trails.ResetSession()
     sessionTrails = {}
     sessionPointCounts = {}
+    sessionVoyages = {}
     Trails.BreakSegment()
     if ns.MapOverlay and ns.MapOverlay.Refresh then
         ns.MapOverlay.Refresh()
@@ -321,10 +418,16 @@ function Trails.ClearCharacterTrails(mapID)
     if type(profile.trails) ~= "table" then
         profile.trails = {}
     end
+    if type(profile.flightTrails) ~= "table" then
+        profile.flightTrails = {}
+    end
     if mapID then
         profile.trails[mapID] = nil
+        profile.flightTrails[mapID] = nil
     else
         profile.trails = {}
+        profile.flightTrails = {}
+        profile.voyages = {}
     end
     if ns.MapOverlay and ns.MapOverlay.Refresh then
         ns.MapOverlay.Refresh()
@@ -333,14 +436,81 @@ end
 
 function Trails.Init()
     Trails.BreakSegment()
+    lastKnownPos.mapID = nil
+    lastKnownPos.x = nil
+    lastKnownPos.y = nil
+    lastKnownPos.sampleAt = nil
+end
+
+---@param ep ScrivenerVoyageEndpoint
+---@param mapID integer
+---@param x number
+---@param y number
+---@return boolean
+local function matchesEndpoint(ep, mapID, x, y)
+    if ep.mapID ~= mapID then
+        return false
+    end
+    local dx = x - ep.x
+    local dy = y - ep.y
+    return (dx * dx + dy * dy) <= (ep.radius * ep.radius)
+end
+
+---@param nowOverride? number
+---@return ScrivenerVoyageRouteDef?
+function Trails.OnWorldTransition(nowOverride)
+    local prevMap = lastKnownPos.mapID
+    local prevX = lastKnownPos.x
+    local prevY = lastKnownPos.y
+    local prevAt = lastKnownPos.sampleAt
+
+    Trails.BreakSegment()
+
+    local mapID, x, y = getPlayerMapCoords()
+    if not mapID or not x or not y then
+        return nil
+    end
+
+    local now = nowOverride or safeNumber(GetTime) or ns.Store.Now()
+    lastKnownPos.mapID = mapID
+    lastKnownPos.x = x
+    lastKnownPos.y = y
+    lastKnownPos.sampleAt = now
+
+    if not prevMap or not prevX or not prevY or prevMap == mapID then
+        return nil
+    end
+    if prevAt and now >= prevAt and (now - prevAt) > MAX_VOYAGE_TRANSITION_SECONDS then
+        return nil
+    end
+
+    for i = 1, #Trails.VOYAGE_ROUTES do
+        local route = Trails.VOYAGE_ROUTES[i]
+        local forward = matchesEndpoint(route.a, prevMap, prevX, prevY) and matchesEndpoint(route.b, mapID, x, y)
+        local backward = matchesEndpoint(route.b, prevMap, prevX, prevY) and matchesEndpoint(route.a, mapID, x, y)
+        if forward or backward then
+            local profile = ns.Store.GetCharacterProfile()
+            if type(profile.voyages) ~= "table" then
+                profile.voyages = {}
+            end
+            profile.voyages[route.id] = (profile.voyages[route.id] or 0) + 1
+            sessionVoyages[route.id] = (sessionVoyages[route.id] or 0) + 1
+            if ns.MapOverlay and ns.MapOverlay.Refresh then
+                ns.MapOverlay.Refresh()
+            end
+            return route
+        end
+    end
+    return nil
 end
 
 ---@param nowOverride? number
 ---@return boolean recorded
 function Trails.Sample(nowOverride)
     local settings = ns.Store.GetSettings()
-    local mode = getCurrentTravelMode()
-    if mode == "taxi" and not settings.includeTaxiTrails then
+    local baseMode = getCurrentTravelMode(false)
+    local recordTaxi = settings.includeTaxiTrails ~= false
+    if baseMode == "taxi" and not recordTaxi then
         Trails.BreakSegment()
         return false
     end
@@ -355,6 +525,11 @@ function Trails.Sample(nowOverride)
     local gx = quantizeCoord(x)
     local gy = quantizeCoord(y)
 
+    lastKnownPos.mapID = mapID
+    lastKnownPos.x = x
+    lastKnownPos.y = y
+    lastKnownPos.sampleAt = now
+
     -- First point after login, zone change, teleport, or flight path
     if lastState.mapID ~= mapID or lastState.x == nil or lastState.y == nil then
         lastState.mapID = mapID
@@ -362,9 +537,10 @@ function Trails.Sample(nowOverride)
         lastState.y = y
         lastState.gx = gx
         lastState.gy = gy
+        lastState.mode = baseMode
         lastState.sampleAt = now
         lastState.activeSegment = nil
-        appendSessionPoint(mapID, x, y, mode, true)
+        appendSessionPoint(mapID, x, y, baseMode, true)
         return true
     end
 
@@ -379,30 +555,34 @@ function Trails.Sample(nowOverride)
         lastState.y = y
         lastState.gx = gx
         lastState.gy = gy
+        lastState.mode = baseMode
         lastState.sampleAt = now
         lastState.activeSegment = nil
-        appendSessionPoint(mapID, x, y, mode, true)
+        appendSessionPoint(mapID, x, y, baseMode, true)
         return true
     end
 
-    -- Update timestamp even if standing still so a brief AFK doesn't split the trail unnecessarily
-    -- (if truly idle > MAX_GAP_SECONDS, the next move will still check against sampleAt)
     if distSq < MIN_STEP_DIST_SQ then
         lastState.sampleAt = now
         return false
     end
 
-    -- Record quantized desire-path edge if we crossed into a new grid cell
-    if lastState.gx ~= nil and lastState.gy ~= nil and (gx ~= lastState.gx or gy ~= lastState.gy) then
-        recordDesireEdge(mapID, lastState.gx, lastState.gy, gx, gy)
-        lastState.gx = gx
-        lastState.gy = gy
-    end
+    local mode = getCurrentTravelMode(true)
+    local transitNow = isTransitMode(mode)
+    local transitPrev = isTransitMode(lastState.mode)
+    local startNewSeg = (transitNow ~= transitPrev)
 
+    -- Record quantized desire-path edge (ground vs. transit kept cleanly separate)
+    if not startNewSeg and lastState.gx ~= nil and lastState.gy ~= nil and (gx ~= lastState.gx or gy ~= lastState.gy) then
+        recordDesireEdge(mapID, lastState.gx, lastState.gy, gx, gy, transitNow)
+    end
+    lastState.gx = gx
+    lastState.gy = gy
     lastState.x = x
     lastState.y = y
+    lastState.mode = mode
     lastState.sampleAt = now
-    appendSessionPoint(mapID, x, y, mode, false)
+    appendSessionPoint(mapID, x, y, mode, startNewSeg)
 
     if ns.MapOverlay and ns.MapOverlay.Refresh then
         ns.MapOverlay.Refresh()
@@ -423,8 +603,9 @@ end
 
 ---@param mapID integer
 ---@param scope ScrivenerScope
+---@param field "trails"|"flightTrails"
 ---@return ScrivenerDesireEdge[] edges, integer maxCount
-function Trails.GetDesireEdges(mapID, scope)
+local function getEdgesFromField(mapID, scope, field)
     if scope == "session" then
         return {}, 0
     end
@@ -443,8 +624,8 @@ function Trails.GetDesireEdges(mapID, scope)
         for i = 1, #chars do
             local charKey = chars[i].key
             local p = chars[i].profile
-            local trails = p.trails
-            local mapEdges = type(trails) == "table" and trails[mapID] or nil
+            local container = p[field]
+            local mapEdges = type(container) == "table" and container[mapID] or nil
             if type(mapEdges) == "table" then
                 for edgeKey, cnt in pairs(mapEdges) do
                     if type(edgeKey) == "number" and type(cnt) == "number" and cnt > 0 then
@@ -461,7 +642,8 @@ function Trails.GetDesireEdges(mapID, scope)
         end
     else
         local profile = ns.Store.GetCharacterProfile()
-        local mapEdges = type(profile.trails) == "table" and profile.trails[mapID] or nil
+        local container = profile[field]
+        local mapEdges = type(container) == "table" and container[mapID] or nil
         if type(mapEdges) == "table" then
             for edgeKey, cnt in pairs(mapEdges) do
                 if type(edgeKey) == "number" and type(cnt) == "number" and cnt > 0 then
@@ -489,6 +671,20 @@ function Trails.GetDesireEdges(mapID, scope)
         end
     end
     return out, maxCount
+end
+
+---@param mapID integer
+---@param scope ScrivenerScope
+---@return ScrivenerDesireEdge[] edges, integer maxCount
+function Trails.GetDesireEdges(mapID, scope)
+    return getEdgesFromField(mapID, scope, "trails")
+end
+
+---@param mapID integer
+---@param scope ScrivenerScope
+---@return ScrivenerDesireEdge[] edges, integer maxCount
+function Trails.GetTransitEdges(mapID, scope)
+    return getEdgesFromField(mapID, scope, "flightTrails")
 end
 
 ---@param mapID integer
@@ -525,8 +721,9 @@ function Trails.GetZoneContributors(mapID)
 end
 
 ---@param scope ScrivenerScope
+---@param field "trails"|"flightTrails"
 ---@return integer[]
-function Trails.GetAllDesireMapIDs(scope)
+local function getAllMapIDsFromField(scope, field)
     if scope == "session" then
         return {}
     end
@@ -535,9 +732,9 @@ function Trails.GetAllDesireMapIDs(scope)
     if scope == "account" then
         local chars = ns.Store.GetAllCharacters()
         for i = 1, #chars do
-            local trails = chars[i].profile.trails
-            if type(trails) == "table" then
-                for mapID, mapEdges in pairs(trails) do
+            local container = chars[i].profile[field]
+            if type(container) == "table" then
+                for mapID, mapEdges in pairs(container) do
                     if type(mapID) == "number" and type(mapEdges) == "table" and not seen[mapID] and next(mapEdges) ~= nil then
                         seen[mapID] = true
                         out[#out + 1] = mapID
@@ -547,8 +744,9 @@ function Trails.GetAllDesireMapIDs(scope)
         end
     else
         local profile = ns.Store.GetCharacterProfile()
-        if type(profile.trails) == "table" then
-            for mapID, mapEdges in pairs(profile.trails) do
+        local container = profile[field]
+        if type(container) == "table" then
+            for mapID, mapEdges in pairs(container) do
                 if type(mapID) == "number" and type(mapEdges) == "table" and not seen[mapID] and next(mapEdges) ~= nil then
                     seen[mapID] = true
                     out[#out + 1] = mapID
@@ -558,6 +756,72 @@ function Trails.GetAllDesireMapIDs(scope)
     end
     table.sort(out)
     return out
+end
+
+---@param scope ScrivenerScope
+---@return integer[]
+function Trails.GetAllDesireMapIDs(scope)
+    return getAllMapIDsFromField(scope, "trails")
+end
+
+---@param scope ScrivenerScope
+---@return integer[]
+function Trails.GetAllTransitMapIDs(scope)
+    return getAllMapIDsFromField(scope, "flightTrails")
+end
+
+---@param scope ScrivenerScope
+---@return ScrivenerVoyageSummary[] summaries, integer maxCount
+function Trails.GetVoyages(scope)
+    ---@type table<string, integer>
+    local totals = {}
+    if scope == "session" then
+        for id, cnt in pairs(sessionVoyages) do
+            if cnt > 0 then
+                totals[id] = cnt
+            end
+        end
+    elseif scope == "account" then
+        local chars = ns.Store.GetAllCharacters()
+        for i = 1, #chars do
+            local v = chars[i].profile.voyages
+            if type(v) == "table" then
+                for id, cnt in pairs(v) do
+                    if type(cnt) == "number" and cnt > 0 then
+                        totals[id] = (totals[id] or 0) + cnt
+                    end
+                end
+            end
+        end
+    else
+        local v = ns.Store.GetCharacterProfile().voyages
+        if type(v) == "table" then
+            for id, cnt in pairs(v) do
+                if type(cnt) == "number" and cnt > 0 then
+                    totals[id] = cnt
+                end
+            end
+        end
+    end
+
+    local out = {}
+    local maxCount = 0
+    for id, cnt in pairs(totals) do
+        local route = VOYAGE_BY_ID[id]
+        if route then
+            out[#out + 1] = { route = route, count = cnt }
+            if cnt > maxCount then
+                maxCount = cnt
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.count ~= b.count then
+            return a.count > b.count
+        end
+        return a.route.id < b.route.id
+    end)
+    return out, maxCount
 end
 
 ---@param mapID integer

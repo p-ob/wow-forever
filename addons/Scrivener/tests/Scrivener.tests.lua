@@ -1010,11 +1010,13 @@ return function(T)
                 T.assertFalse(ns.Trails.Sample(101))
 
                 -- Walk a meaningful step on foot -> adds point + desire edge
+                _G.GetUnitSpeed = function() return 7 end
                 curX, curY = 0.42, 0.50
                 T.assertTrue(ns.Trails.Sample(102))
 
                 -- Mount up and move -> tagged mounted
                 _G.IsMounted = function() return true end
+                _G.GetUnitSpeed = function() return 11.2 end
                 curX, curY = 0.44, 0.50
                 T.assertTrue(ns.Trails.Sample(103))
 
@@ -1039,20 +1041,81 @@ return function(T)
                 local edgesAfterTeleport = ns.Trails.GetDesireEdges(1429, "character")
                 T.assertEqual(#edgesAfterTeleport, 2)
 
-                -- Flight path is skipped by default and breaks segment
+                -- Flight path records into separate transit layer (flightTrails) without polluting ground roads
+                _G.IsMounted = function() return false end
                 _G.UnitOnTaxi = function() return true end
                 curX, curY = 0.77, 0.77
-                T.assertFalse(ns.Trails.Sample(106))
-                _G.UnitOnTaxi = function() return false end
+                T.assertTrue(ns.Trails.Sample(106))
                 curX, curY = 0.79, 0.79
                 T.assertTrue(ns.Trails.Sample(107))
-                T.assertEqual(#ns.Trails.GetSessionSegments(1429), 3)
+                T.assertEqual(#ns.Trails.GetDesireEdges(1429, "character"), 2)
+                local transitEdges = ns.Trails.GetTransitEdges(1429, "character")
+                T.assertEqual(#transitEdges, 1)
 
-                -- ResetSession clears session polylines but preserves saved desire paths
+                -- Disabling transit hides/skips taxi sampling
+                ns.Store.GetSettings().includeTaxiTrails = false
+                curX, curY = 0.81, 0.81
+                T.assertFalse(ns.Trails.Sample(108))
+                _G.UnitOnTaxi = function() return false end
+
+                -- In-zone boat/zeppelin detection: moving steadily on map while GetUnitSpeed == 0
+                _G.GetUnitSpeed = function() return 0 end
+                curX, curY = 0.20, 0.20
+                T.assertTrue(ns.Trails.Sample(110))
+                curX, curY = 0.23, 0.20
+                T.assertTrue(ns.Trails.Sample(111))
+                local allSegs = ns.Trails.GetSessionSegments(1429)
+                local lastSeg = allSegs[#allSegs]
+                T.assertEqual(lastSeg[#lastSeg].mode, "transport")
+
+                -- ResetSession clears session polylines but preserves saved desire & transit paths
                 ns.Store.ResetSession()
                 T.assertEqual(#ns.Trails.GetSessionSegments(1429), 0)
                 local edgesAfterReset = ns.Trails.GetDesireEdges(1429, "character")
                 T.assertEqual(#edgesAfterReset, 2)
+            end,
+        },
+        {
+            name = "detects cross-continent boat and zeppelin voyages and renders Azeroth world map arcs",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Trails.Init()
+
+                local curMap, curX, curY = 1437, 0.05, 0.63 -- Menethil Harbor (Wetlands)
+                _G.C_Map = {
+                    GetBestMapForUnit = function() return curMap end,
+                    GetPlayerMapPosition = function()
+                        return { GetXY = function() return curX, curY end }
+                    end,
+                }
+                T.assertTrue(ns.Trails.Sample(100))
+
+                -- Cross ocean to Theramore (Dustwallow Marsh)
+                curMap, curX, curY = 1445, 0.71, 0.56
+                local boatRoute = ns.Trails.OnWorldTransition(130)
+                T.assertNotNil(boatRoute)
+                T.assertEqual(boatRoute.id, "menethil_theramore")
+                T.assertEqual(boatRoute.kind, "boat")
+
+                -- Cross by zeppelin: Orgrimmar (Durotar) -> Undercity (Tirisfal Glades)
+                curMap, curX, curY = 1411, 0.51, 0.14
+                T.assertTrue(ns.Trails.Sample(200))
+                curMap, curX, curY = 1420, 0.61, 0.59
+                local zepRoute = ns.Trails.OnWorldTransition(235)
+                T.assertNotNil(zepRoute)
+                T.assertEqual(zepRoute.id, "org_undercity")
+                T.assertEqual(zepRoute.kind, "zeppelin")
+
+                local voyages, maxV = ns.Trails.GetVoyages("character")
+                T.assertEqual(#voyages, 2)
+                T.assertEqual(maxV, 1)
+
+                local sessVoyages = ns.Trails.GetVoyages("session")
+                T.assertEqual(#sessVoyages, 2)
+
+                -- Non-dock teleport does NOT record a voyage
+                curMap, curX, curY = 1429, 0.42, 0.65
+                T.assertNil(ns.Trails.OnWorldTransition(250))
             end,
         },
         {
@@ -1214,12 +1277,27 @@ return function(T)
                 ns.Commands.Handle("trails heat")
                 T.assertEqual(ns.Store.GetSettings().mapTrailColorMode, "heat")
 
-                ns.Commands.Handle("trails taxi")
-                T.assertTrue(ns.Store.GetSettings().includeTaxiTrails)
+                ns.Commands.Handle("trails transit")
+                T.assertFalse(ns.Store.GetSettings().showTransitTrails)
+                T.assertFalse(ns.Store.GetSettings().includeTaxiTrails)
+                ns.Commands.Handle("trails transit")
+                T.assertTrue(ns.Store.GetSettings().showTransitTrails)
+
+                -- Azeroth World Map (mapType = 1) renders dashed arcs for recorded voyages
+                ns.Store.GetCharacterProfile().voyages["menethil_theramore"] = 3
+                viewedMapID = 947
+                viewedMapType = 1
+                ns.MapOverlay.Refresh()
+                shownCount = 0
+                for i = 1, #createdLines do
+                    if createdLines[i].shown then shownCount = shownCount + 1 end
+                end
+                T.assertTrue(shownCount >= 5)
 
                 ns.Commands.Handle("trails clear character")
                 local remaining = ns.Trails.GetDesireEdges(1429, "character")
                 T.assertEqual(#remaining, 0)
+                T.assertEqual(#ns.Trails.GetVoyages("character"), 0)
             end,
         },
     })

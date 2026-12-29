@@ -120,11 +120,16 @@ function Commands.Handle(msg)
             Commands.Print(nextMode == "class"
                 and "World Map desire paths colored by character class."
                 or "World Map desire paths colored by traffic heat.")
-        elseif sub == "taxi" then
-            settings.includeTaxiTrails = not (settings.includeTaxiTrails == true)
-            Commands.Print(settings.includeTaxiTrails
-                and "Flight paths will be recorded on map trails."
-                or "Flight paths excluded from map trails.")
+        elseif sub == "transit" or sub == "taxi" then
+            local nextVal = not (settings.showTransitTrails ~= false)
+            settings.showTransitTrails = nextVal
+            settings.includeTaxiTrails = nextVal
+            if ns.MapOverlay and ns.MapOverlay.Refresh then
+                ns.MapOverlay.Refresh()
+            end
+            Commands.Print(nextVal
+                and "Flight paths, boats, and zeppelins shown on map trails."
+                or "Flight paths, boats, and zeppelins hidden on map trails.")
         elseif sub == "clear" or sub == "clear session" then
             if ns.Trails and ns.Trails.ResetSession then
                 ns.Trails.ResetSession()
@@ -136,7 +141,7 @@ function Commands.Handle(msg)
             end
             Commands.Print("Cleared this character's saved desire paths.")
         else
-            Commands.Print("Usage: /scriv trails [on|off|session|character|account|both|paths|heat|class|taxi|clear [session|character]]")
+            Commands.Print("Usage: /scriv trails [on|off|session|character|account|both|paths|heat|class|transit|clear [session|character]]")
         end
     elseif string.sub(trimmed, 1, 5) == "note " then
         local rawNote = string.gsub(string.sub(rawTrimmed, 6), "^%s*(.-)%s*$", "%1")
