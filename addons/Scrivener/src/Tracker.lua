@@ -446,6 +446,17 @@ local function handleSpellCast(spellId)
 
     if ns.Catalog.HEARTHSTONE_SPELLS[spellId] or spellName == "Hearthstone" then
         ns.Store.Increment("hearthstones_used", 1)
+        if ns.Trails and ns.Trails.SuppressVoyage then
+            ns.Trails.SuppressVoyage()
+        end
+    elseif spellName and (
+        spellName == "Astral Recall"
+        or string.find(spellName, "^Teleport:") ~= nil
+        or string.find(spellName, "^Portal:") ~= nil
+    ) then
+        if ns.Trails and ns.Trails.SuppressVoyage then
+            ns.Trails.SuppressVoyage()
+        end
     end
     refreshUIIfOpen()
 end

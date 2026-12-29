@@ -444,12 +444,18 @@ local function showControlTooltip(anchor)
                         local childContribs = ns.Trails.GetZoneContributors(childID)
                         for j = 1, #childContribs do
                             local c = childContribs[j]
-                            local ck = (c.name or "") .. ":" .. (c.classFile or "")
+                            local ck = c.key or ((c.name or "") .. ":" .. (c.realm or ""))
                             local existing = contribByKey[ck]
                             if existing then
                                 existing.edges = existing.edges + c.edges
                             else
-                                local copy = { name = c.name, classFile = c.classFile, edges = c.edges }
+                                local copy = {
+                                    key = ck,
+                                    name = c.name,
+                                    realm = c.realm,
+                                    classFile = c.classFile,
+                                    edges = c.edges,
+                                }
                                 contribByKey[ck] = copy
                                 contributors[#contributors + 1] = copy
                             end
@@ -461,7 +467,7 @@ local function showControlTooltip(anchor)
                 if a.edges ~= b.edges then
                     return a.edges > b.edges
                 end
-                return a.name < b.name
+                return (a.key or a.name) < (b.key or b.name)
             end)
         else
             sessionPts, desireEdges, totalVisits = ns.Trails.GetMapStats(mapID, scope)
@@ -478,14 +484,22 @@ local function showControlTooltip(anchor)
             tip:AddDoubleLine("Total Path Crossings:", ns.Catalog.FormatCount(totalVisits), 0.72, 0.76, 0.82, 0.92, 0.94, 0.98)
         end
         if scope == "account" and #contributors > 0 then
+            local nameCounts = {}
+            for i = 1, #contributors do
+                local n = contributors[i].name
+                nameCounts[n] = (nameCounts[n] or 0) + 1
+            end
             tip:AddLine(" ")
             tip:AddLine(mapType == 2 and "Travelers on this continent:" or "Travelers in this zone:", 0.80, 0.84, 0.90)
             local limit = math.min(#contributors, 6)
             for i = 1, limit do
                 local c = contributors[i]
                 local cr, cg, cb = getClassRGB(c.classFile)
+                local displayName = (nameCounts[c.name] or 0) > 1 and c.realm and c.realm ~= ""
+                    and (c.name .. " (" .. c.realm .. ")")
+                    or c.name
                 tip:AddDoubleLine(
-                    "  " .. c.name,
+                    "  " .. displayName,
                     ns.Catalog.FormatCount(c.edges) .. " segs",
                     cr or 0.92, cg or 0.94, cb or 0.98,
                     0.72, 0.76, 0.82

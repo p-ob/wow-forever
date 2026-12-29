@@ -1060,7 +1060,9 @@ return function(T)
                 T.assertFalse(ns.Trails.Sample(108))
                 _G.UnitOnTaxi = function() return false end
 
-                -- In-zone boat/zeppelin detection: moving steadily on map while GetUnitSpeed == 0
+                -- In-zone boat/zeppelin detection: moving steadily on map while GetUnitSpeed == 0,
+                -- even if the player stays mounted on deck!
+                _G.IsMounted = function() return true end
                 _G.GetUnitSpeed = function() return 0 end
                 curX, curY = 0.20, 0.20
                 T.assertTrue(ns.Trails.Sample(110))
@@ -1069,6 +1071,8 @@ return function(T)
                 local allSegs = ns.Trails.GetSessionSegments(1429)
                 local lastSeg = allSegs[#allSegs]
                 T.assertEqual(lastSeg[#lastSeg].mode, "transport")
+                -- Ground desire paths were NOT polluted by the mounted boat ride
+                T.assertEqual(#ns.Trails.GetDesireEdges(1429, "character"), 5)
 
                 -- ResetSession clears session polylines but preserves saved desire & transit paths
                 ns.Store.ResetSession()
@@ -1167,6 +1171,14 @@ return function(T)
                 -- Non-dock teleport does NOT record a voyage
                 curMap, curX, curY = 1429, 0.42, 0.65
                 T.assertNil(ns.Trails.OnWorldTransition(250))
+
+                -- Hearthing from Booty Bay to a Ratchet bind point is suppressed and does NOT record a boat voyage
+                curMap, curX, curY = 1434, 0.26, 0.73 -- Booty Bay
+                T.assertTrue(ns.Trails.Sample(300))
+                ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", 8690) -- Hearthstone
+                curMap, curX, curY = 1413, 0.63, 0.38 -- Ratchet
+                T.assertNil(ns.Trails.OnWorldTransition(305))
+                T.assertEqual(#ns.Trails.GetVoyages("character"), 2)
             end,
         },
         {
@@ -1205,15 +1217,26 @@ return function(T)
                 T.assertEqual(classByCount[7], "MAGE")
                 T.assertEqual(classByCount[2], "MAGE")
 
-                -- Zone contributors sorted by edge count descending
+                -- Zone contributors preserve distinct charKey/realm even for same-name, same-class alts
+                ScrivenerDB.characters["Aldric-Avalon"] = {
+                    name = "Aldric",
+                    realm = "Avalon",
+                    classFile = "PALADIN",
+                    firstSeen = 1,
+                    lastSeen = 2,
+                    trails = { [1429] = { [edgeB] = 1 } },
+                    data = ns.Store.CreateEmptyBucket(),
+                }
                 local contributors = ns.Trails.GetZoneContributors(1429)
-                T.assertEqual(#contributors, 2)
+                T.assertEqual(#contributors, 3)
                 T.assertEqual(contributors[1].name, "Alt")
+                T.assertEqual(contributors[1].key, "Alt-Camelot")
                 T.assertEqual(contributors[1].classFile, "MAGE")
                 T.assertEqual(contributors[1].edges, 2)
-                T.assertEqual(contributors[2].name, "Aldric")
-                T.assertEqual(contributors[2].classFile, "PALADIN")
-                T.assertEqual(contributors[2].edges, 1)
+                T.assertEqual(contributors[2].key, "Aldric-Avalon")
+                T.assertEqual(contributors[2].realm, "Avalon")
+                T.assertEqual(contributors[3].key, "Aldric-Camelot")
+                T.assertEqual(contributors[3].realm, "Camelot")
 
                 local acctMaps = ns.Trails.GetAllDesireMapIDs("account")
                 T.assertEqual(#acctMaps, 2)

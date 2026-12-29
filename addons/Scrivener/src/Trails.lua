@@ -116,6 +116,8 @@ local lastKnownPos = {
     sampleAt = nil,
 }
 
+local suppressVoyageUntil = 0
+
 ---@param fn any
 ---@param ... any
 ---@return boolean
@@ -260,7 +262,7 @@ local function getCurrentTravelMode(movedOnMap)
     if safeBool(IsSwimming) then
         return "swim"
     end
-    if movedOnMap and not safeBool(IsFalling) and not safeBool(IsMounted) then
+    if movedOnMap and not safeBool(IsFalling) then
         local speed = safeNumber(GetUnitSpeed, "player")
         if speed ~= nil and speed == 0 then
             return "transport"
@@ -461,6 +463,17 @@ function Trails.Init()
     lastKnownPos.x = nil
     lastKnownPos.y = nil
     lastKnownPos.sampleAt = nil
+    suppressVoyageUntil = 0
+end
+
+---@param nowOverride? number
+function Trails.SuppressVoyage(nowOverride)
+    local now = nowOverride or safeNumber(GetTime) or ns.Store.Now()
+    suppressVoyageUntil = now + 20
+    lastKnownPos.mapID = nil
+    lastKnownPos.x = nil
+    lastKnownPos.y = nil
+    lastKnownPos.sampleAt = nil
 end
 
 ---@param ep ScrivenerVoyageEndpoint
@@ -497,6 +510,12 @@ function Trails.OnWorldTransition(nowOverride)
     lastKnownPos.x = x
     lastKnownPos.y = y
     lastKnownPos.sampleAt = now
+
+    if suppressVoyageUntil > 0 and now <= suppressVoyageUntil then
+        suppressVoyageUntil = 0
+        return nil
+    end
+    suppressVoyageUntil = 0
 
     if not prevMap or not prevX or not prevY or prevMap == mapID then
         return nil
@@ -725,7 +744,9 @@ function Trails.GetZoneContributors(mapID)
             end
             if edgeCount > 0 then
                 out[#out + 1] = {
+                    key = chars[i].key,
                     name = p.name or chars[i].key,
+                    realm = p.realm,
                     classFile = p.classFile,
                     edges = edgeCount,
                 }
@@ -736,7 +757,7 @@ function Trails.GetZoneContributors(mapID)
         if a.edges ~= b.edges then
             return a.edges > b.edges
         end
-        return a.name < b.name
+        return a.key < b.key
     end)
     return out
 end

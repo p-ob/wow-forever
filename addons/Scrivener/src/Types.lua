@@ -47,7 +47,9 @@
 ---@field classFile? string
 
 ---@class ScrivenerZoneContributor
+---@field key string
 ---@field name string
+---@field realm? string
 ---@field classFile? string
 ---@field edges integer
 
@@ -264,6 +266,7 @@
 ---@field ResetSession fun()
 ---@field ClearCharacterTrails fun(mapID?: integer)
 ---@field BreakSegment fun()
+---@field SuppressVoyage fun(nowOverride?: number)
 ---@field OnWorldTransition fun(nowOverride?: number): ScrivenerVoyageRouteDef?
 ---@field Sample fun(nowOverride?: number): boolean
 ---@field GetSessionSegments fun(mapID: integer): ScrivenerTrailPoint[][]
