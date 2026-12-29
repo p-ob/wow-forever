@@ -92,6 +92,7 @@ local state = {
     wasFalling = false,
     airborneJumpCounted = false,
     pendingJumpAt = 0,
+    pendingJumpObserved = false,
 }
 
 ---@param fn any
@@ -210,8 +211,10 @@ local function updateGroundState()
         if state.pendingJumpAt > 0 and not state.airborneJumpCounted then
             local now = safeNumber(GetTime) or 0
             local age = (now > 0 and state.pendingJumpAt > 0) and (now - state.pendingJumpAt) or 0
+            local firstObservation = not state.pendingJumpObserved
             state.pendingJumpAt = 0
-            if age <= 0.25 then
+            state.pendingJumpObserved = false
+            if firstObservation or age <= 0.25 then
                 state.airborneJumpCounted = true
                 recordConfirmedJump()
             end
@@ -219,9 +222,11 @@ local function updateGroundState()
     elseif not falling then
         state.airborneJumpCounted = false
         if state.pendingJumpAt > 0 then
+            state.pendingJumpObserved = true
             local now = safeNumber(GetTime) or 0
             if now > 0 and (now - state.pendingJumpAt) > 0.25 then
                 state.pendingJumpAt = 0
+                state.pendingJumpObserved = false
             end
         end
     end
@@ -237,6 +242,12 @@ function Tracker.OnJump()
     end
 
     local nowFalling = safeBool(IsFalling)
+    -- If grounded right now (e.g. landed right before OnUpdate ran), clear prior airborne flags
+    if not nowFalling then
+        state.wasFalling = false
+        state.airborneJumpCounted = false
+    end
+
     -- Ignore if already airborne before this input (mid-air spam or falling off a ledge)
     if state.wasFalling or state.airborneJumpCounted then
         return
@@ -247,11 +258,13 @@ function Tracker.OnJump()
         state.wasFalling = true
         state.airborneJumpCounted = true
         state.pendingJumpAt = 0
+        state.pendingJumpObserved = false
         recordConfirmedJump()
     else
         -- WoW's physics tick typically sets IsFalling() on the next frame after JumpOrAscendStart;
-        -- arm a short-lived pending jump that updateGroundState confirms on takeoff.
+        -- arm a pending jump that updateGroundState confirms on takeoff.
         state.pendingJumpAt = safeNumber(GetTime) or 1
+        state.pendingJumpObserved = false
     end
 end
 
@@ -938,6 +951,7 @@ function Tracker.Init()
     state.wasFalling = safeBool(IsFalling)
     state.airborneJumpCounted = false
     state.pendingJumpAt = 0
+    state.pendingJumpObserved = false
 
     if state.lastMoney and state.lastMoney > 0 then
         ns.Store.RecordMax("peak_gold", state.lastMoney)

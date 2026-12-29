@@ -355,19 +355,19 @@ return function(T)
                 _G.IsFalling = function() return false end
                 stepFrame(0.016)
 
-                -- Real jump #2 while resting (next-frame takeoff)
+                -- Real jump #2 while resting (delayed frame hitch >0.25s on first OnUpdate still counts)
                 _G.IsResting = function() return true end
                 ns.Tracker.OnJump()
                 _G.IsFalling = function() return true end
-                stepFrame(0.016)
-                _G.IsFalling = function() return false end
-                stepFrame(0.016)
+                stepFrame(0.40) -- frame hitch -> still confirmed on first physics observation
 
-                -- Real jump #3 in combat (same-frame takeoff also works)
+                -- Land and bunny-hop immediately BEFORE a grounded OnUpdate runs (jump #3 in combat)
                 _G.IsResting = function() return false end
                 _G.InCombatLockdown = function() return true end
+                _G.IsFalling = function() return false end
+                ns.Tracker.OnJump() -- observes grounded state directly, clears prior airborne flags
                 _G.IsFalling = function() return true end
-                ns.Tracker.OnJump()
+                stepFrame(0.016) -- next-frame takeoff confirmed
                 _G.IsFalling = function() return false end
                 stepFrame(0.016)
 
