@@ -8,6 +8,7 @@ A lifetime, character, and session stats ledger for **World of Warcraft: Forever
 - **Combat & Survival:** Killing blows, elites & rares slain, boss encounters defeated, critters slain, lifetime PvP Honorable Kills, longest kill streak, fights entered, time in combat, longest fight, spells cast (and most-cast spells), deaths, resurrections, close calls (surviving a fight after dipping below 10% health), longest deathless streak, and consumables (food, drinks, potions/elixirs, bandages).
 - **Economy & Loot:** Gold earned and spent, peak gold held, repair bills paid, largest single repair, items looted by rarity (poor through legendary), items sold to vendors, auctions posted, gear pieces equipped, plus vendor, Auction House, mailbox, and trade visits.
 - **World & Quests:** Total XP earned, XP from quests, top zones by XP, quests accepted, completed, and abandoned, levels gained, leveling splits, dungeons & raids entered and time spent (plus a per-dungeon breakdown), areas discovered, zone transitions, top zones by time spent, flight paths taken, and professions & gathering (herbs, ore, skinning, fishing casts & catches, items crafted, disenchanted, and locks picked).
+- **World Map Trails & Desire Paths:** Automatically records your open-world travel routes—including ground travel, flight paths, and boat & zeppelin voyages—and overlays them on the World Map. See crisp color-coded trails for your current session (foot, mounted, swimming, ghost, flight path, and transport), glowing lifetime "desire paths" colored by traffic heat or character class across your alts, silver flight-path overlays on zone and continent maps, and dashed sea & airship lanes across the Azeroth world map. Use the compact **Trails** controls on the World Map to toggle the overlay, switch between Session, Character, and Account views, or switch color and transit layers.
 
 ## Viewing Your Ledger
 
@@ -25,6 +26,7 @@ A lifetime, character, and session stats ledger for **World of Warcraft: Forever
 - `/scriv reset` — Reset current session stats.
 - `/scriv seed` — Re-sync lifetime stats from WoW.
 - `/scriv toasts` — Toggle Deed unlock toast banners.
+- `/scriv trails [session|character|account|both|paths|heat|class|transit|clear]` — Toggle or configure the World Map route overlay.
 - `/scriv minimap` — Show or hide the minimap button.
 - `/scriv help` — List available commands.
 

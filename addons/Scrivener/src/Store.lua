@@ -176,11 +176,29 @@ function Store.Init()
             activeCategory = "highlights",
             rosterSortKey = "time_tracked",
             showDeedToasts = true,
+            showMapTrails = true,
+            mapTrailScope = "character",
+            mapTrailLayer = "both",
+            mapTrailColorMode = "heat",
+            showTransitTrails = true,
+            includeTaxiTrails = true,
         }
     end
     local s = db.settings
     if s.showMinimapButton == nil then s.showMinimapButton = true end
     if s.showDeedToasts == nil then s.showDeedToasts = true end
+    if s.showMapTrails == nil then s.showMapTrails = true end
+    if s.showTransitTrails == nil then s.showTransitTrails = true end
+    if s.includeTaxiTrails == nil then s.includeTaxiTrails = s.showTransitTrails ~= false end
+    if s.mapTrailScope ~= "session" and s.mapTrailScope ~= "character" and s.mapTrailScope ~= "account" then
+        s.mapTrailScope = "character"
+    end
+    if s.mapTrailLayer ~= "both" and s.mapTrailLayer ~= "session" and s.mapTrailLayer ~= "desire" then
+        s.mapTrailLayer = "both"
+    end
+    if s.mapTrailColorMode ~= "heat" and s.mapTrailColorMode ~= "class" then
+        s.mapTrailColorMode = "heat"
+    end
     if type(s.minimapAngle) ~= "number" then s.minimapAngle = DEFAULT_MINIMAP_ANGLE end
     if s.activeScope ~= "session" and s.activeScope ~= "character" and s.activeScope ~= "account" then
         s.activeScope = "character"
@@ -273,6 +291,9 @@ function Store.GetCharacterProfile()
             lastSeen = now,
             chronicle = {},
             deeds = {},
+            trails = {},
+            flightTrails = {},
+            voyages = {},
             data = Store.CreateEmptyBucket(),
         }
         db.characters[key] = profile
@@ -284,6 +305,9 @@ function Store.GetCharacterProfile()
         profile.lastSeen = now
         if type(profile.chronicle) ~= "table" then profile.chronicle = {} end
         if type(profile.deeds) ~= "table" then profile.deeds = {} end
+        if type(profile.trails) ~= "table" then profile.trails = {} end
+        if type(profile.flightTrails) ~= "table" then profile.flightTrails = {} end
+        if type(profile.voyages) ~= "table" then profile.voyages = {} end
         profile.data = ensureBucket(profile.data)
     end
     return profile
@@ -511,6 +535,9 @@ end
 function Store.ResetSession()
     sessionBucket = Store.CreateEmptyBucket()
     sessionChronicle = {}
+    if ns.Trails and ns.Trails.ResetSession then
+        ns.Trails.ResetSession()
+    end
 end
 
 ---@return integer

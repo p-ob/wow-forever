@@ -16,6 +16,8 @@ Catalog.lua
 Store.lua
 Deeds.lua
 Seeder.lua
+Trails.lua
+MapOverlay.lua
 Tracker.lua
 UI.lua
 MinimapButton.lua

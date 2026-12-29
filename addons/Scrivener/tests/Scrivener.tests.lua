@@ -116,6 +116,8 @@ local function loadScrivener()
         "addons/Scrivener/src/Store.lua",
         "addons/Scrivener/src/Deeds.lua",
         "addons/Scrivener/src/Seeder.lua",
+        "addons/Scrivener/src/Trails.lua",
+        "addons/Scrivener/src/MapOverlay.lua",
         "addons/Scrivener/src/Tracker.lua",
         "addons/Scrivener/src/Commands.lua",
     }
@@ -966,6 +968,410 @@ return function(T)
 
                 ns.Commands.Handle("minimap")
                 T.assertFalse(ns.MinimapButton.IsShown())
+            end,
+        },
+    })
+
+    T.suite("Scrivener Trails & Map Overlay", {
+        {
+            name = "encodes undirected desire edges symmetrically and round-trips",
+            fn = function()
+                local ns = loadScrivener()
+                local k1 = ns.Trails.EncodeEdge(12, 34, 13, 35)
+                local k2 = ns.Trails.EncodeEdge(13, 35, 12, 34)
+                T.assertEqual(k1, k2)
+
+                local x1, y1, x2, y2 = ns.Trails.DecodeEdge(k1)
+                T.assertTrue(math.abs(x1 - (12 / 120)) < 0.0001)
+                T.assertTrue(math.abs(y1 - (34 / 120)) < 0.0001)
+                T.assertTrue(math.abs(x2 - (13 / 120)) < 0.0001)
+                T.assertTrue(math.abs(y2 - (35 / 120)) < 0.0001)
+            end,
+        },
+        {
+            name = "records session polylines, travel modes, desire paths, and breaks on teleports or taxis",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Trails.Init()
+
+                local curMap, curX, curY = 1429, 0.40, 0.50
+                _G.C_Map = {
+                    GetBestMapForUnit = function() return curMap end,
+                    GetPlayerMapPosition = function()
+                        if not curX then return nil end
+                        return { GetXY = function() return curX, curY end }
+                    end,
+                }
+
+                -- First sample starts segment 1
+                T.assertTrue(ns.Trails.Sample(100))
+                -- Tiny movement below threshold is ignored
+                curX, curY = 0.401, 0.501
+                T.assertFalse(ns.Trails.Sample(101))
+
+                -- Walk a meaningful step on foot -> adds point + desire edge
+                _G.GetUnitSpeed = function() return 7 end
+                curX, curY = 0.42, 0.50
+                T.assertTrue(ns.Trails.Sample(102))
+
+                -- Mount up and move -> tagged mounted
+                _G.IsMounted = function() return true end
+                _G.GetUnitSpeed = function() return 11.2 end
+                curX, curY = 0.44, 0.50
+                T.assertTrue(ns.Trails.Sample(103))
+
+                -- Walk back over the exact same grid step -> increments desire edge count instead of duplicating
+                curX, curY = 0.42, 0.50
+                T.assertTrue(ns.Trails.Sample(104))
+
+                local segs = ns.Trails.GetSessionSegments(1429)
+                T.assertEqual(#segs, 1)
+                T.assertEqual(#segs[1], 4)
+                T.assertEqual(segs[1][2].mode, "foot")
+                T.assertEqual(segs[1][3].mode, "mounted")
+
+                local edges, maxCount = ns.Trails.GetDesireEdges(1429, "character")
+                -- 0.40 (gx=48) -> 0.42 (gx=50) -> 0.44 (gx=53) -> 0.42 (gx=50) rasterizes to 5 unit edges (48..53),
+                -- with the 3 return edges (50..53) each incremented to count 2.
+                T.assertEqual(#edges, 5)
+                T.assertEqual(maxCount, 2)
+
+                -- Large jump (hearthstone/teleport) breaks into a new segment without adding a desire edge
+                curX, curY = 0.75, 0.75
+                T.assertTrue(ns.Trails.Sample(105))
+                T.assertEqual(#ns.Trails.GetSessionSegments(1429), 2)
+                local edgesAfterTeleport = ns.Trails.GetDesireEdges(1429, "character")
+                T.assertEqual(#edgesAfterTeleport, 5)
+
+                -- Flight path records into separate transit layer (flightTrails) without polluting ground roads
+                _G.IsMounted = function() return false end
+                _G.UnitOnTaxi = function() return true end
+                curX, curY = 0.77, 0.77
+                T.assertTrue(ns.Trails.Sample(106))
+                curX, curY = 0.79, 0.79
+                T.assertTrue(ns.Trails.Sample(107))
+                T.assertEqual(#ns.Trails.GetDesireEdges(1429, "character"), 5)
+                local transitEdges = ns.Trails.GetTransitEdges(1429, "character")
+                T.assertTrue(#transitEdges >= 2)
+
+                -- Disabling transit hides/skips taxi sampling
+                ns.Store.GetSettings().includeTaxiTrails = false
+                curX, curY = 0.81, 0.81
+                T.assertFalse(ns.Trails.Sample(108))
+                _G.UnitOnTaxi = function() return false end
+
+                -- In-zone boat/zeppelin detection: moving steadily on map while GetUnitSpeed == 0,
+                -- even if the player stays mounted on deck!
+                _G.IsMounted = function() return true end
+                _G.GetUnitSpeed = function() return 0 end
+                curX, curY = 0.20, 0.20
+                T.assertTrue(ns.Trails.Sample(110))
+                curX, curY = 0.23, 0.20
+                T.assertTrue(ns.Trails.Sample(111))
+                local allSegs = ns.Trails.GetSessionSegments(1429)
+                local lastSeg = allSegs[#allSegs]
+                T.assertEqual(lastSeg[#lastSeg].mode, "transport")
+                -- Ground desire paths were NOT polluted by the mounted boat ride
+                T.assertEqual(#ns.Trails.GetDesireEdges(1429, "character"), 5)
+
+                -- ResetSession clears session polylines but preserves saved desire & transit paths
+                ns.Store.ResetSession()
+                T.assertEqual(#ns.Trails.GetSessionSegments(1429), 0)
+                local edgesAfterReset = ns.Trails.GetDesireEdges(1429, "character")
+                T.assertEqual(#edgesAfterReset, 5)
+            end,
+        },
+        {
+            name = "rasterizes desire edges identically regardless of travel speed and tracks global session sequence",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Trails.Init()
+                _G.GetUnitSpeed = function() return 7 end
+
+                local curMap, curX, curY = 1429, 48 / 120, 60 / 120
+                _G.C_Map = {
+                    GetBestMapForUnit = function() return curMap end,
+                    GetPlayerMapPosition = function()
+                        return { GetXY = function() return curX, curY end }
+                    end,
+                }
+
+                -- Pass 1 (on foot): step 1 cell at a time 48 -> 49 -> 50 -> 51 -> 52
+                local t = 100
+                for gx = 48, 52 do
+                    curX = gx / 120
+                    t = t + 1
+                    ns.Trails.Sample(t)
+                end
+
+                -- Break and repeat Pass 2 (mounted): step 2 cells at a time 48 -> 50 -> 52
+                ns.Trails.BreakSegment()
+                _G.IsMounted = function() return true end
+                for gx = 48, 52, 2 do
+                    curX = gx / 120
+                    t = t + 1
+                    ns.Trails.Sample(t)
+                end
+
+                local edges, maxCount = ns.Trails.GetDesireEdges(1429, "character")
+                T.assertEqual(#edges, 4)
+                T.assertEqual(maxCount, 2)
+                for i = 1, #edges do
+                    T.assertEqual(edges[i].count, 2)
+                end
+
+                -- Session points carry strictly increasing global sequence numbers across zones
+                curMap, curX = 1436, 0.50
+                ns.Trails.Sample(t + 2)
+                local segs1429 = ns.Trails.GetSessionSegments(1429)
+                local segs1436 = ns.Trails.GetSessionSegments(1436)
+                local last1429Seq = segs1429[#segs1429][#segs1429[#segs1429]].seq
+                local first1436Seq = segs1436[1][1].seq
+                T.assertTrue(first1436Seq > last1429Seq)
+            end,
+        },
+        {
+            name = "detects cross-continent boat and zeppelin voyages and renders Azeroth world map arcs",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Trails.Init()
+
+                local curMap, curX, curY = 1437, 0.05, 0.63 -- Menethil Harbor (Wetlands)
+                _G.C_Map = {
+                    GetBestMapForUnit = function() return curMap end,
+                    GetPlayerMapPosition = function()
+                        return { GetXY = function() return curX, curY end }
+                    end,
+                }
+                T.assertTrue(ns.Trails.Sample(100))
+
+                -- Cross ocean to Theramore (Dustwallow Marsh)
+                curMap, curX, curY = 1445, 0.71, 0.56
+                local boatRoute = ns.Trails.OnWorldTransition(130)
+                T.assertNotNil(boatRoute)
+                T.assertEqual(boatRoute.id, "menethil_theramore")
+                T.assertEqual(boatRoute.kind, "boat")
+
+                -- Cross by zeppelin: Orgrimmar (Durotar) -> Undercity (Tirisfal Glades)
+                curMap, curX, curY = 1411, 0.51, 0.14
+                T.assertTrue(ns.Trails.Sample(200))
+                curMap, curX, curY = 1420, 0.61, 0.59
+                local zepRoute = ns.Trails.OnWorldTransition(235)
+                T.assertNotNil(zepRoute)
+                T.assertEqual(zepRoute.id, "org_undercity")
+                T.assertEqual(zepRoute.kind, "zeppelin")
+
+                local voyages, maxV = ns.Trails.GetVoyages("character")
+                T.assertEqual(#voyages, 2)
+                T.assertEqual(maxV, 1)
+
+                local sessVoyages = ns.Trails.GetVoyages("session")
+                T.assertEqual(#sessVoyages, 2)
+
+                -- Non-dock teleport does NOT record a voyage
+                curMap, curX, curY = 1429, 0.42, 0.65
+                T.assertNil(ns.Trails.OnWorldTransition(250))
+
+                -- Hearthing from Booty Bay to a Ratchet bind point is suppressed and does NOT record a boat voyage
+                curMap, curX, curY = 1434, 0.26, 0.73 -- Booty Bay
+                T.assertTrue(ns.Trails.Sample(300))
+                ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", 8690) -- Hearthstone
+                curMap, curX, curY = 1413, 0.63, 0.38 -- Ratchet
+                T.assertNil(ns.Trails.OnWorldTransition(305))
+                T.assertEqual(#ns.Trails.GetVoyages("character"), 2)
+            end,
+        },
+        {
+            name = "merges desire paths account-wide across alts and handles nil/secret positions safely",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Trails.Init()
+
+                local edgeA = ns.Trails.EncodeEdge(10, 10, 11, 10)
+                local edgeB = ns.Trails.EncodeEdge(20, 20, 21, 20)
+                local profile = ns.Store.GetCharacterProfile()
+                profile.trails[1429] = { [edgeA] = 3 }
+
+                ScrivenerDB.characters["Alt-Camelot"] = {
+                    name = "Alt",
+                    realm = "Camelot",
+                    classFile = "MAGE",
+                    firstSeen = 1,
+                    lastSeen = 2,
+                    trails = {
+                        [1429] = { [edgeA] = 4, [edgeB] = 2 },
+                        [1436] = { [edgeB] = 5 },
+                    },
+                    data = ns.Store.CreateEmptyBucket(),
+                }
+
+                local acctEdges, acctMax = ns.Trails.GetDesireEdges(1429, "account")
+                T.assertEqual(#acctEdges, 2)
+                T.assertEqual(acctMax, 7)
+
+                -- Dominant class attribution: Alt (MAGE) walked edgeA 4x vs Aldric (PALADIN) 3x -> MAGE
+                local classByCount = {}
+                for i = 1, #acctEdges do
+                    classByCount[acctEdges[i].count] = acctEdges[i].classFile
+                end
+                T.assertEqual(classByCount[7], "MAGE")
+                T.assertEqual(classByCount[2], "MAGE")
+
+                -- Zone contributors preserve distinct charKey/realm even for same-name, same-class alts
+                ScrivenerDB.characters["Aldric-Avalon"] = {
+                    name = "Aldric",
+                    realm = "Avalon",
+                    classFile = "PALADIN",
+                    firstSeen = 1,
+                    lastSeen = 2,
+                    trails = { [1429] = { [edgeB] = 1 } },
+                    data = ns.Store.CreateEmptyBucket(),
+                }
+                local contributors = ns.Trails.GetZoneContributors(1429)
+                T.assertEqual(#contributors, 3)
+                T.assertEqual(contributors[1].name, "Alt")
+                T.assertEqual(contributors[1].key, "Alt-Camelot")
+                T.assertEqual(contributors[1].classFile, "MAGE")
+                T.assertEqual(contributors[1].edges, 2)
+                T.assertEqual(contributors[2].key, "Aldric-Avalon")
+                T.assertEqual(contributors[2].realm, "Avalon")
+                T.assertEqual(contributors[3].key, "Aldric-Camelot")
+                T.assertEqual(contributors[3].realm, "Camelot")
+
+                local acctMaps = ns.Trails.GetAllDesireMapIDs("account")
+                T.assertEqual(#acctMaps, 2)
+
+                -- Nil position (inside dungeon) or secret value does not error
+                _G.issecretvalue = function(v) return v == "SECRET" end
+                _G.C_Map = {
+                    GetBestMapForUnit = function() return "SECRET" end,
+                    GetPlayerMapPosition = function() return nil end,
+                }
+                T.assertFalse(ns.Trails.Sample(200))
+            end,
+        },
+        {
+            name = "renders zone and continent map lines and handles /scriv trails commands",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Trails.Init()
+
+                local createdLines = {}
+                local canvas = {
+                    GetWidth = function() return 1000 end,
+                    GetHeight = function() return 600 end,
+                    GetFrameLevel = function() return 10 end,
+                }
+                local origCreateFrame = _G.CreateFrame
+                _G.CreateFrame = function(frameType, name, parent)
+                    local f = origCreateFrame(frameType, name, parent)
+                    f.CreateLine = function(_, _, layer)
+                        local line = {
+                            layer = layer,
+                            shown = false,
+                            thickness = 1,
+                            SetThickness = function(self, t) self.thickness = t end,
+                            SetColorTexture = function(self, r, g, b, a) self.color = { r, g, b, a } end,
+                            SetStartPoint = function(self, _, _, x, y) self.x1, self.y1 = x, y end,
+                            SetEndPoint = function(self, _, _, x, y) self.x2, self.y2 = x, y end,
+                            Show = function(self) self.shown = true end,
+                            Hide = function(self) self.shown = false end,
+                        }
+                        createdLines[#createdLines + 1] = line
+                        return line
+                    end
+                    return f
+                end
+
+                local viewedMapID = 1429
+                local viewedMapType = 3
+                _G.C_Map = {
+                    GetMapInfo = function(id) return { mapID = id, mapType = viewedMapType, name = "Elwynn Forest" } end,
+                    GetMapRectOnMap = function(childID, parentID)
+                        if childID == 1429 and parentID == 1415 then
+                            return 0.4, 0.5, 0.6, 0.7
+                        end
+                        return nil
+                    end,
+                    GetBestMapForUnit = function() return 1429 end,
+                    GetPlayerMapPosition = function() return nil end,
+                }
+                _G.WorldMapFrame = {
+                    shown = true,
+                    IsShown = function(self) return self.shown end,
+                    GetMapID = function() return viewedMapID end,
+                    GetCanvas = function() return canvas end,
+                    GetFrameLevel = function() return 10 end,
+                    ScrollContainer = { GetCanvasScale = function() return 1 end },
+                    AddDataProvider = function(self, p) self._provider = p end,
+                }
+
+                local edgeA = ns.Trails.EncodeEdge(12, 24, 14, 24)
+                ns.Store.GetCharacterProfile().trails[1429] = { [edgeA] = 5 }
+
+                ns.MapOverlay.Init()
+                ns.MapOverlay.Refresh()
+
+                local shownCount = 0
+                for i = 1, #createdLines do
+                    if createdLines[i].shown then shownCount = shownCount + 1 end
+                end
+                T.assertEqual(shownCount, 1)
+
+                -- Continent projection (Eastern Kingdoms = 1415, mapType = 2)
+                viewedMapID = 1415
+                viewedMapType = 2
+                ns.MapOverlay.Refresh()
+                shownCount = 0
+                for i = 1, #createdLines do
+                    if createdLines[i].shown then shownCount = shownCount + 1 end
+                end
+                T.assertEqual(shownCount, 1)
+
+                -- /scriv trails commands
+                ns.Commands.Handle("trails off")
+                T.assertFalse(ns.MapOverlay.IsEnabled())
+                shownCount = 0
+                for i = 1, #createdLines do
+                    if createdLines[i].shown then shownCount = shownCount + 1 end
+                end
+                T.assertEqual(shownCount, 0)
+
+                ns.Commands.Handle("trails account")
+                T.assertTrue(ns.MapOverlay.IsEnabled())
+                T.assertEqual(ns.Store.GetSettings().mapTrailScope, "account")
+
+                ns.Commands.Handle("trails class")
+                T.assertEqual(ns.Store.GetSettings().mapTrailColorMode, "class")
+                -- Class color mode applies Paladin pink (r > b > g) to Aldric's edge
+                local renderedLine = createdLines[1]
+                T.assertTrue(renderedLine.color[1] > 0.90)
+                T.assertTrue(renderedLine.color[3] > renderedLine.color[2])
+
+                ns.Commands.Handle("trails heat")
+                T.assertEqual(ns.Store.GetSettings().mapTrailColorMode, "heat")
+
+                ns.Commands.Handle("trails transit")
+                T.assertFalse(ns.Store.GetSettings().showTransitTrails)
+                T.assertFalse(ns.Store.GetSettings().includeTaxiTrails)
+                ns.Commands.Handle("trails transit")
+                T.assertTrue(ns.Store.GetSettings().showTransitTrails)
+
+                -- Azeroth World Map (mapType = 1) renders dashed arcs for recorded voyages
+                ns.Store.GetCharacterProfile().voyages["menethil_theramore"] = 3
+                viewedMapID = 947
+                viewedMapType = 1
+                ns.MapOverlay.Refresh()
+                shownCount = 0
+                for i = 1, #createdLines do
+                    if createdLines[i].shown then shownCount = shownCount + 1 end
+                end
+                T.assertTrue(shownCount >= 5)
+
+                ns.Commands.Handle("trails clear character")
+                local remaining = ns.Trails.GetDesireEdges(1429, "character")
+                T.assertEqual(#remaining, 0)
+                T.assertEqual(#ns.Trails.GetVoyages("character"), 0)
             end,
         },
     })
