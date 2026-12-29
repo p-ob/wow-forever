@@ -174,14 +174,14 @@ local function getOrCreateRow(parent, idx)
 
     local label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     label:SetPoint("LEFT", row, "LEFT", 10, 0)
-    label:SetPoint("RIGHT", row, "RIGHT", -150, 0)
+    label:SetPoint("RIGHT", row, "RIGHT", -220, 0)
     label:SetJustifyH("LEFT")
     label:SetTextColor(Theme.TEXT_PARCHMENT[1], Theme.TEXT_PARCHMENT[2], Theme.TEXT_PARCHMENT[3])
     row._label = label
 
     local value = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     value:SetPoint("RIGHT", row, "RIGHT", -10, 0)
-    value:SetWidth(140)
+    value:SetWidth(210)
     value:SetJustifyH("RIGHT")
     value:SetTextColor(Theme.TEXT_GOLD[1], Theme.TEXT_GOLD[2], Theme.TEXT_GOLD[3])
     row._value = value
@@ -265,6 +265,79 @@ local function renderTopMapSection(y, title, entries, formatType, headerIdx, row
             nil,
             rowIdx
         )
+    end
+    return y, headerIdx, rowIdx
+end
+
+---@param y number
+---@param runsMap table<string, number>?
+---@param timeMap table<string, number>?
+---@param xpMap table<string, number>?
+---@param limit integer
+---@param headerIdx integer
+---@param rowIdx integer
+---@return number nextY, integer nextHeaderIdx, integer nextRowIdx
+local function renderDungeonSection(y, runsMap, timeMap, xpMap, limit, headerIdx, rowIdx)
+    local seen = {}
+    local list = {}
+    local function ensureEntry(name)
+        if not seen[name] then
+            local entry = { key = name, runs = 0, secs = 0, xp = 0 }
+            seen[name] = entry
+            list[#list + 1] = entry
+        end
+        return seen[name]
+    end
+    if type(runsMap) == "table" then
+        for name, runs in pairs(runsMap) do
+            if type(runs) == "number" and runs > 0 then
+                ensureEntry(name).runs = runs
+            end
+        end
+    end
+    if type(timeMap) == "table" then
+        for name, secs in pairs(timeMap) do
+            if type(secs) == "number" and secs > 0 then
+                ensureEntry(name).secs = secs
+            end
+        end
+    end
+    if type(xpMap) == "table" then
+        for name, xp in pairs(xpMap) do
+            if type(xp) == "number" and xp > 0 then
+                ensureEntry(name).xp = xp
+            end
+        end
+    end
+    if #list == 0 then
+        return y, headerIdx, rowIdx
+    end
+    table.sort(list, function(a, b)
+        if a.secs ~= b.secs then
+            return a.secs > b.secs
+        end
+        if a.runs ~= b.runs then
+            return a.runs > b.runs
+        end
+        return a.key < b.key
+    end)
+
+    y = y + 8
+    y, headerIdx = placeGroupHeader(y, "Top Dungeons & Raids", headerIdx)
+    local count = math.min(#list, limit)
+    for i = 1, count do
+        local e = list[i]
+        local parts = {}
+        if e.runs > 0 then
+            parts[#parts + 1] = string.format("%s %s", ns.Catalog.FormatCount(e.runs), e.runs == 1 and "run" or "runs")
+        end
+        if e.secs > 0 then
+            parts[#parts + 1] = ns.Catalog.FormatDuration(e.secs)
+        end
+        if e.xp > 0 then
+            parts[#parts + 1] = ns.Catalog.FormatCount(e.xp) .. " XP"
+        end
+        y, rowIdx = placeRow(y, string.format("%d. %s", i, e.key), table.concat(parts, " • "), nil, rowIdx)
     end
     return y, headerIdx, rowIdx
 end
@@ -413,8 +486,11 @@ local function renderContent()
                 y, "Most-Cast Spells", ns.Catalog.GetTopEntries(bucket.spells, 10), "count", headerIdx, rowIdx
             )
         elseif category == "world" then
+            y, headerIdx, rowIdx = renderDungeonSection(
+                y, bucket.dungeons, bucket.dungeonTime, bucket.dungeonXp, 10, headerIdx, rowIdx
+            )
             y, headerIdx, rowIdx = renderTopMapSection(
-                y, "Top Dungeons & Raids", ns.Catalog.GetTopEntries(bucket.dungeons, 10), "count", headerIdx, rowIdx
+                y, "Top Zones by XP", ns.Catalog.GetTopEntries(bucket.xpByZone, 10), "count", headerIdx, rowIdx
             )
             y, headerIdx, rowIdx = renderTopMapSection(
                 y, "Top Zones by Time", ns.Catalog.GetTopEntries(bucket.zones, 10), "duration", headerIdx, rowIdx

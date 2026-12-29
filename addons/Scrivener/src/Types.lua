@@ -22,7 +22,10 @@
 ---@field counters table<string, number>
 ---@field records table<string, number>
 ---@field zones table<string, number>
+---@field xpByZone table<string, number>
 ---@field dungeons table<string, number>
+---@field dungeonTime table<string, number>
+---@field dungeonXp table<string, number>
 ---@field spells table<string, number>
 ---@field emotes table<string, number>
 ---@field levelSplits table<string, number>
@@ -63,6 +66,8 @@
 ---@field STATS ScrivenerStatDef[]
 ---@field STAT_BY_KEY table<string, ScrivenerStatDef>
 ---@field HEARTHSTONE_SPELLS table<integer, boolean>
+---@field DUNGEON_PARENT_ZONE table<string, string>
+---@field GetRegionZone fun(zoneName: string): string
 ---@field FormatCount fun(n: number): string
 ---@field FormatDuration fun(seconds: number): string
 ---@field FormatMoney fun(copper: number): string
@@ -88,9 +93,9 @@
 ---@field RecordMax fun(key: string, value: number)
 ---@field RecordCharacterMax fun(key: string, value: number)
 ---@field RecordSessionMax fun(key: string, value: number)
----@field IncrementMap fun(mapName: "zones"|"dungeons"|"spells"|"emotes"|"levelSplits", entryKey: string, amount?: number)
----@field IncrementCharacterMap fun(mapName: "zones"|"dungeons"|"spells"|"emotes"|"levelSplits", entryKey: string, amount?: number)
----@field IncrementSessionMap fun(mapName: "zones"|"dungeons"|"spells"|"emotes"|"levelSplits", entryKey: string, amount?: number)
+---@field IncrementMap fun(mapName: "zones"|"xpByZone"|"dungeons"|"dungeonTime"|"dungeonXp"|"spells"|"emotes"|"levelSplits", entryKey: string, amount?: number)
+---@field IncrementCharacterMap fun(mapName: "zones"|"xpByZone"|"dungeons"|"dungeonTime"|"dungeonXp"|"spells"|"emotes"|"levelSplits", entryKey: string, amount?: number)
+---@field IncrementSessionMap fun(mapName: "zones"|"xpByZone"|"dungeons"|"dungeonTime"|"dungeonXp"|"spells"|"emotes"|"levelSplits", entryKey: string, amount?: number)
 ---@field GetStatValue fun(bucket: ScrivenerBucket, statDef: ScrivenerStatDef): number
 ---@field ResetSession fun()
 ---@field GetCharacterCount fun(): integer
