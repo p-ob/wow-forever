@@ -177,6 +177,9 @@ function Seeder.SeedFromWoW(force)
         pcall(RequestTimePlayed)
     end
 
+    if seededCount > 0 and ns.Deeds then
+        ns.Deeds.Evaluate({ silent = true })
+    end
     if seededCount > 0 and ns.UI and ns.UI.IsShown and ns.UI.IsShown() then
         ns.UI.Refresh()
     end

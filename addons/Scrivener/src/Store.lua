@@ -174,15 +174,19 @@ function Store.Init()
             minimapAngle = DEFAULT_MINIMAP_ANGLE,
             activeScope = "character",
             activeCategory = "highlights",
+            rosterSortKey = "time_tracked",
+            showDeedToasts = true,
         }
     end
     local s = db.settings
     if s.showMinimapButton == nil then s.showMinimapButton = true end
+    if s.showDeedToasts == nil then s.showDeedToasts = true end
     if type(s.minimapAngle) ~= "number" then s.minimapAngle = DEFAULT_MINIMAP_ANGLE end
     if s.activeScope ~= "session" and s.activeScope ~= "character" and s.activeScope ~= "account" then
         s.activeScope = "character"
     end
     if s.activeCategory ~= "highlights"
+        and s.activeCategory ~= "deeds"
         and s.activeCategory ~= "chronicle"
         and s.activeCategory ~= "roster"
         and s.activeCategory ~= "movement"
@@ -193,6 +197,10 @@ function Store.Init()
     end
     if type(s.rosterSortKey) ~= "string" or not (ns.Catalog and ns.Catalog.STAT_BY_KEY[s.rosterSortKey]) then
         s.rosterSortKey = "time_tracked"
+    end
+
+    if type(db.accountDeeds) ~= "table" then
+        db.accountDeeds = {}
     end
 
     if type(db.characters) ~= "table" then
@@ -250,6 +258,7 @@ function Store.GetCharacterProfile()
             firstSeen = now,
             lastSeen = now,
             chronicle = {},
+            deeds = {},
             data = Store.CreateEmptyBucket(),
         }
         db.characters[key] = profile
@@ -260,6 +269,7 @@ function Store.GetCharacterProfile()
         if level and level > 0 then profile.level = level end
         profile.lastSeen = now
         if type(profile.chronicle) ~= "table" then profile.chronicle = {} end
+        if type(profile.deeds) ~= "table" then profile.deeds = {} end
         profile.data = ensureBucket(profile.data)
     end
     return profile

@@ -14,6 +14,9 @@ bootstrapFrame:SetScript("OnEvent", function(self, event, arg1)
         if ns.Seeder then
             ns.Seeder.SeedFromWoW(false)
         end
+        if ns.Deeds then
+            ns.Deeds.Evaluate({ silent = true })
+        end
         ns.UI.Init()
         ns.MinimapButton.Init()
         self:UnregisterEvent("PLAYER_LOGIN")

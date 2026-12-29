@@ -163,6 +163,9 @@ local function getCurrentZoneName()
 end
 
 local function refreshUIIfOpen()
+    if ns.Deeds and ns.Deeds.Evaluate then
+        ns.Deeds.Evaluate()
+    end
     if ns.UI and ns.UI.IsShown and ns.UI.IsShown() then
         ns.UI.Refresh()
     end
@@ -918,6 +921,9 @@ function Tracker.Init()
 
     if state.lastMoney and state.lastMoney > 0 then
         ns.Store.RecordMax("peak_gold", state.lastMoney)
+    end
+    if ns.Deeds and ns.Deeds.Evaluate then
+        ns.Deeds.Evaluate({ silent = true })
     end
 
     if not eventFrame and type(CreateFrame) == "function" then

@@ -2,9 +2,9 @@
 -- LuaLS type definitions for Scrivener (not loaded by WoW at runtime).
 
 ---@alias ScrivenerScope "session"|"character"|"account"
----@alias ScrivenerCategoryId "highlights"|"chronicle"|"roster"|"movement"|"combat"|"economy"|"world"
+---@alias ScrivenerCategoryId "highlights"|"deeds"|"chronicle"|"roster"|"movement"|"combat"|"economy"|"world"
 ---@alias ScrivenerFormatType "count"|"duration"|"money"|"distance"|"max_duration"|"max_money"
----@alias ScrivenerChronicleKind "level"|"boss"|"loot"|"death"|"close_call"|"dungeon"|"note"
+---@alias ScrivenerChronicleKind "level"|"boss"|"loot"|"death"|"close_call"|"dungeon"|"deed"|"note"
 
 ---@class ScrivenerChronicleEntry
 ---@field ts number
@@ -24,6 +24,33 @@
 ---@field description? string
 ---@field aggregate? "sum"|"max"
 
+---@class ScrivenerDeedTier
+---@field id string
+---@field tier integer
+---@field tierName "Bronze"|"Silver"|"Gold"|"Mythic"
+---@field title string
+---@field target number
+
+---@class ScrivenerDeedLine
+---@field id string
+---@field statKey string
+---@field category "movement"|"combat"|"economy"|"world"
+---@field name string
+---@field verb string
+---@field tiers ScrivenerDeedTier[]
+
+---@class ScrivenerDeedUnlock
+---@field unlockedAt number
+
+---@class ScrivenerDeedProgress
+---@field line ScrivenerDeedLine
+---@field statDef ScrivenerStatDef
+---@field value number
+---@field unlockedCount integer
+---@field highestTier? ScrivenerDeedTier
+---@field nextTier? ScrivenerDeedTier
+---@field progressRatio number
+---@field unlocks table<string, ScrivenerDeedUnlock>
 ---@class ScrivenerCategoryDef
 ---@field id ScrivenerCategoryId
 ---@field label string
@@ -52,6 +79,7 @@
 ---@field currentKillStreak? number
 ---@field currentDeathlessElapsed? number
 ---@field chronicle? ScrivenerChronicleEntry[]
+---@field deeds? table<string, ScrivenerDeedUnlock>
 ---@field data ScrivenerBucket
 
 ---@class ScrivenerWindowPos
@@ -67,10 +95,12 @@
 ---@field activeCategory ScrivenerCategoryId
 ---@field windowPos? ScrivenerWindowPos
 ---@field rosterSortKey? string
+---@field showDeedToasts? boolean
 
 ---@class ScrivenerDB
 ---@field version integer
 ---@field settings ScrivenerSettings
+---@field accountDeeds? table<string, ScrivenerDeedUnlock>
 ---@field characters table<string, ScrivenerCharProfile>
 
 ---@class ScrivenerCatalogModule
@@ -159,9 +189,19 @@
 ---@field SeedFromWoW fun(force?: boolean): integer
 ---@field OnTimePlayed fun(totalSeconds: any, levelSeconds: any)
 
+---@class ScrivenerDeedsModule
+---@field TIER_COLORS table<integer, number[]>
+---@field LINES ScrivenerDeedLine[]
+---@field GetTotalDeedCount fun(): integer
+---@field GetUnlockedMap fun(scope: ScrivenerScope): table<string, ScrivenerDeedUnlock>
+---@field GetProgressList fun(scope: ScrivenerScope): ScrivenerDeedProgress[], integer, integer
+---@field Evaluate fun(opts?: { silent?: boolean }): { line: ScrivenerDeedLine, tier: ScrivenerDeedTier, scope: "character"|"account" }[]
+---@field ShowToast fun(line: ScrivenerDeedLine, tier: ScrivenerDeedTier, scope: "character"|"account")
+
 ---@class ScrivenerNS
 ---@field Catalog ScrivenerCatalogModule
 ---@field Store ScrivenerStoreModule
+---@field Deeds ScrivenerDeedsModule
 ---@field Seeder ScrivenerSeederModule
 ---@field Tracker ScrivenerTrackerModule
 ---@field UI ScrivenerUIModule
