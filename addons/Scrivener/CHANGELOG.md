@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **The Chronicle Tab & `/scriv note`:** Added an auto-recorded adventure timeline capturing level-ups, boss kills, Rare/Epic/Legendary loot, dungeon entries, close calls, and deaths (plus a **+ Pen Note** dialog and `/scriv note <text>` command for custom entries across Session, Character, and Account scopes).
+- **Alts Roster / Leaderboard Tab:** Added a **Roster** tab comparing all tracked characters side-by-side with class-colored names, a **Rank by** metric selector, search filtering, and full career snapshot tooltips on hover.
 - **XP & Dungeon Time Tracking:** Added Total XP Earned (with level-up rollover), XP from Quests, Top Zones by XP, Session XP/hr in Chronicle Notes, total Time in Dungeons & Raids, and per-dungeon run + time breakdowns in **Top Dungeons & Raids**.
 - Initial **Scrivener** addon tracking Session, Character, and Account-Wide career stats across **Movement & Habits** (jumps, distance on foot/mounted/swimming, screenshots, bags/map opened), **Combat & Survival** (kills, elites/rares, bosses, critters, PvP Honorable Kills, kill streaks, resurrections, close calls, consumables), **Economy & Loot** (coin ledger, peak gold, repairs, loot by rarity, vendoring, auctions posted, gear swaps), and **World & Quests** (quests, level splits, dungeons & raids, areas discovered, professions & gathering).
 - Automatic first-run seeding from WoW's existing character history (completed quests, `/played` time, PvP Honorable Kills, and available Blizzard Statistics) without affecting session totals, plus `/scriv seed` to re-sync anytime.

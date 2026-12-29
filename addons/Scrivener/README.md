@@ -14,13 +14,14 @@ A lifetime, character, and session stats ledger for **World of Warcraft: Forever
 - **Automatic first-run sync:** On a fresh install, Scrivener automatically seeds your character's lifetime totals with data WoW already tracks (completed quests, total `/played` time, PvP Honorable Kills, and any available Blizzard Statistics) without affecting your current session counters.
 - Click the **Scrivener** minimap button (or type `/scriv`) to open the ledger window.
 - Switch between **Session**, **Character**, and **Account** (all characters combined) at the top of the window.
-- Browse the **Highlights** overview for headline totals and fun facts, explore individual category tabs, or use the search box to filter any stat.
+- Browse the **Highlights** overview for headline totals and fun facts, read your auto-recorded adventure timeline in **Chronicle** (or click **+ Pen Note** / run `/scriv note <text>` to add your own memories), compare all your alts side-by-side in **Roster**, explore individual category tabs, or use the search box to filter any stat.
 - Right-click the minimap button for a quick menu (open/hide, print summary to chat, reset session, or hide the minimap button).
 
 ## Slash Commands
 
 - `/scriv` or `/scrivener` — Toggle the Scrivener ledger window.
 - `/scriv summary` — Print a quick character summary to chat *(add `session` or `account` for other scopes)*.
+- `/scriv note <text>` — Pen a custom entry into your character's Chronicle.
 - `/scriv reset` — Reset current session stats.
 - `/scriv seed` — Re-sync lifetime stats from WoW.
 - `/scriv minimap` — Show or hide the minimap button.

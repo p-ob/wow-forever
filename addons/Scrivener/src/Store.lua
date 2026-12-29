@@ -8,9 +8,13 @@ ns.Store = Store
 
 local DB_VERSION = 1
 local DEFAULT_MINIMAP_ANGLE = 225
+local MAX_CHRONICLE_ENTRIES = 200
 
 ---@type ScrivenerBucket
 local sessionBucket = nil
+
+---@type ScrivenerChronicleEntry[]
+local sessionChronicle = {}
 
 ---@type string?
 local cachedCharKey = nil
@@ -179,11 +183,16 @@ function Store.Init()
         s.activeScope = "character"
     end
     if s.activeCategory ~= "highlights"
+        and s.activeCategory ~= "chronicle"
+        and s.activeCategory ~= "roster"
         and s.activeCategory ~= "movement"
         and s.activeCategory ~= "combat"
         and s.activeCategory ~= "economy"
         and s.activeCategory ~= "world" then
         s.activeCategory = "highlights"
+    end
+    if type(s.rosterSortKey) ~= "string" or not (ns.Catalog and ns.Catalog.STAT_BY_KEY[s.rosterSortKey]) then
+        s.rosterSortKey = "time_tracked"
     end
 
     if type(db.characters) ~= "table" then
@@ -203,6 +212,9 @@ function Store.Init()
 
     if not sessionBucket then
         sessionBucket = Store.CreateEmptyBucket()
+    end
+    if type(sessionChronicle) ~= "table" then
+        sessionChronicle = {}
     end
 
     Store.GetCharacterProfile()
@@ -237,6 +249,7 @@ function Store.GetCharacterProfile()
             level = level,
             firstSeen = now,
             lastSeen = now,
+            chronicle = {},
             data = Store.CreateEmptyBucket(),
         }
         db.characters[key] = profile
@@ -246,6 +259,7 @@ function Store.GetCharacterProfile()
         if classFile then profile.classFile = classFile end
         if level and level > 0 then profile.level = level end
         profile.lastSeen = now
+        if type(profile.chronicle) ~= "table" then profile.chronicle = {} end
         profile.data = ensureBucket(profile.data)
     end
     return profile
@@ -255,6 +269,9 @@ end
 function Store.GetSessionBucket()
     if not sessionBucket then
         sessionBucket = Store.CreateEmptyBucket()
+    end
+    if type(sessionChronicle) ~= "table" then
+        sessionChronicle = {}
     end
     return sessionBucket
 end
@@ -469,6 +486,7 @@ end
 
 function Store.ResetSession()
     sessionBucket = Store.CreateEmptyBucket()
+    sessionChronicle = {}
 end
 
 ---@return integer
@@ -479,4 +497,117 @@ function Store.GetCharacterCount()
         count = count + 1
     end
     return count
+end
+
+---@return { key: string, profile: ScrivenerCharProfile }[]
+function Store.GetAllCharacters()
+    local db = Store.GetDB()
+    local out = {}
+    for k, profile in pairs(db.characters) do
+        if type(profile) == "table" then
+            profile.data = ensureBucket(profile.data)
+            if type(profile.chronicle) ~= "table" then
+                profile.chronicle = {}
+            end
+            out[#out + 1] = { key = k, profile = profile }
+        end
+    end
+    return out
+end
+
+---@param kind ScrivenerChronicleKind
+---@param text string
+---@param zone? string
+---@return ScrivenerChronicleEntry?
+function Store.AddChronicleEntry(kind, text, zone)
+    if type(text) ~= "string" then
+        return nil
+    end
+    local clean = string.gsub(text, "^%s*(.-)%s*$", "%1")
+    if clean == "" then
+        return nil
+    end
+    local profile = Store.GetCharacterProfile()
+    ---@type ScrivenerChronicleEntry
+    local entry = {
+        ts = Store.Now(),
+        kind = kind,
+        text = clean,
+        zone = (type(zone) == "string" and zone ~= "") and zone or nil,
+        level = profile.level,
+    }
+
+    -- Insert newest-first into character chronicle (capped)
+    if type(profile.chronicle) ~= "table" then
+        profile.chronicle = {}
+    end
+    table.insert(profile.chronicle, 1, entry)
+    while #profile.chronicle > MAX_CHRONICLE_ENTRIES do
+        table.remove(profile.chronicle)
+    end
+
+    -- Insert newest-first into session chronicle (capped)
+    table.insert(sessionChronicle, 1, entry)
+    while #sessionChronicle > MAX_CHRONICLE_ENTRIES do
+        table.remove(sessionChronicle)
+    end
+
+    return entry
+end
+
+---@param scope ScrivenerScope
+---@return ScrivenerChronicleEntry[]
+function Store.GetChronicleForScope(scope)
+    if scope == "session" then
+        return sessionChronicle
+    end
+    if scope == "account" then
+        local merged = {}
+        local chars = Store.GetAllCharacters()
+        for i = 1, #chars do
+            local charKey = chars[i].key
+            local p = chars[i].profile
+            local entries = p.chronicle or {}
+            for j = 1, #entries do
+                local e = entries[j]
+                if type(e) == "table" and type(e.text) == "string" then
+                    merged[#merged + 1] = {
+                        ts = e.ts or 0,
+                        kind = e.kind or "note",
+                        text = e.text,
+                        zone = e.zone,
+                        level = e.level,
+                        charName = p.name,
+                        classFile = p.classFile,
+                        _charKey = charKey,
+                        _idx = j,
+                    }
+                end
+            end
+        end
+        table.sort(merged, function(a, b)
+            if (a.ts or 0) ~= (b.ts or 0) then
+                return (a.ts or 0) > (b.ts or 0)
+            end
+            if a._charKey == b._charKey then
+                return a._idx < b._idx
+            end
+            return a._charKey < b._charKey
+        end)
+        local out = {}
+        for i = 1, #merged do
+            local m = merged[i]
+            out[i] = {
+                ts = m.ts,
+                kind = m.kind,
+                text = m.text,
+                zone = m.zone,
+                level = m.level,
+                charName = m.charName,
+                classFile = m.classFile,
+            }
+        end
+        return out
+    end
+    return Store.GetCharacterProfile().chronicle or {}
 end

@@ -7,8 +7,8 @@ local UI = {}
 ns.UI = UI
 
 local FRAME_NAME = "ScrivenerMainFrame"
-local FRAME_W = 580
-local FRAME_H = 500
+local FRAME_W = 600
+local FRAME_H = 520
 local HEADER_H = 34
 local TOOLBAR_H = 34
 local CATBAR_H = 28
@@ -16,6 +16,26 @@ local FOOTER_H = 32
 local ROW_H = 24
 local CARD_H = 56
 local CARD_GAP = 8
+
+local CHRONICLE_KIND_COLORS = {
+    level = { 1.00, 0.84, 0.28, 1.0 },
+    boss = { 0.96, 0.45, 0.24, 1.0 },
+    loot = { 0.72, 0.35, 0.96, 1.0 },
+    death = { 0.88, 0.28, 0.28, 1.0 },
+    close_call = { 0.96, 0.72, 0.22, 1.0 },
+    dungeon = { 0.35, 0.74, 0.98, 1.0 },
+    note = { 0.40, 0.86, 0.58, 1.0 },
+}
+
+local CHRONICLE_KIND_LABELS = {
+    level = "Level",
+    boss = "Boss",
+    loot = "Loot",
+    death = "Death",
+    close_call = "Close Call",
+    dungeon = "Dungeon",
+    note = "Note",
+}
 
 local SCOPES = {
     { id = "session", label = "Session" },
@@ -48,12 +68,21 @@ local scrollFrame = nil
 local scrollChild = nil
 ---@type (fun(contentHeight: number): number)?
 local updateScrollHeight = nil
+---@type POBUIPromptDialog?
+local noteDialog = nil
+---@type POBUIStyledButton?
+local penNoteBtn = nil
+---@type POBUIStyledButton?
+local rosterSortBtn = nil
+---@type FontString?
+local rosterSortLabel = nil
 
 ---@class ScrivenerCardFrame: Frame
 ---@field _value FontString
 ---@field _label FontString
 
 ---@class ScrivenerFactFrame: Frame
+---@field _accent Texture
 ---@field _text FontString
 
 ---@class ScrivenerRowFrame: Frame
@@ -63,6 +92,7 @@ local updateScrollHeight = nil
 ---@field _altBg? boolean
 ---@field _tooltipTitle? string
 ---@field _tooltipDesc? string
+---@field _tooltipLines? { left: string, right: string }[]
 
 local searchQuery = ""
 ---@type ScrivenerRowFrame[]
@@ -137,6 +167,7 @@ local function getOrCreateFact(parent, idx)
     accent:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0)
     accent:SetPoint("BOTTOMLEFT", box, "BOTTOMLEFT", 0, 0)
     W.SetColor(accent, Theme.ACCENT)
+    box._accent = accent
 
     local text = box:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     text:SetPoint("TOPLEFT", box, "TOPLEFT", 12, -7)
@@ -194,6 +225,12 @@ local function getOrCreateRow(parent, idx)
             if self._tooltipDesc and self._tooltipDesc ~= "" then
                 GameTooltip:AddLine(self._tooltipDesc, 0.85, 0.88, 0.92, true)
             end
+            if self._tooltipLines then
+                for i = 1, #self._tooltipLines do
+                    local pair = self._tooltipLines[i]
+                    GameTooltip:AddDoubleLine(pair.left, pair.right, 0.72, 0.76, 0.82, 0.95, 0.92, 0.78)
+                end
+            end
             GameTooltip:Show()
         end
     end)
@@ -240,7 +277,39 @@ local function placeRow(y, label, valueStr, desc, rowIdx)
     row._value:SetText(valueStr)
     row._tooltipTitle = label
     row._tooltipDesc = desc
+    row._tooltipLines = nil
     return y + ROW_H + 2, rowIdx + 1
+end
+
+---@param classFile? string
+---@param text string
+---@return string
+local function colorizeByClass(classFile, text)
+    if type(classFile) == "string" and classFile ~= "" then
+        if C_ClassColor and type(C_ClassColor.GetClassColor) == "function" then
+            local ok, c = pcall(C_ClassColor.GetClassColor, classFile)
+            if ok and c and type(c.WrapTextInColorCode) == "function" then
+                return c:WrapTextInColorCode(text)
+            end
+        end
+        local raidColors = _G["RAID_CLASS_COLORS"]
+        if type(raidColors) == "table" and raidColors[classFile] then
+            local c = raidColors[classFile]
+            if c.colorStr then
+                return "|c" .. c.colorStr .. text .. "|r"
+            end
+        end
+    end
+    return "|cffe6c27a" .. text .. "|r"
+end
+
+---@param ts number
+---@return string
+local function formatTimestamp(ts)
+    if type(date) == "function" and type(ts) == "number" and ts > 0 then
+        return tostring(date("%b %d %H:%M", ts))
+    end
+    return ""
 end
 
 ---@param y number
@@ -382,6 +451,9 @@ local function renderContent()
     hideAllPool(headerPool)
     hideAllPool(cardPool)
     hideAllPool(factPool)
+    if penNoteBtn then penNoteBtn:Hide() end
+    if rosterSortBtn then rosterSortBtn:Hide() end
+    if rosterSortLabel then rosterSortLabel:Hide() end
 
     local settings = ns.Store.GetSettings()
     local scope = settings.activeScope
@@ -397,7 +469,138 @@ local function renderContent()
 
     local query = string.lower(string.gsub(searchQuery or "", "^%s*(.-)%s*$", "%1"))
 
-    if query ~= "" then
+    if category == "chronicle" then
+        if penNoteBtn then
+            penNoteBtn:ClearAllPoints()
+            penNoteBtn:SetPoint("TOPRIGHT", scrollChild, "TOPRIGHT", 0, -y)
+            penNoteBtn:Show()
+        end
+        y, headerIdx = placeGroupHeader(y, "The Chronicle", headerIdx)
+        y = y + 4
+
+        local entries = ns.Store.GetChronicleForScope(scope)
+        local shownCount = 0
+        for i = 1, #entries do
+            local e = entries[i]
+            local kindLabel = CHRONICLE_KIND_LABELS[e.kind] or "Note"
+            local hay = string.lower((e.text or "") .. " " .. (e.zone or "") .. " " .. kindLabel .. " " .. (e.charName or ""))
+            if query == "" or string.find(hay, query, 1, true) then
+                shownCount = shownCount + 1
+                local box = getOrCreateFact(scrollChild, factIdx)
+                factIdx = factIdx + 1
+                box:ClearAllPoints()
+                box:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, -y)
+                box:SetPoint("TOPRIGHT", scrollChild, "TOPRIGHT", 0, -y)
+                local accentColor = CHRONICLE_KIND_COLORS[e.kind] or POBUI.Theme.ACCENT
+                POBUI.Widgets.SetColor(box._accent, accentColor)
+
+                local tsStr = formatTimestamp(e.ts)
+                local prefix = tsStr ~= "" and ("|cff8f96a3" .. tsStr .. "|r  ") or ""
+                if scope == "account" and e.charName then
+                    prefix = prefix .. colorizeByClass(e.classFile, e.charName) .. " — "
+                end
+                box._text:SetText(prefix .. (e.text or ""))
+                local textH = POBUI.Widgets.GetMeasuredHeight(box._text, 16)
+                local boxH = math.max(28, textH + 14)
+                box:SetHeight(boxH)
+                y = y + boxH + 4
+            end
+        end
+
+        if shownCount == 0 then
+            local emptyMsg = query ~= ""
+                and "No matching chronicle entries."
+                or "No entries yet. Level up, defeat bosses, loot rare+ gear, enter dungeons, or click '+ Pen Note'!"
+            local box = getOrCreateFact(scrollChild, factIdx)
+            box:ClearAllPoints()
+            box:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, -y)
+            box:SetPoint("TOPRIGHT", scrollChild, "TOPRIGHT", 0, -y)
+            POBUI.Widgets.SetColor(box._accent, POBUI.Theme.ACCENT)
+            box._text:SetText(emptyMsg)
+            box:SetHeight(34)
+            y = y + 38
+        end
+    elseif category == "roster" then
+        local sortKey = settings.rosterSortKey or "time_tracked"
+        local metricDef = ns.Catalog.STAT_BY_KEY[sortKey] or ns.Catalog.STAT_BY_KEY["time_tracked"]
+
+        if rosterSortLabel then
+            rosterSortLabel:ClearAllPoints()
+            rosterSortLabel:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 2, -(y + 5))
+            rosterSortLabel:Show()
+        end
+        if rosterSortBtn then
+            rosterSortBtn:ClearAllPoints()
+            rosterSortBtn:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 64, -y)
+            if rosterSortBtn._label then
+                rosterSortBtn._label:SetText(metricDef.label)
+            end
+            rosterSortBtn:Show()
+        end
+        y = y + 30
+
+        y, headerIdx = placeGroupHeader(y, "Alts Leaderboard — " .. metricDef.label, headerIdx)
+
+        local chars = ns.Store.GetAllCharacters()
+        local ranked = {}
+        for i = 1, #chars do
+            local p = chars[i].profile
+            local hay = string.lower((p.name or "") .. " " .. (p.realm or ""))
+            if query == "" or string.find(hay, query, 1, true) then
+                local val = ns.Store.GetStatValue(p.data, metricDef)
+                ranked[#ranked + 1] = { profile = p, value = val }
+            end
+        end
+        table.sort(ranked, function(a, b)
+            if a.value ~= b.value then
+                return a.value > b.value
+            end
+            return (a.profile.name or "") < (b.profile.name or "")
+        end)
+
+        if #ranked == 0 then
+            y, rowIdx = placeRow(y, "No matching characters.", "", nil, rowIdx)
+        else
+            for i = 1, #ranked do
+                local item = ranked[i]
+                local p = item.profile
+                local lvlStr = p.level and ("Lvl " .. tostring(p.level) .. " • ") or ""
+                local displayLabel = string.format(
+                    "#%d  %s  |cff8f96a3(%s%s)|r",
+                    i,
+                    colorizeByClass(p.classFile, p.name or "Unknown"),
+                    lvlStr,
+                    p.realm or "Unknown"
+                )
+                local valStr = ns.Catalog.FormatValue(metricDef.format, item.value)
+                local row = getOrCreateRow(scrollChild, rowIdx)
+                row:ClearAllPoints()
+                row:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, -y)
+                row:SetPoint("TOPRIGHT", scrollChild, "TOPRIGHT", 0, -y)
+                local alt = (rowIdx % 2) == 0
+                row._altBg = alt
+                POBUI.Widgets.SetColor(row._bg, alt and POBUI.Theme.CONTROL_BG or POBUI.Theme.ROW_BG)
+                row._label:SetText(displayLabel)
+                row._value:SetText(valStr)
+                row._tooltipTitle = string.format("%s-%s", p.name or "Unknown", p.realm or "Unknown")
+                row._tooltipDesc = nil
+                local c = p.data.counters
+                local r = p.data.records
+                row._tooltipLines = {
+                    { left = "Time Tracked:", right = ns.Catalog.FormatDuration(c.time_tracked or 0) },
+                    { left = "Total Jumps:", right = ns.Catalog.FormatCount(c.jumps_total or 0) },
+                    { left = "Distance Traveled:", right = ns.Catalog.FormatDistance(c.distance_total or 0) },
+                    { left = "Kills / Deaths:", right = string.format("%s / %s", ns.Catalog.FormatCount(c.kills_total or 0), ns.Catalog.FormatCount(c.deaths_total or 0)) },
+                    { left = "Longest Kill Streak:", right = ns.Catalog.FormatCount(r.longest_kill_streak or 0) },
+                    { left = "Quests Completed:", right = ns.Catalog.FormatCount(c.quests_completed or 0) },
+                    { left = "Dungeons Entered:", right = ns.Catalog.FormatCount(c.dungeons_entered or 0) },
+                    { left = "Peak Gold Held:", right = ns.Catalog.FormatMoney(r.peak_gold or 0) },
+                }
+                y = y + ROW_H + 2
+                rowIdx = rowIdx + 1
+            end
+        end
+    elseif query ~= "" then
         local matchesByCategory = {}
         local catOrder = {}
         for i = 1, #ns.Catalog.STATS do
@@ -462,6 +665,7 @@ local function renderContent()
             box:ClearAllPoints()
             box:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, -y)
             box:SetPoint("TOPRIGHT", scrollChild, "TOPRIGHT", 0, -y)
+            POBUI.Widgets.SetColor(box._accent, POBUI.Theme.ACCENT)
             box._text:SetText(facts[i])
             local textH = POBUI.Widgets.GetMeasuredHeight(box._text, 16)
             local boxH = math.max(28, textH + 14)
@@ -621,11 +825,13 @@ function UI.Init()
     catBar:SetPoint("TOPRIGHT", toolbar, "BOTTOMRIGHT", 0, -4)
 
     local catWidths = {
-        highlights = 86,
-        movement = 128,
-        combat = 122,
-        economy = 112,
-        world = 104,
+        highlights = 82,
+        chronicle = 82,
+        roster = 68,
+        movement = 86,
+        combat = 76,
+        economy = 82,
+        world = 72,
     }
     local catX = 0
     for i = 1, #ns.Catalog.CATEGORIES do
@@ -682,6 +888,46 @@ function UI.Init()
         childWidth = FRAME_W - 40,
         wheelStep = 36,
     })
+
+    if W.CreatePromptDialog then
+        noteDialog = W.CreatePromptDialog({ name = "ScrivenerNoteDialog" })
+    end
+
+    penNoteBtn = W.CreateStyledButton(scrollChild, "+ Pen Note", 96, 20, function()
+        if noteDialog then
+            noteDialog.Show("Pen a Chronicle Note", "", "Record", function(text)
+                local zone = type(GetRealZoneText) == "function" and GetRealZoneText() or nil
+                if type(issecretvalue) == "function" and issecretvalue(zone) then
+                    zone = nil
+                end
+                if ns.Store.AddChronicleEntry("note", text, zone) then
+                    UI.Refresh()
+                end
+            end)
+        end
+    end)
+    penNoteBtn:Hide()
+
+    rosterSortLabel = scrollChild:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    rosterSortLabel:SetText("Rank by:")
+    rosterSortLabel:SetTextColor(Theme.TEXT_MUTED[1], Theme.TEXT_MUTED[2], Theme.TEXT_MUTED[3])
+    rosterSortLabel:Hide()
+
+    rosterSortBtn = W.CreateDropdownButton(scrollChild, 190, function(self)
+        local opts = {}
+        for i = 1, #ns.Catalog.ROSTER_METRICS do
+            local key = ns.Catalog.ROSTER_METRICS[i]
+            local def = ns.Catalog.STAT_BY_KEY[key]
+            if def then
+                opts[#opts + 1] = { value = key, label = def.label }
+            end
+        end
+        W.ShowSelectMenu("Rank Characters By", opts, ns.Store.GetSettings().rosterSortKey or "time_tracked", function(val)
+            ns.Store.GetSettings().rosterSortKey = val
+            UI.Refresh()
+        end, { anchor = self })
+    end, { height = 22, label = "Time Tracked" })
+    rosterSortBtn:Hide()
 
     UI.Refresh()
 end

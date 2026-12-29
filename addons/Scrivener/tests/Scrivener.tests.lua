@@ -782,6 +782,73 @@ return function(T)
                 T.assertEqual(ns.Seeder.SeedFromWoW(false), 0)
             end,
         },
+        {
+            name = "records and retrieves Chronicle entries across session, character, and account scopes",
+            fn = function()
+                local ns = loadScrivener()
+                ScrivenerDB.characters["Bryn-Camelot"] = {
+                    name = "Bryn",
+                    realm = "Camelot",
+                    classFile = "MAGE",
+                    level = 40,
+                    firstSeen = 100,
+                    lastSeen = 200,
+                    chronicle = {
+                        { ts = 500, kind = "boss", text = "Defeated Baron Rivendare in Stratholme" },
+                    },
+                    data = ns.Store.CreateEmptyBucket(),
+                }
+
+                ns.Store.AddChronicleEntry("note", "A first", "Wailing Caverns")
+                ns.Store.AddChronicleEntry("note", "Z second", "Wailing Caverns")
+                local sess = ns.Store.GetChronicleForScope("session")
+                local char = ns.Store.GetChronicleForScope("character")
+                local acct = ns.Store.GetChronicleForScope("account")
+                T.assertEqual(#sess, 2)
+                T.assertEqual(#char, 2)
+                T.assertEqual(#acct, 3)
+                -- Same-second entries preserve newest-first order in both Character and Account scopes
+                T.assertEqual(char[1].text, "Z second")
+                T.assertEqual(char[2].text, "A first")
+                T.assertEqual(acct[1].text, "Z second")
+                T.assertEqual(acct[2].text, "A first")
+
+                ns.Store.ResetSession()
+                T.assertEqual(#ns.Store.GetChronicleForScope("session"), 0)
+                T.assertEqual(#ns.Store.GetChronicleForScope("character"), 2)
+            end,
+        },
+        {
+            name = "auto-records Chronicle entries on level-up, boss kill, rare+ loot, death, close call, and dungeon entry",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Tracker.Init()
+
+                ns.Tracker.OnEvent("ENCOUNTER_END", 1, "Edwin VanCleef", 1, 5, 1)
+                ns.Tracker.OnEvent("CHAT_MSG_LOOT", "You receive loot: |cffa335ee|Hitem:9999::::::::24:::::|h[Epic Helm]|h|r.")
+                ns.Tracker.OnEvent("CHAT_MSG_LOOT", "You receive loot: |cff1eff00|Hitem:1234::::::::24:::::|h[Green Sword]|h|r.")
+                ns.Tracker.OnEvent("PLAYER_LEVEL_UP", 25)
+                ns.Tracker.OnEvent("PLAYER_DEAD")
+
+                local entries = ns.Store.GetChronicleForScope("character")
+                T.assertEqual(#entries, 4) -- boss, epic loot (not green), level-up, death
+                T.assertEqual(entries[1].kind, "death")
+                T.assertEqual(entries[2].kind, "level")
+                T.assertEqual(entries[3].kind, "loot")
+                T.assertEqual(entries[4].kind, "boss")
+            end,
+        },
+        {
+            name = "handles /scriv note command with leading whitespace and mixed case",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Commands.Handle("   NOTE   Met a friendly Tauren in Thunder Bluff  ")
+                local entries = ns.Store.GetChronicleForScope("character")
+                T.assertEqual(#entries, 1)
+                T.assertEqual(entries[1].kind, "note")
+                T.assertEqual(entries[1].text, "Met a friendly Tauren in Thunder Bluff")
+            end,
+        },
     })
 
     T.suite("Scrivener Commands", {

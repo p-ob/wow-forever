@@ -35,7 +35,8 @@ end
 
 ---@param msg? string
 function Commands.Handle(msg)
-    local trimmed = string.lower(string.gsub(msg or "", "^%s*(.-)%s*$", "%1"))
+    local rawTrimmed = string.gsub(msg or "", "^%s*(.-)%s*$", "%1")
+    local trimmed = string.lower(rawTrimmed)
     if trimmed == "" or trimmed == "toggle" or trimmed == "show" then
         ns.UI.Toggle()
     elseif trimmed == "hide" then
@@ -62,10 +63,23 @@ function Commands.Handle(msg)
         local nextShown = not (ns.Store.GetSettings().showMinimapButton ~= false)
         ns.MinimapButton.SetShown(nextShown)
         Commands.Print(nextShown and "Minimap button shown." or "Minimap button hidden.")
+    elseif string.sub(trimmed, 1, 5) == "note " then
+        local rawNote = string.gsub(string.sub(rawTrimmed, 6), "^%s*(.-)%s*$", "%1")
+        local zone = type(GetRealZoneText) == "function" and GetRealZoneText() or nil
+        if type(issecretvalue) == "function" and issecretvalue(zone) then
+            zone = nil
+        end
+        if ns.Store.AddChronicleEntry("note", rawNote, zone) then
+            ns.UI.Refresh()
+            Commands.Print("Recorded chronicle note.")
+        else
+            Commands.Print("Usage: /scriv note <your note>")
+        end
     elseif trimmed == "help" then
         Commands.Print("Commands:")
         Commands.Print("  /scriv — Toggle the Scrivener ledger window")
         Commands.Print("  /scriv summary [session|account] — Print quick stats to chat")
+        Commands.Print("  /scriv note <text> — Pen a custom entry into your Chronicle")
         Commands.Print("  /scriv reset — Reset current session stats")
         Commands.Print("  /scriv seed — Sync lifetime stats from WoW")
         Commands.Print("  /scriv minimap — Toggle the minimap button")
