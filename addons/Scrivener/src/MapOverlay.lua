@@ -415,7 +415,61 @@ local function showControlTooltip(anchor)
             end
         end
     elseif mapID and ns.Trails and ns.Trails.GetMapStats then
-        local sessionPts, desireEdges, totalVisits = ns.Trails.GetMapStats(mapID, scope)
+        local sessionPts, desireEdges, totalVisits = 0, 0, 0
+        ---@type ScrivenerZoneContributor[]
+        local contributors = {}
+
+        if mapType == 2 then
+            -- Aggregate stats & contributors across all projectable child zones on this continent
+            local rectCache = {}
+            local seenMaps = {}
+            local effectiveScope = scope == "session" and "character" or scope
+            local desireMaps = ns.Trails.GetAllDesireMapIDs(effectiveScope)
+            for i = 1, #desireMaps do
+                seenMaps[desireMaps[i]] = true
+            end
+            for childID in pairs(ns.Trails.GetAllSessionSegments()) do
+                seenMaps[childID] = true
+            end
+
+            ---@type table<string, ScrivenerZoneContributor>
+            local contribByKey = {}
+            for childID in pairs(seenMaps) do
+                if getProjectedRect(childID, mapID, rectCache) then
+                    local sp, de, tv = ns.Trails.GetMapStats(childID, scope)
+                    sessionPts = sessionPts + sp
+                    desireEdges = desireEdges + de
+                    totalVisits = totalVisits + tv
+                    if scope == "account" and ns.Trails.GetZoneContributors then
+                        local childContribs = ns.Trails.GetZoneContributors(childID)
+                        for j = 1, #childContribs do
+                            local c = childContribs[j]
+                            local ck = (c.name or "") .. ":" .. (c.classFile or "")
+                            local existing = contribByKey[ck]
+                            if existing then
+                                existing.edges = existing.edges + c.edges
+                            else
+                                local copy = { name = c.name, classFile = c.classFile, edges = c.edges }
+                                contribByKey[ck] = copy
+                                contributors[#contributors + 1] = copy
+                            end
+                        end
+                    end
+                end
+            end
+            table.sort(contributors, function(a, b)
+                if a.edges ~= b.edges then
+                    return a.edges > b.edges
+                end
+                return a.name < b.name
+            end)
+        else
+            sessionPts, desireEdges, totalVisits = ns.Trails.GetMapStats(mapID, scope)
+            if scope == "account" and ns.Trails.GetZoneContributors then
+                contributors = ns.Trails.GetZoneContributors(mapID)
+            end
+        end
+
         tip:AddLine(" ")
         tip:AddLine(getMapDisplayName(mapID), 0.92, 0.86, 0.68)
         tip:AddDoubleLine("Session Trail Points:", ns.Catalog.FormatCount(sessionPts), 0.72, 0.76, 0.82, 0.96, 0.86, 0.44)
@@ -423,22 +477,19 @@ local function showControlTooltip(anchor)
         if totalVisits > 0 then
             tip:AddDoubleLine("Total Path Crossings:", ns.Catalog.FormatCount(totalVisits), 0.72, 0.76, 0.82, 0.92, 0.94, 0.98)
         end
-        if scope == "account" and ns.Trails.GetZoneContributors then
-            local contributors = ns.Trails.GetZoneContributors(mapID)
-            if #contributors > 0 then
-                tip:AddLine(" ")
-                tip:AddLine("Travelers in this zone:", 0.80, 0.84, 0.90)
-                local limit = math.min(#contributors, 6)
-                for i = 1, limit do
-                    local c = contributors[i]
-                    local cr, cg, cb = getClassRGB(c.classFile)
-                    tip:AddDoubleLine(
-                        "  " .. c.name,
-                        ns.Catalog.FormatCount(c.edges) .. " segs",
-                        cr or 0.92, cg or 0.94, cb or 0.98,
-                        0.72, 0.76, 0.82
-                    )
-                end
+        if scope == "account" and #contributors > 0 then
+            tip:AddLine(" ")
+            tip:AddLine(mapType == 2 and "Travelers on this continent:" or "Travelers in this zone:", 0.80, 0.84, 0.90)
+            local limit = math.min(#contributors, 6)
+            for i = 1, limit do
+                local c = contributors[i]
+                local cr, cg, cb = getClassRGB(c.classFile)
+                tip:AddDoubleLine(
+                    "  " .. c.name,
+                    ns.Catalog.FormatCount(c.edges) .. " segs",
+                    cr or 0.92, cg or 0.94, cb or 0.98,
+                    0.72, 0.76, 0.82
+                )
             end
         end
     end
@@ -860,7 +911,7 @@ function MapOverlay.Refresh()
 
     -- 2. Render Session Polylines
     if showSession and ns.Trails then
-        ---@type { x1: number, y1: number, x2: number, y2: number, mode: ScrivenerTravelMode }[]
+        ---@type { x1: number, y1: number, x2: number, y2: number, mode: ScrivenerTravelMode, seq: integer }[]
         local drawSegments = {}
 
         if mapType >= 3 then
@@ -878,6 +929,7 @@ function MapOverlay.Refresh()
                             x2 = b.x,
                             y2 = b.y,
                             mode = mode,
+                            seq = b.seq or 0,
                         }
                     end
                 end
@@ -902,12 +954,18 @@ function MapOverlay.Refresh()
                                     x2 = rect[1] + b.x * rx,
                                     y2 = rect[3] + b.y * ry,
                                     mode = mode,
+                                    seq = b.seq or 0,
                                 }
                             end
                         end
                     end
                 end
             end
+            -- Sort by global recording sequence so the newest segments across all zones
+            -- are always preserved when the continent cap is reached.
+            table.sort(drawSegments, function(a, b)
+                return a.seq < b.seq
+            end)
         end
 
         local startIdx = 1

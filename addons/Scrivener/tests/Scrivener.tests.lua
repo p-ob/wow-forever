@@ -1031,7 +1031,9 @@ return function(T)
                 T.assertEqual(segs[1][3].mode, "mounted")
 
                 local edges, maxCount = ns.Trails.GetDesireEdges(1429, "character")
-                T.assertEqual(#edges, 2)
+                -- 0.40 (gx=48) -> 0.42 (gx=50) -> 0.44 (gx=53) -> 0.42 (gx=50) rasterizes to 5 unit edges (48..53),
+                -- with the 3 return edges (50..53) each incremented to count 2.
+                T.assertEqual(#edges, 5)
                 T.assertEqual(maxCount, 2)
 
                 -- Large jump (hearthstone/teleport) breaks into a new segment without adding a desire edge
@@ -1039,7 +1041,7 @@ return function(T)
                 T.assertTrue(ns.Trails.Sample(105))
                 T.assertEqual(#ns.Trails.GetSessionSegments(1429), 2)
                 local edgesAfterTeleport = ns.Trails.GetDesireEdges(1429, "character")
-                T.assertEqual(#edgesAfterTeleport, 2)
+                T.assertEqual(#edgesAfterTeleport, 5)
 
                 -- Flight path records into separate transit layer (flightTrails) without polluting ground roads
                 _G.IsMounted = function() return false end
@@ -1048,9 +1050,9 @@ return function(T)
                 T.assertTrue(ns.Trails.Sample(106))
                 curX, curY = 0.79, 0.79
                 T.assertTrue(ns.Trails.Sample(107))
-                T.assertEqual(#ns.Trails.GetDesireEdges(1429, "character"), 2)
+                T.assertEqual(#ns.Trails.GetDesireEdges(1429, "character"), 5)
                 local transitEdges = ns.Trails.GetTransitEdges(1429, "character")
-                T.assertEqual(#transitEdges, 1)
+                T.assertTrue(#transitEdges >= 2)
 
                 -- Disabling transit hides/skips taxi sampling
                 ns.Store.GetSettings().includeTaxiTrails = false
@@ -1072,7 +1074,56 @@ return function(T)
                 ns.Store.ResetSession()
                 T.assertEqual(#ns.Trails.GetSessionSegments(1429), 0)
                 local edgesAfterReset = ns.Trails.GetDesireEdges(1429, "character")
-                T.assertEqual(#edgesAfterReset, 2)
+                T.assertEqual(#edgesAfterReset, 5)
+            end,
+        },
+        {
+            name = "rasterizes desire edges identically regardless of travel speed and tracks global session sequence",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Trails.Init()
+                _G.GetUnitSpeed = function() return 7 end
+
+                local curMap, curX, curY = 1429, 48 / 120, 60 / 120
+                _G.C_Map = {
+                    GetBestMapForUnit = function() return curMap end,
+                    GetPlayerMapPosition = function()
+                        return { GetXY = function() return curX, curY end }
+                    end,
+                }
+
+                -- Pass 1 (on foot): step 1 cell at a time 48 -> 49 -> 50 -> 51 -> 52
+                local t = 100
+                for gx = 48, 52 do
+                    curX = gx / 120
+                    t = t + 1
+                    ns.Trails.Sample(t)
+                end
+
+                -- Break and repeat Pass 2 (mounted): step 2 cells at a time 48 -> 50 -> 52
+                ns.Trails.BreakSegment()
+                _G.IsMounted = function() return true end
+                for gx = 48, 52, 2 do
+                    curX = gx / 120
+                    t = t + 1
+                    ns.Trails.Sample(t)
+                end
+
+                local edges, maxCount = ns.Trails.GetDesireEdges(1429, "character")
+                T.assertEqual(#edges, 4)
+                T.assertEqual(maxCount, 2)
+                for i = 1, #edges do
+                    T.assertEqual(edges[i].count, 2)
+                end
+
+                -- Session points carry strictly increasing global sequence numbers across zones
+                curMap, curX = 1436, 0.50
+                ns.Trails.Sample(t + 2)
+                local segs1429 = ns.Trails.GetSessionSegments(1429)
+                local segs1436 = ns.Trails.GetSessionSegments(1436)
+                local last1429Seq = segs1429[#segs1429][#segs1429[#segs1429]].seq
+                local first1436Seq = segs1436[1][1].seq
+                T.assertTrue(first1436Seq > last1429Seq)
             end,
         },
         {

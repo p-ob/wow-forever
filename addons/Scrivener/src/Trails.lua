@@ -96,6 +96,7 @@ local sessionTrails = {}
 local sessionPointCounts = {}
 ---@type table<string, integer>
 local sessionVoyages = {}
+local sessionSeq = 0
 
 local lastState = {
     mapID = nil,
@@ -315,7 +316,9 @@ local function recordDesireEdge(mapID, gx1, gy1, gx2, gy2, isTransit)
     if gx1 == gx2 and gy1 == gy2 then
         return
     end
-    local manhattan = math.abs(gx2 - gx1) + math.abs(gy2 - gy1)
+    local dx = gx2 - gx1
+    local dy = gy2 - gy1
+    local manhattan = math.abs(dx) + math.abs(dy)
     if manhattan > MAX_GRID_STEP then
         return
     end
@@ -331,13 +334,28 @@ local function recordDesireEdge(mapID, gx1, gy1, gx2, gy2, isTransit)
         mapEdges = {}
         container[mapID] = mapEdges
     end
-    local edgeKey = Trails.EncodeEdge(gx1, gy1, gx2, gy2)
-    local existing = mapEdges[edgeKey]
-    if existing == nil then
-        pruneEdgesIfNeeded(mapEdges)
-        mapEdges[edgeKey] = 1
-    else
-        mapEdges[edgeKey] = existing + 1
+
+    -- Rasterize into adjacent 8-connected grid-cell edges so walking and mounted
+    -- speeds increment the exact same shared road segments.
+    local steps = math.max(math.abs(dx), math.abs(dy))
+    local prevX = gx1
+    local prevY = gy1
+    for s = 1, steps do
+        local t = s / steps
+        local curX = math.floor(gx1 + dx * t + 0.5)
+        local curY = math.floor(gy1 + dy * t + 0.5)
+        if curX ~= prevX or curY ~= prevY then
+            local edgeKey = Trails.EncodeEdge(prevX, prevY, curX, curY)
+            local existing = mapEdges[edgeKey]
+            if existing == nil then
+                pruneEdgesIfNeeded(mapEdges)
+                mapEdges[edgeKey] = 1
+            else
+                mapEdges[edgeKey] = existing + 1
+            end
+            prevX = curX
+            prevY = curY
+        end
     end
 end
 
@@ -382,10 +400,12 @@ local function appendSessionPoint(mapID, x, y, mode, startNewSegment)
         segs[#segs + 1] = seg
         lastState.activeSegment = seg
     end
+    sessionSeq = sessionSeq + 1
     seg[#seg + 1] = {
         x = round4(x),
         y = round4(y),
         mode = mode,
+        seq = sessionSeq,
     }
     sessionPointCounts[mapID] = (sessionPointCounts[mapID] or 0) + 1
     trimSessionMapIfNeeded(mapID)
@@ -406,6 +426,7 @@ function Trails.ResetSession()
     sessionTrails = {}
     sessionPointCounts = {}
     sessionVoyages = {}
+    sessionSeq = 0
     Trails.BreakSegment()
     if ns.MapOverlay and ns.MapOverlay.Refresh then
         ns.MapOverlay.Refresh()

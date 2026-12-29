@@ -36,6 +36,7 @@
 ---@field x number
 ---@field y number
 ---@field mode ScrivenerTravelMode
+---@field seq integer
 
 ---@class ScrivenerDesireEdge
 ---@field x1 number
