@@ -31,6 +31,7 @@ local TRACKED_EVENTS = {
     "CHAT_MSG_SYSTEM",
     "ZONE_CHANGED_NEW_AREA",
     "PLAYER_ENTERING_WORLD",
+    "PLAYER_LOGOUT",
     "QUEST_ACCEPTED",
     "QUEST_TURNED_IN",
     "QUEST_REMOVED",
@@ -280,6 +281,9 @@ end
 
 function Tracker.OnReload()
     ns.Store.Increment("reloads", 1)
+    if ns.Store and ns.Store.SaveSessionSnapshot then
+        ns.Store.SaveSessionSnapshot(true)
+    end
 end
 
 function Tracker.OnRepair()
@@ -689,7 +693,14 @@ function Tracker.OnEvent(event, ...)
         checkInstanceTransition()
     elseif event == "PLAYER_ENTERING_WORLD" then
         local isInitialLogin, isReloadingUi = ...
-        if not isSecret(isInitialLogin) and isInitialLogin == true and not isReloadingUi then
+        if not isSecret(isReloadingUi) and isReloadingUi == true then
+            if ns.Store and ns.Store.RestoreSessionSnapshot and ns.Store.RestoreSessionSnapshot() then
+                refreshUIIfOpen()
+            end
+        elseif not isSecret(isInitialLogin) and isInitialLogin == true then
+            if ns.Store and ns.Store.ClearSessionSnapshot then
+                ns.Store.ClearSessionSnapshot()
+            end
             ns.Store.Increment("logins", 1)
             refreshUIIfOpen()
         end
@@ -699,6 +710,10 @@ function Tracker.OnEvent(event, ...)
             ns.Trails.BreakSegment()
         end
         checkInstanceTransition()
+    elseif event == "PLAYER_LOGOUT" then
+        if ns.Store and ns.Store.SaveSessionSnapshot then
+            ns.Store.SaveSessionSnapshot(false)
+        end
     elseif event == "SCREENSHOT_SUCCEEDED" then
         ns.Store.Increment("screenshots_taken", 1)
         refreshUIIfOpen()
@@ -913,6 +928,9 @@ local function installHooks()
     if type(ReloadUI) == "function" then
         hooksecurefunc("ReloadUI", Tracker.OnReload)
     end
+    if C_UI and type(C_UI.Reload) == "function" then
+        hooksecurefunc(C_UI, "Reload", Tracker.OnReload)
+    end
     if type(RepairAllItems) == "function" then
         hooksecurefunc("RepairAllItems", Tracker.OnRepair)
     end
@@ -1020,6 +1038,31 @@ function Tracker.Shutdown()
         end
     end
     initialized = false
+end
+
+---@return ScrivenerTrackerSessionSnapshot
+function Tracker.ExportSessionState()
+    return {
+        killStreak = state.sessionKillStreak or 0,
+        deathlessElapsed = state.sessionDeathlessElapsed or 0,
+        levelElapsed = state.sessionLevelElapsed or 0,
+    }
+end
+
+---@param snapshot? ScrivenerTrackerSessionSnapshot
+function Tracker.RestoreSessionState(snapshot)
+    if type(snapshot) ~= "table" then
+        return
+    end
+    if type(snapshot.killStreak) == "number" then
+        state.sessionKillStreak = snapshot.killStreak
+    end
+    if type(snapshot.deathlessElapsed) == "number" then
+        state.sessionDeathlessElapsed = snapshot.deathlessElapsed
+    end
+    if type(snapshot.levelElapsed) == "number" then
+        state.sessionLevelElapsed = snapshot.levelElapsed
+    end
 end
 
 ---@return table

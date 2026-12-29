@@ -1460,5 +1460,111 @@ return function(T)
                 T.assertFalse(anyShown)
             end,
         },
+        {
+            name = "filters desire paths by time window (all/30d/7d/today) and prunes expired paths via falloff",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Trails.Init()
+
+                local today = 20800
+                ns.Store.Now = function() return today * 86400 + 3600 end
+
+                local eToday = ns.Trails.EncodeEdge(10, 10, 11, 10)
+                local e5d = ns.Trails.EncodeEdge(11, 10, 12, 10)
+                local e20d = ns.Trails.EncodeEdge(12, 10, 13, 10)
+                local e45d = ns.Trails.EncodeEdge(13, 10, 14, 10)
+                local eLegacy = ns.Trails.EncodeEdge(14, 10, 15, 10)
+
+                ns.Store.GetCharacterProfile().trails[1429] = {
+                    [eToday] = { 3, today },
+                    [e5d] = { 2, today - 5 },
+                    [e20d] = { 4, today - 20 },
+                    [e45d] = { 1, today - 45 },
+                    [eLegacy] = 5, -- legacy numeric format (lastDay = 0)
+                }
+
+                ns.Commands.Handle("trails all")
+                T.assertEqual(#ns.Trails.GetDesireEdges(1429, "character"), 5)
+
+                ns.Commands.Handle("trails 30d")
+                T.assertEqual(#ns.Trails.GetDesireEdges(1429, "character"), 3)
+
+                ns.Commands.Handle("trails 7d")
+                T.assertEqual(#ns.Trails.GetDesireEdges(1429, "character"), 2)
+
+                ns.Commands.Handle("trails today")
+                T.assertEqual(#ns.Trails.GetDesireEdges(1429, "character"), 1)
+
+                -- Setting falloff 30 prunes the 45-day-old edge immediately while keeping legacy untouched
+                ns.Commands.Handle("trails falloff 30")
+                T.assertEqual(ns.Store.GetSettings().mapTrailFalloffDays, 30)
+                ns.Commands.Handle("trails all")
+                T.assertEqual(#ns.Trails.GetDesireEdges(1429, "character"), 4)
+
+                ns.Commands.Handle("trails falloff off")
+                T.assertEqual(ns.Store.GetSettings().mapTrailFalloffDays, 0)
+            end,
+        },
+        {
+            name = "preserves session stats, chronicle, streaks, and map trails across /reload but resets on fresh login",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Trails.Init()
+                _G.GetUnitSpeed = function() return 7 end
+
+                local curX = 0.30
+                _G.C_Map = {
+                    GetBestMapForUnit = function() return 1429 end,
+                    GetPlayerMapPosition = function()
+                        return { GetXY = function() return curX, 0.50 end }
+                    end,
+                }
+
+                ns.Store.Increment("jumps_total", 14)
+                ns.Store.AddChronicleEntry("note", "Before reload", "Elwynn Forest")
+                ns.Tracker.OnEvent("PARTY_KILL", "Player-1-000001", "Creature-0-1")
+                ns.Trails.Sample(100)
+                curX = 0.33
+                ns.Trails.Sample(102)
+
+                -- Trigger /reload + PLAYER_LOGOUT
+                ns.Tracker.OnReload()
+                ns.Tracker.OnEvent("PLAYER_LOGOUT")
+                local savedDB = _G.ScrivenerDB
+
+                -- Simulate fresh Lua state after /reload (keeping SavedVariables)
+                local ns2 = loadScrivener()
+                _G.ScrivenerDB = savedDB
+                ns2.Store.Init()
+                ns2.Trails.Init()
+                ns2.Tracker.Shutdown()
+                ns2.Tracker.Init()
+                ns2.Tracker.OnEvent("PLAYER_ENTERING_WORLD", false, true)
+
+                T.assertEqual(ns2.Store.GetBucketForScope("session").counters.jumps_total, 14)
+                T.assertEqual(ns2.Store.GetBucketForScope("session").counters.reloads, 1)
+                T.assertEqual(#ns2.Store.GetChronicleForScope("session"), 1)
+                T.assertEqual(ns2.Store.GetChronicleForScope("session")[1].text, "Before reload")
+                T.assertEqual(ns2.Tracker.ExportSessionState().killStreak, 1)
+                T.assertEqual(#ns2.Trails.GetSessionSegments(1429), 1)
+                T.assertEqual(#ns2.Trails.GetSessionSegments(1429)[1], 2)
+
+                -- Simulate normal logout + real fresh login -> session starts clean
+                ns2.Tracker.OnEvent("PLAYER_LOGOUT")
+                local savedDB2 = _G.ScrivenerDB
+                local ns3 = loadScrivener()
+                _G.ScrivenerDB = savedDB2
+                ns3.Store.Init()
+                ns3.Trails.Init()
+                ns3.Tracker.Shutdown()
+                ns3.Tracker.Init()
+                ns3.Tracker.OnEvent("PLAYER_ENTERING_WORLD", true, false)
+
+                T.assertNil(ns3.Store.GetBucketForScope("session").counters.jumps_total)
+                T.assertEqual(#ns3.Store.GetChronicleForScope("session"), 0)
+                T.assertEqual(#ns3.Trails.GetSessionSegments(1429), 0)
+                T.assertNil(ns3.Store.GetCharacterProfile().lastSession)
+            end,
+        },
     })
 end

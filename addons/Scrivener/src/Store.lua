@@ -18,6 +18,7 @@ local sessionChronicle = {}
 
 ---@type string?
 local cachedCharKey = nil
+local sessionRestoredThisLoad = false
 
 ---@return number
 function Store.Now()
@@ -163,6 +164,7 @@ end
 ---@return ScrivenerDB
 function Store.Init()
     cachedCharKey = nil
+    sessionRestoredThisLoad = false
     if type(ScrivenerDB) ~= "table" then
         ScrivenerDB = {}
     end
@@ -180,6 +182,8 @@ function Store.Init()
             mapTrailScope = "character",
             mapTrailLayer = "both",
             mapTrailColorMode = "heat",
+            mapTrailWindow = "all",
+            mapTrailFalloffDays = 0,
             showTransitTrails = true,
             includeTaxiTrails = true,
         }
@@ -198,6 +202,12 @@ function Store.Init()
     end
     if s.mapTrailColorMode ~= "heat" and s.mapTrailColorMode ~= "class" then
         s.mapTrailColorMode = "heat"
+    end
+    if s.mapTrailWindow ~= "all" and s.mapTrailWindow ~= "30d" and s.mapTrailWindow ~= "7d" and s.mapTrailWindow ~= "today" then
+        s.mapTrailWindow = "all"
+    end
+    if type(s.mapTrailFalloffDays) ~= "number" or s.mapTrailFalloffDays < 0 then
+        s.mapTrailFalloffDays = 0
     end
     if type(s.minimapAngle) ~= "number" then s.minimapAngle = DEFAULT_MINIMAP_ANGLE end
     if s.activeScope ~= "session" and s.activeScope ~= "character" and s.activeScope ~= "account" then
@@ -535,9 +545,72 @@ end
 function Store.ResetSession()
     sessionBucket = Store.CreateEmptyBucket()
     sessionChronicle = {}
+    local profile = Store.GetCharacterProfile()
+    profile.lastSession = nil
+    profile.pendingReload = nil
     if ns.Trails and ns.Trails.ResetSession then
         ns.Trails.ResetSession()
     end
+    if ns.Tracker and ns.Tracker.RestoreSessionState then
+        ns.Tracker.RestoreSessionState({ killStreak = 0, deathlessElapsed = 0, levelElapsed = 0 })
+    end
+end
+
+---@param src any
+---@return any
+local function deepCopy(src)
+    if type(src) ~= "table" then
+        return src
+    end
+    local out = {}
+    for k, v in pairs(src) do
+        out[k] = deepCopy(v)
+    end
+    return out
+end
+
+---@param isReload? boolean
+function Store.SaveSessionSnapshot(isReload)
+    local profile = Store.GetCharacterProfile()
+    if isReload then
+        profile.pendingReload = true
+    end
+    profile.lastSession = {
+        bucket = deepCopy(Store.GetSessionBucket()),
+        chronicle = deepCopy(sessionChronicle or {}),
+        trails = (ns.Trails and ns.Trails.ExportSessionSnapshot) and ns.Trails.ExportSessionSnapshot() or nil,
+        tracker = (ns.Tracker and ns.Tracker.ExportSessionState) and ns.Tracker.ExportSessionState() or nil,
+        savedAt = Store.Now(),
+    }
+end
+
+function Store.ClearSessionSnapshot()
+    local profile = Store.GetCharacterProfile()
+    profile.lastSession = nil
+    profile.pendingReload = nil
+end
+
+---@return boolean restored
+function Store.RestoreSessionSnapshot()
+    if sessionRestoredThisLoad then
+        return false
+    end
+    local profile = Store.GetCharacterProfile()
+    local snap = profile.lastSession
+    profile.pendingReload = nil
+    if type(snap) ~= "table" then
+        return false
+    end
+    sessionRestoredThisLoad = true
+    sessionBucket = ensureBucket(deepCopy(snap.bucket))
+    sessionChronicle = type(snap.chronicle) == "table" and deepCopy(snap.chronicle) or {}
+    if ns.Trails and ns.Trails.ImportSessionSnapshot then
+        ns.Trails.ImportSessionSnapshot(snap.trails)
+    end
+    if ns.Tracker and ns.Tracker.RestoreSessionState then
+        ns.Tracker.RestoreSessionState(snap.tracker)
+    end
+    return true
 end
 
 ---@return integer

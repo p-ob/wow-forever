@@ -25,6 +25,7 @@ local MODE_COLORS = {
 
 local SCOPE_ORDER = { "session", "character", "account" }
 local LAYER_ORDER = { "both", "desire", "session" }
+local WINDOW_ORDER = { "all", "30d", "7d", "today" }
 
 local SCOPE_LABELS = {
     session = "Session",
@@ -41,6 +42,20 @@ local LAYER_LABELS = {
 local COLOR_MODE_LABELS = {
     heat = "Heat",
     class = "Class",
+}
+
+local WINDOW_LABELS = {
+    all = "All",
+    ["30d"] = "30d",
+    ["7d"] = "7d",
+    today = "Today",
+}
+
+local WINDOW_LONG_LABELS = {
+    all = "All Time",
+    ["30d"] = "Last 30 Days",
+    ["7d"] = "Last 7 Days",
+    today = "Today",
 }
 
 local CLASS_COLOR_FALLBACKS = {
@@ -75,6 +90,8 @@ local toggleBtn = nil
 local scopeBtn = nil
 ---@type ScrivenerMapPillButton?
 local colorBtn = nil
+---@type ScrivenerMapPillButton?
+local windowBtn = nil
 ---@type table[]
 local desireLinePool = {}
 ---@type table[]
@@ -334,9 +351,26 @@ local function updateControlBar()
                     colorBtn.label:SetTextColor(0.95, 0.78, 0.42, 1)
                     colorBtn.border:SetColorTexture(0.32, 0.35, 0.40, 0.75)
                 end
-                controlBar:SetSize(236, 22)
+                if windowBtn then
+                    local win = settings.mapTrailWindow or "all"
+                    windowBtn:Show()
+                    windowBtn.label:SetText(WINDOW_LABELS[win] or "All")
+                    if win ~= "all" then
+                        windowBtn.label:SetTextColor(0.60, 0.95, 0.72, 1)
+                        windowBtn.border:SetColorTexture(0.36, 0.76, 0.52, 0.80)
+                    else
+                        windowBtn.label:SetTextColor(0.84, 0.86, 0.92, 1)
+                        windowBtn.border:SetColorTexture(0.32, 0.35, 0.40, 0.75)
+                    end
+                    controlBar:SetSize(286, 22)
+                else
+                    controlBar:SetSize(236, 22)
+                end
             else
                 colorBtn:Hide()
+                if windowBtn then
+                    windowBtn:Hide()
+                end
                 controlBar:SetSize(184, 22)
             end
         else
@@ -346,6 +380,9 @@ local function updateControlBar()
         scopeBtn:Hide()
         if colorBtn then
             colorBtn:Hide()
+        end
+        if windowBtn then
+            windowBtn:Hide()
         end
         controlBar:SetSize(74, 22)
     end
@@ -394,6 +431,22 @@ local function showControlTooltip(anchor)
             0.72, 0.76, 0.82,
             colorMode == "class" and 0.64 or 0.98, colorMode == "class" and 0.88 or 0.76, colorMode == "class" and 1.00 or 0.34
         )
+        local win = settings.mapTrailWindow or "all"
+        tip:AddDoubleLine(
+            "Time Window:",
+            WINDOW_LONG_LABELS[win] or "All Time",
+            0.72, 0.76, 0.82,
+            win ~= "all" and 0.60 or 0.85, win ~= "all" and 0.95 or 0.90, win ~= "all" and 0.72 or 0.96
+        )
+        local falloff = settings.mapTrailFalloffDays or 0
+        if falloff > 0 then
+            tip:AddDoubleLine(
+                "Auto-Falloff:",
+                string.format("%d days", falloff),
+                0.72, 0.76, 0.82,
+                0.95, 0.72, 0.42
+            )
+        end
     end
     tip:AddDoubleLine(
         "Flights / Boats / Zeppelins:",
@@ -521,6 +574,7 @@ local function showControlTooltip(anchor)
     tip:AddLine("Trails button: Toggle overlay on/off", 0.45, 0.85, 0.65)
     tip:AddLine("Scope button: Left-click Scope · Right-click Layers", 1.00, 0.85, 0.40)
     tip:AddLine("Heat/Class button: Left-click Color · Right-click Transit", 0.64, 0.88, 1.00)
+    tip:AddLine("Time button: Cycle All / 30d / 7d / Today", 0.60, 0.95, 0.72)
     tip:Show()
 end
 
@@ -626,10 +680,24 @@ local function ensureControlBar()
         if _G["GameTooltip"] then _G["GameTooltip"]:Hide() end
     end)
 
+    local wBtn = createPillButton(bar, 46, 22)
+    wBtn:SetPoint("LEFT", cBtn, "RIGHT", 4, 0)
+    wBtn:SetScript("OnClick", function()
+        MapOverlay.CycleWindow()
+        if _G["GameTooltip"] and _G["GameTooltip"].IsOwned and _G["GameTooltip"]:IsOwned(wBtn) then
+            showControlTooltip(wBtn)
+        end
+    end)
+    wBtn:SetScript("OnEnter", function(self) showControlTooltip(self) end)
+    wBtn:SetScript("OnLeave", function()
+        if _G["GameTooltip"] then _G["GameTooltip"]:Hide() end
+    end)
+
     controlBar = bar
     toggleBtn = tBtn
     scopeBtn = sBtn
     colorBtn = cBtn
+    windowBtn = wBtn
     updateControlBar()
     return bar
 end
@@ -688,6 +756,23 @@ function MapOverlay.CycleColorMode()
     updateControlBar()
     MapOverlay.Refresh()
     return nextMode
+end
+
+---@return ScrivenerTrailWindow
+function MapOverlay.CycleWindow()
+    local settings = ns.Store.GetSettings()
+    local current = settings.mapTrailWindow or "all"
+    local nextWin = WINDOW_ORDER[1]
+    for i = 1, #WINDOW_ORDER do
+        if WINDOW_ORDER[i] == current then
+            nextWin = WINDOW_ORDER[(i % #WINDOW_ORDER) + 1]
+            break
+        end
+    end
+    settings.mapTrailWindow = nextWin
+    updateControlBar()
+    MapOverlay.Refresh()
+    return nextWin
 end
 
 local function hideAllLines()
