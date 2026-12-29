@@ -91,6 +91,8 @@ local state = {
     questTurnedInIds = {},
     wasFalling = false,
     airborneJumpCounted = false,
+    pendingJumpAt = 0,
+    pendingJumpObserved = false,
 }
 
 ---@param fn any
@@ -192,10 +194,41 @@ local function areAnyBagsOpen()
     return false
 end
 
+local function recordConfirmedJump()
+    ns.Store.Increment("jumps_total", 1)
+    if safeBool(IsResting) then
+        ns.Store.Increment("jumps_city", 1)
+    end
+    if state.inCombat or safeBool(InCombatLockdown) then
+        ns.Store.Increment("jumps_combat", 1)
+    end
+    refreshUIIfOpen()
+end
+
 local function updateGroundState()
     local falling = safeBool(IsFalling)
-    if not falling then
+    if falling and not state.wasFalling then
+        if state.pendingJumpAt > 0 and not state.airborneJumpCounted then
+            local now = safeNumber(GetTime) or 0
+            local age = (now > 0 and state.pendingJumpAt > 0) and (now - state.pendingJumpAt) or 0
+            local firstObservation = not state.pendingJumpObserved
+            state.pendingJumpAt = 0
+            state.pendingJumpObserved = false
+            if firstObservation or age <= 0.25 then
+                state.airborneJumpCounted = true
+                recordConfirmedJump()
+            end
+        end
+    elseif not falling then
         state.airborneJumpCounted = false
+        if state.pendingJumpAt > 0 then
+            state.pendingJumpObserved = true
+            local now = safeNumber(GetTime) or 0
+            if now > 0 and (now - state.pendingJumpAt) > 0.25 then
+                state.pendingJumpAt = 0
+                state.pendingJumpObserved = false
+            end
+        end
     end
     state.wasFalling = falling
 end
@@ -209,31 +242,30 @@ function Tracker.OnJump()
     end
 
     local nowFalling = safeBool(IsFalling)
+    -- If grounded right now (e.g. landed right before OnUpdate ran), clear prior airborne flags
     if not nowFalling then
-        state.airborneJumpCounted = false
         state.wasFalling = false
-        -- Player did not leave the ground (e.g. rooted or stunned)
-        if type(IsFalling) == "function" then
-            return
-        end
+        state.airborneJumpCounted = false
     end
 
-    -- Ignore if already airborne before this input (walked off a ledge or mid-air spam)
+    -- Ignore if already airborne before this input (mid-air spam or falling off a ledge)
     if state.wasFalling or state.airborneJumpCounted then
         return
     end
 
-    state.wasFalling = true
-    state.airborneJumpCounted = true
-
-    ns.Store.Increment("jumps_total", 1)
-    if safeBool(IsResting) then
-        ns.Store.Increment("jumps_city", 1)
+    if nowFalling then
+        -- Immediate takeoff on the same frame
+        state.wasFalling = true
+        state.airborneJumpCounted = true
+        state.pendingJumpAt = 0
+        state.pendingJumpObserved = false
+        recordConfirmedJump()
+    else
+        -- WoW's physics tick typically sets IsFalling() on the next frame after JumpOrAscendStart;
+        -- arm a pending jump that updateGroundState confirms on takeoff.
+        state.pendingJumpAt = safeNumber(GetTime) or 1
+        state.pendingJumpObserved = false
     end
-    if state.inCombat or safeBool(InCombatLockdown) then
-        ns.Store.Increment("jumps_combat", 1)
-    end
-    refreshUIIfOpen()
 end
 
 ---@param emote any
@@ -918,6 +950,8 @@ function Tracker.Init()
     state.questTurnedInIds = {}
     state.wasFalling = safeBool(IsFalling)
     state.airborneJumpCounted = false
+    state.pendingJumpAt = 0
+    state.pendingJumpObserved = false
 
     if state.lastMoney and state.lastMoney > 0 then
         ns.Store.RecordMax("peak_gold", state.lastMoney)

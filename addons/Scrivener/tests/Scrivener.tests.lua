@@ -316,53 +316,60 @@ return function(T)
 
     T.suite("Scrivener Tracker events and hooks", {
         {
-            name = "counts real jumps with resting and combat splits and ignores mid-air spam",
+            name = "counts real jumps (next-frame takeoff) with resting and combat splits and ignores mid-air spam",
             fn = function()
                 local ns, _, frames = loadScrivener()
+                local now = 100.0
+                _G.GetTime = function() return now end
                 ns.Tracker.Init()
 
-                local function stepFrame()
+                local function stepFrame(dt)
+                    now = now + (dt or 0.016)
                     for i = 1, #frames do
                         local fn = frames[i].scripts and frames[i].scripts.OnUpdate
-                        if fn then fn(frames[i], 0.016) end
+                        if fn then fn(frames[i], dt or 0.016) end
                     end
                 end
 
-                -- Press while rooted (not falling) -> ignored
+                -- Press while rooted (IsFalling stays false past 0.25s) -> ignored
                 _G.IsFalling = function() return false end
                 ns.Tracker.OnJump()
+                stepFrame(0.30)
 
-                -- Walked off a ledge (already falling before spacebar) -> ignored
+                -- Walked off a ledge (IsFalling becomes true without OnJump) -> ignored
                 _G.IsFalling = function() return true end
-                stepFrame()
-                ns.Tracker.OnJump()
+                stepFrame(0.016)
+                ns.Tracker.OnJump() -- spacebar mid-fall -> ignored
                 _G.IsFalling = function() return false end
-                stepFrame()
+                stepFrame(0.016)
 
-                -- Real jump #1 + mid-air spam -> counts once
+                -- Real jump #1: OnJump fires while IsFalling is still false, then next frame IsFalling becomes true
+                _G.IsFalling = function() return false end
+                ns.Tracker.OnJump()
                 _G.IsFalling = function() return true end
-                ns.Tracker.OnJump()
-                ns.Tracker.OnJump()
+                stepFrame(0.016) -- takeoff confirmed -> counts once
+                ns.Tracker.OnJump() -- mid-air spam -> ignored
                 ns.Tracker.OnJump()
 
                 -- Land (1 frame) -> unlocks immediately for bunny-hopping
                 _G.IsFalling = function() return false end
-                stepFrame()
+                stepFrame(0.016)
 
-                -- Real jump #2 while resting
+                -- Real jump #2 while resting (delayed frame hitch >0.25s on first OnUpdate still counts)
                 _G.IsResting = function() return true end
-                _G.IsFalling = function() return true end
                 ns.Tracker.OnJump()
-                _G.IsFalling = function() return false end
-                stepFrame()
+                _G.IsFalling = function() return true end
+                stepFrame(0.40) -- frame hitch -> still confirmed on first physics observation
 
-                -- Real jump #3 in combat
+                -- Land and bunny-hop immediately BEFORE a grounded OnUpdate runs (jump #3 in combat)
                 _G.IsResting = function() return false end
                 _G.InCombatLockdown = function() return true end
-                _G.IsFalling = function() return true end
-                ns.Tracker.OnJump()
                 _G.IsFalling = function() return false end
-                stepFrame()
+                ns.Tracker.OnJump() -- observes grounded state directly, clears prior airborne flags
+                _G.IsFalling = function() return true end
+                stepFrame(0.016) -- next-frame takeoff confirmed
+                _G.IsFalling = function() return false end
+                stepFrame(0.016)
 
                 -- Swimming / flying / taxi spacebar -> ignored
                 _G.IsSwimming = function() return true end
