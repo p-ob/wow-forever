@@ -35,7 +35,8 @@ end
 
 ---@param msg? string
 function Commands.Handle(msg)
-    local trimmed = string.lower(string.gsub(msg or "", "^%s*(.-)%s*$", "%1"))
+    local rawTrimmed = string.gsub(msg or "", "^%s*(.-)%s*$", "%1")
+    local trimmed = string.lower(rawTrimmed)
     if trimmed == "" or trimmed == "toggle" or trimmed == "show" then
         ns.UI.Toggle()
     elseif trimmed == "hide" then
@@ -63,7 +64,7 @@ function Commands.Handle(msg)
         ns.MinimapButton.SetShown(nextShown)
         Commands.Print(nextShown and "Minimap button shown." or "Minimap button hidden.")
     elseif string.sub(trimmed, 1, 5) == "note " then
-        local rawNote = string.gsub(string.sub(msg or "", 6), "^%s*(.-)%s*$", "%1")
+        local rawNote = string.gsub(string.sub(rawTrimmed, 6), "^%s*(.-)%s*$", "%1")
         local zone = type(GetRealZoneText) == "function" and GetRealZoneText() or nil
         if type(issecretvalue) == "function" and issecretvalue(zone) then
             zone = nil

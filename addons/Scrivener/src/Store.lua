@@ -565,6 +565,7 @@ function Store.GetChronicleForScope(scope)
         local merged = {}
         local chars = Store.GetAllCharacters()
         for i = 1, #chars do
+            local charKey = chars[i].key
             local p = chars[i].profile
             local entries = p.chronicle or {}
             for j = 1, #entries do
@@ -578,6 +579,8 @@ function Store.GetChronicleForScope(scope)
                         level = e.level,
                         charName = p.name,
                         classFile = p.classFile,
+                        _charKey = charKey,
+                        _idx = j,
                     }
                 end
             end
@@ -586,16 +589,25 @@ function Store.GetChronicleForScope(scope)
             if (a.ts or 0) ~= (b.ts or 0) then
                 return (a.ts or 0) > (b.ts or 0)
             end
-            return (a.text or "") < (b.text or "")
-        end)
-        if #merged > MAX_CHRONICLE_ENTRIES then
-            local trimmed = {}
-            for i = 1, MAX_CHRONICLE_ENTRIES do
-                trimmed[i] = merged[i]
+            if a._charKey == b._charKey then
+                return a._idx < b._idx
             end
-            return trimmed
+            return a._charKey < b._charKey
+        end)
+        local out = {}
+        for i = 1, #merged do
+            local m = merged[i]
+            out[i] = {
+                ts = m.ts,
+                kind = m.kind,
+                text = m.text,
+                zone = m.zone,
+                level = m.level,
+                charName = m.charName,
+                classFile = m.classFile,
+            }
         end
-        return merged
+        return out
     end
     return Store.GetCharacterProfile().chronicle or {}
 end

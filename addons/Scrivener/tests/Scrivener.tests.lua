@@ -799,19 +799,23 @@ return function(T)
                     data = ns.Store.CreateEmptyBucket(),
                 }
 
-                ns.Store.AddChronicleEntry("note", "First guild run of Wailing Caverns!", "Wailing Caverns")
+                ns.Store.AddChronicleEntry("note", "A first", "Wailing Caverns")
+                ns.Store.AddChronicleEntry("note", "Z second", "Wailing Caverns")
                 local sess = ns.Store.GetChronicleForScope("session")
                 local char = ns.Store.GetChronicleForScope("character")
                 local acct = ns.Store.GetChronicleForScope("account")
-                T.assertEqual(#sess, 1)
-                T.assertEqual(#char, 1)
-                T.assertEqual(#acct, 2)
-                T.assertEqual(sess[1].kind, "note")
-                T.assertContains(sess[1].text, "Wailing Caverns")
+                T.assertEqual(#sess, 2)
+                T.assertEqual(#char, 2)
+                T.assertEqual(#acct, 3)
+                -- Same-second entries preserve newest-first order in both Character and Account scopes
+                T.assertEqual(char[1].text, "Z second")
+                T.assertEqual(char[2].text, "A first")
+                T.assertEqual(acct[1].text, "Z second")
+                T.assertEqual(acct[2].text, "A first")
 
                 ns.Store.ResetSession()
                 T.assertEqual(#ns.Store.GetChronicleForScope("session"), 0)
-                T.assertEqual(#ns.Store.GetChronicleForScope("character"), 1)
+                T.assertEqual(#ns.Store.GetChronicleForScope("character"), 2)
             end,
         },
         {
@@ -835,10 +839,10 @@ return function(T)
             end,
         },
         {
-            name = "handles /scriv note command",
+            name = "handles /scriv note command with leading whitespace and mixed case",
             fn = function()
                 local ns = loadScrivener()
-                ns.Commands.Handle("note   Met a friendly Tauren in Thunder Bluff  ")
+                ns.Commands.Handle("   NOTE   Met a friendly Tauren in Thunder Bluff  ")
                 local entries = ns.Store.GetChronicleForScope("character")
                 T.assertEqual(#entries, 1)
                 T.assertEqual(entries[1].kind, "note")
