@@ -4,10 +4,10 @@ A lifetime, character, and session stats ledger for **World of Warcraft: Forever
 
 ## What It Tracks
 
-- **Movement & Habits:** Total jumps (plus jumps in cities/inns and jumps in combat), distance traveled (total, on foot, mounted, and swimming), time mounted, swimming, on flight paths, resting, AFK, and dead/ghost, hearthstones used, emotes performed (and top emotes), logins, and `/reload` count.
-- **Combat & Survival:** Killing blows, lifetime PvP Honorable Kills, fights entered, time in combat, longest fight, spells cast (and most-cast spells), deaths, close calls (surviving a fight after dipping below 10% health), and longest deathless streak.
-- **Economy & Loot:** Gold earned and spent, repair bills paid, largest single repair, items looted by rarity (poor through legendary), plus vendor, Auction House, mailbox, and trade visits.
-- **World & Quests:** Quests accepted, completed, and abandoned, levels gained, leveling splits, zone transitions, top zones by time spent, and flight paths taken.
+- **Movement & Habits:** Total jumps (plus jumps in cities/inns and jumps in combat), distance traveled (total, on foot, mounted, and swimming), time mounted, swimming, on flight paths, resting, AFK, and dead/ghost, hearthstones used, emotes performed (and top emotes), screenshots taken, bags and World Map opened, logins, and `/reload` count.
+- **Combat & Survival:** Killing blows, elites & rares slain, boss encounters defeated, critters slain, lifetime PvP Honorable Kills, longest kill streak, fights entered, time in combat, longest fight, spells cast (and most-cast spells), deaths, resurrections, close calls (surviving a fight after dipping below 10% health), longest deathless streak, and consumables (food, drinks, potions/elixirs, bandages).
+- **Economy & Loot:** Gold earned and spent, peak gold held, repair bills paid, largest single repair, items looted by rarity (poor through legendary), items sold to vendors, auctions posted, gear pieces equipped, plus vendor, Auction House, mailbox, and trade visits.
+- **World & Quests:** Quests accepted, completed, and abandoned, levels gained, leveling splits, dungeons & raids entered (and top dungeons), areas discovered, zone transitions, top zones by time spent, flight paths taken, and professions & gathering (herbs, ore, skinning, fishing casts & catches, items crafted, disenchanted, and locks picked).
 
 ## Viewing Your Ledger
 

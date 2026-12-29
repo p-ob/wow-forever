@@ -10,20 +10,31 @@ local TRACKED_EVENTS = {
     "PLAYER_REGEN_DISABLED",
     "PLAYER_REGEN_ENABLED",
     "PLAYER_DEAD",
+    "PLAYER_ALIVE",
+    "PLAYER_UNGHOST",
     "UNIT_HEALTH",
     "PARTY_KILL",
+    "ENCOUNTER_END",
     "UNIT_SPELLCAST_SUCCEEDED",
+    "UNIT_SPELLCAST_CHANNEL_START",
+    "UNIT_SPELLCAST_CHANNEL_STOP",
     "PLAYER_MONEY",
     "MERCHANT_SHOW",
+    "MERCHANT_CLOSED",
     "AUCTION_HOUSE_SHOW",
+    "AUCTION_HOUSE_AUCTION_CREATED",
     "MAIL_SHOW",
     "TRADE_SHOW",
+    "PLAYER_EQUIPMENT_CHANGED",
     "CHAT_MSG_LOOT",
+    "CHAT_MSG_SYSTEM",
     "ZONE_CHANGED_NEW_AREA",
+    "PLAYER_ENTERING_WORLD",
     "QUEST_ACCEPTED",
     "QUEST_TURNED_IN",
     "QUEST_REMOVED",
     "PLAYER_LEVEL_UP",
+    "SCREENSHOT_SUCCEEDED",
     "TIME_PLAYED_MSG",
 }
 
@@ -55,8 +66,15 @@ local state = {
     combatElapsed = 0,
     dippedLowHp = false,
     deathlessElapsed = 0,
+    killStreak = 0,
+    wasDead = false,
+    atMerchant = false,
+    isFishing = false,
+    fishingEndedAt = 0,
+    lastBagsOpenAt = -1,
     lastMoney = nil,
     lastZone = nil,
+    lastInstance = nil,
     currentLevel = nil,
     levelElapsed = 0,
     questTurnedInIds = {},
@@ -221,12 +239,45 @@ function Tracker.OnTakeTaxi()
     refreshUIIfOpen()
 end
 
+function Tracker.OnOpenBags()
+    local now = safeNumber(GetTime) or 0
+    if now > 0 and (now - state.lastBagsOpenAt) < 0.05 then
+        return
+    end
+    state.lastBagsOpenAt = now
+    ns.Store.Increment("bags_opened", 1)
+    refreshUIIfOpen()
+end
+
+function Tracker.OnOpenMap()
+    ns.Store.Increment("map_opened", 1)
+    refreshUIIfOpen()
+end
+
+function Tracker.OnVendorItem()
+    if not state.atMerchant then
+        return
+    end
+    ns.Store.Increment("items_vendored", 1)
+    refreshUIIfOpen()
+end
+
 ---@param msg string
 local function handleLootMessage(msg)
     if isSecret(msg) or type(msg) ~= "string" then
         return
     end
-    -- Only count self-loot messages (starts with "You receive loot:" / "You receive item:" / "You create:")
+
+    -- Crafted items ("You create: [Item]x2.")
+    if string.find(msg, "^You create") then
+        local qtyStr = string.match(msg, "|r%s*x(%d+)")
+        local qty = tonumber(qtyStr) or 1
+        ns.Store.Increment("items_crafted", qty)
+        refreshUIIfOpen()
+        return
+    end
+
+    -- Only count self-loot messages (starts with "You receive loot:" / "You receive item:" / "You loot:")
     if not string.find(msg, "^You receive") and not string.find(msg, "^You loot") then
         return
     end
@@ -237,6 +288,11 @@ local function handleLootMessage(msg)
     local qtyStr = string.match(msg, "|r%s*x(%d+)")
     local qty = tonumber(qtyStr) or 1
     ns.Store.Increment("loot_total", qty)
+
+    local now = safeNumber(GetTime) or 0
+    if state.isFishing or (state.fishingEndedAt > 0 and (now - state.fishingEndedAt) <= 2.0) then
+        ns.Store.Increment("fish_caught", qty)
+    end
 
     local quality = nil
     local itemId = tonumber(itemIdStr)
@@ -266,12 +322,58 @@ local function handleSpellCast(spellId)
     end
     if spellName and spellName ~= "" then
         ns.Store.IncrementMap("spells", spellName, 1)
+
+        if spellName == "Herb Gathering" then
+            ns.Store.Increment("herbs_gathered", 1)
+        elseif spellName == "Mining" then
+            ns.Store.Increment("ore_mined", 1)
+        elseif spellName == "Skinning" then
+            ns.Store.Increment("beasts_skinned", 1)
+        elseif spellName == "Disenchant" then
+            ns.Store.Increment("items_disenchanted", 1)
+        elseif spellName == "Pick Lock" then
+            ns.Store.Increment("locks_picked", 1)
+        elseif spellName == "Food" then
+            ns.Store.Increment("food_eaten", 1)
+        elseif spellName == "Drink" then
+            ns.Store.Increment("drinks_drunk", 1)
+        elseif spellName == "Food & Drink" then
+            ns.Store.Increment("food_eaten", 1)
+            ns.Store.Increment("drinks_drunk", 1)
+        elseif string.find(spellName, "Bandage", 1, true) or spellName == "First Aid" then
+            ns.Store.Increment("bandages_used", 1)
+        elseif string.find(spellName, "Potion", 1, true)
+            or string.find(spellName, "Elixir", 1, true)
+            or string.find(spellName, "Flask", 1, true) then
+            ns.Store.Increment("potions_used", 1)
+        end
     end
 
     if ns.Catalog.HEARTHSTONE_SPELLS[spellId] or spellName == "Hearthstone" then
         ns.Store.Increment("hearthstones_used", 1)
     end
     refreshUIIfOpen()
+end
+
+local function checkInstanceTransition()
+    if type(IsInInstance) ~= "function" then
+        return
+    end
+    local ok, inInst, instType = pcall(IsInInstance)
+    if not ok or isSecret(inInst) or isSecret(instType) then
+        return
+    end
+    if inInst and (instType == "party" or instType == "raid") then
+        local instName = getCurrentZoneName() or "Unknown Instance"
+        if state.lastInstance ~= instName then
+            state.lastInstance = instName
+            ns.Store.Increment("dungeons_entered", 1)
+            ns.Store.IncrementMap("dungeons", instName, 1)
+            refreshUIIfOpen()
+        end
+    else
+        state.lastInstance = nil
+    end
 end
 
 local function checkLowHp()
@@ -311,24 +413,73 @@ function Tracker.OnEvent(event, ...)
     elseif event == "PLAYER_DEAD" then
         ns.Store.Increment("deaths_total", 1)
         state.deathlessElapsed = 0
+        state.killStreak = 0
         state.dippedLowHp = false
+        state.wasDead = true
         refreshUIIfOpen()
+    elseif event == "PLAYER_UNGHOST" then
+        ns.Store.Increment("resurrections", 1)
+        state.wasDead = false
+        refreshUIIfOpen()
+    elseif event == "PLAYER_ALIVE" then
+        if state.wasDead and not safeBool(UnitIsDeadOrGhost, "player") then
+            ns.Store.Increment("resurrections", 1)
+            state.wasDead = false
+            refreshUIIfOpen()
+        end
     elseif event == "UNIT_HEALTH" then
         local unit = ...
         if not isSecret(unit) and unit == "player" then
             checkLowHp()
         end
     elseif event == "PARTY_KILL" then
-        local attackerGUID = ...
+        local attackerGUID, targetGUID = ...
         local playerGUID = safeString(UnitGUID, "player")
         if not isSecret(attackerGUID) and playerGUID and attackerGUID == playerGUID then
             ns.Store.Increment("kills_total", 1)
+            state.killStreak = state.killStreak + 1
+            ns.Store.RecordMax("longest_kill_streak", state.killStreak)
+
+            local curTargetGUID = safeString(UnitGUID, "target")
+            if not isSecret(targetGUID) and curTargetGUID and curTargetGUID == targetGUID then
+                local cls = safeString(UnitClassification, "target")
+                if cls == "elite" or cls == "rareelite" or cls == "rare" or cls == "worldboss" then
+                    ns.Store.Increment("elites_killed", 1)
+                end
+                local ctype = safeString(UnitCreatureType, "target")
+                if ctype == "Critter" then
+                    ns.Store.Increment("critters_killed", 1)
+                end
+            end
+            refreshUIIfOpen()
+        end
+    elseif event == "ENCOUNTER_END" then
+        local _, _, _, _, success = ...
+        if not isSecret(success) and success == 1 then
+            ns.Store.Increment("bosses_defeated", 1)
             refreshUIIfOpen()
         end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
         local unit, _, spellId = ...
         if not isSecret(unit) and unit == "player" then
             handleSpellCast(spellId)
+        end
+    elseif event == "UNIT_SPELLCAST_CHANNEL_START" then
+        local unit, _, spellId = ...
+        if not isSecret(unit) and unit == "player" and not isSecret(spellId) and type(spellId) == "number" then
+            local spellName = C_Spell and type(C_Spell.GetSpellName) == "function"
+                and safeString(C_Spell.GetSpellName, spellId) or nil
+            if spellName == "Fishing" then
+                state.isFishing = true
+                ns.Store.Increment("fishing_casts", 1)
+                refreshUIIfOpen()
+            end
+        end
+    elseif event == "UNIT_SPELLCAST_CHANNEL_STOP" then
+        local unit = ...
+        if not isSecret(unit) and unit == "player" and state.isFishing then
+            state.isFishing = false
+            state.fishingEndedAt = safeNumber(GetTime) or 0
         end
     elseif event == "PLAYER_MONEY" then
         local nowMoney = safeNumber(GetMoney)
@@ -341,14 +492,21 @@ function Tracker.OnEvent(event, ...)
                     ns.Store.Increment("gold_spent", -diff)
                 end
             end
+            ns.Store.RecordMax("peak_gold", nowMoney)
             state.lastMoney = nowMoney
             refreshUIIfOpen()
         end
     elseif event == "MERCHANT_SHOW" then
+        state.atMerchant = true
         ns.Store.Increment("vendor_visits", 1)
         refreshUIIfOpen()
+    elseif event == "MERCHANT_CLOSED" then
+        state.atMerchant = false
     elseif event == "AUCTION_HOUSE_SHOW" then
         ns.Store.Increment("ah_visits", 1)
+        refreshUIIfOpen()
+    elseif event == "AUCTION_HOUSE_AUCTION_CREATED" then
+        ns.Store.Increment("auctions_posted", 1)
         refreshUIIfOpen()
     elseif event == "MAIL_SHOW" then
         ns.Store.Increment("mail_visits", 1)
@@ -356,9 +514,21 @@ function Tracker.OnEvent(event, ...)
     elseif event == "TRADE_SHOW" then
         ns.Store.Increment("trades_opened", 1)
         refreshUIIfOpen()
+    elseif event == "PLAYER_EQUIPMENT_CHANGED" then
+        local _, hasCurrent = ...
+        if not isSecret(hasCurrent) and hasCurrent ~= false then
+            ns.Store.Increment("gear_equipped", 1)
+            refreshUIIfOpen()
+        end
     elseif event == "CHAT_MSG_LOOT" then
         local msg = ...
         handleLootMessage(msg)
+    elseif event == "CHAT_MSG_SYSTEM" then
+        local msg = ...
+        if not isSecret(msg) and type(msg) == "string" and string.find(msg, "^Discovered ") then
+            ns.Store.Increment("areas_discovered", 1)
+            refreshUIIfOpen()
+        end
     elseif event == "ZONE_CHANGED_NEW_AREA" then
         local zone = getCurrentZoneName()
         if zone and zone ~= state.lastZone then
@@ -368,6 +538,12 @@ function Tracker.OnEvent(event, ...)
             state.lastZone = zone
             refreshUIIfOpen()
         end
+        checkInstanceTransition()
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        checkInstanceTransition()
+    elseif event == "SCREENSHOT_SUCCEEDED" then
+        ns.Store.Increment("screenshots_taken", 1)
+        refreshUIIfOpen()
     elseif event == "QUEST_ACCEPTED" then
         ns.Store.Increment("quests_accepted", 1)
         refreshUIIfOpen()
@@ -494,6 +670,21 @@ local function installHooks()
     if type(TakeTaxiNode) == "function" then
         hooksecurefunc("TakeTaxiNode", Tracker.OnTakeTaxi)
     end
+    if type(_G["ToggleAllBags"]) == "function" then
+        hooksecurefunc("ToggleAllBags", Tracker.OnOpenBags)
+    end
+    if type(_G["OpenAllBags"]) == "function" then
+        hooksecurefunc("OpenAllBags", Tracker.OnOpenBags)
+    end
+    if type(_G["ToggleBackpack"]) == "function" then
+        hooksecurefunc("ToggleBackpack", Tracker.OnOpenBags)
+    end
+    if type(_G["ToggleWorldMap"]) == "function" then
+        hooksecurefunc("ToggleWorldMap", Tracker.OnOpenMap)
+    end
+    if C_Container and type(C_Container.UseContainerItem) == "function" then
+        hooksecurefunc(C_Container, "UseContainerItem", Tracker.OnVendorItem)
+    end
 end
 
 function Tracker.Init()
@@ -506,12 +697,23 @@ function Tracker.Init()
     state.combatElapsed = 0
     state.dippedLowHp = false
     state.deathlessElapsed = 0
+    state.killStreak = 0
+    state.wasDead = safeBool(UnitIsDeadOrGhost, "player")
+    state.atMerchant = false
+    state.isFishing = false
+    state.fishingEndedAt = 0
+    state.lastBagsOpenAt = -1
     state.lastMoney = safeNumber(GetMoney)
     state.lastZone = getCurrentZoneName()
+    state.lastInstance = nil
     state.currentLevel = safeNumber(UnitLevel, "player")
     state.levelElapsed = 0
     state.questTurnedInIds = {}
     state.airborneJumpCounted = false
+
+    if state.lastMoney and state.lastMoney > 0 then
+        ns.Store.RecordMax("peak_gold", state.lastMoney)
+    end
 
     ns.Store.Increment("logins", 1)
 

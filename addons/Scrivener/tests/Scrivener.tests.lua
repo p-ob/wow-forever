@@ -11,7 +11,14 @@ local function loadScrivener()
     _G.GetRealmName = function() return "Camelot" end
     _G.UnitClass = function() return "Paladin", "PALADIN" end
     _G.UnitLevel = function() return 24 end
-    _G.UnitGUID = function() return "Player-1-000001" end
+    _G.UnitGUID = function(u)
+        if u == "player" then return "Player-1-000001" end
+        return nil
+    end
+    _G.UnitClassification = function() return "normal" end
+    _G.UnitCreatureType = function() return "Humanoid" end
+    _G.IsInInstance = function() return false, "none" end
+    _G.GetTime = function() return 100 end
     _G.UnitHealth = function() return 1000 end
     _G.UnitHealthMax = function() return 1000 end
     _G.UnitIsDeadOrGhost = function() return false end
@@ -37,9 +44,21 @@ local function loadScrivener()
     }
     _G.C_Spell = {
         GetSpellName = function(id)
-            if id == 8690 then return "Hearthstone" end
-            if id == 635 then return "Holy Light" end
-            return nil
+            local map = {
+                [8690] = "Hearthstone",
+                [635] = "Holy Light",
+                [2366] = "Herb Gathering",
+                [2575] = "Mining",
+                [8613] = "Skinning",
+                [13262] = "Disenchant",
+                [1804] = "Pick Lock",
+                [7620] = "Fishing",
+                [433] = "Food",
+                [430] = "Drink",
+                [439] = "Healing Potion",
+                [746] = "Linen Bandage",
+            }
+            return map[id]
         end,
     }
     local pendingTimers = {}
@@ -458,6 +477,93 @@ return function(T)
                 T.assertEqual(c.distance_mounted, 70)
                 T.assertEqual(c.distance_swimming, 20)
                 T.assertEqual(c.distance_total, 160)
+            end,
+        },
+        {
+            name = "tracks professions, consumables, bosses, streaks, dungeons, economy extras, and UI habits",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Tracker.Init()
+
+                -- Professions & gathering
+                ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c1", 2366) -- Herb Gathering
+                ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c2", 2575) -- Mining
+                ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c3", 8613) -- Skinning
+                ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c4", 13262) -- Disenchant
+                ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c5", 1804) -- Pick Lock
+                ns.Tracker.OnEvent("UNIT_SPELLCAST_CHANNEL_START", "player", "c6", 7620) -- Fishing
+                ns.Tracker.OnEvent("CHAT_MSG_LOOT", "You receive loot: |cffffffff|Hitem:6291::::::::24:::::|h[Raw Brilliant Smallfish]|h|r.")
+                ns.Tracker.OnEvent("UNIT_SPELLCAST_CHANNEL_STOP", "player", "c6", 7620)
+                ns.Tracker.OnEvent("CHAT_MSG_LOOT", "You create: |cffffffff|Hitem:2589::::::::24:::::|h[Linen Bandage]|h|rx3.")
+
+                -- Consumables
+                ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c7", 433) -- Food
+                ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c8", 430) -- Drink
+                ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c9", 439) -- Healing Potion
+                ns.Tracker.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "c10", 746) -- Linen Bandage
+
+                -- Bosses, elites, critters, kill streak, resurrection
+                ns.Tracker.OnEvent("ENCOUNTER_END", 1, "Edwin VanCleef", 1, 5, 1)
+                ns.Tracker.OnEvent("ENCOUNTER_END", 1, "Edwin VanCleef", 1, 5, 0) -- wipe ignored
+                _G.UnitGUID = function(u) return u == "player" and "Player-1-000001" or "Creature-0-ELITE" end
+                _G.UnitClassification = function() return "elite" end
+                ns.Tracker.OnEvent("PARTY_KILL", "Player-1-000001", "Creature-0-ELITE")
+                _G.UnitGUID = function(u) return u == "player" and "Player-1-000001" or "Creature-0-CRIT" end
+                _G.UnitClassification = function() return "normal" end
+                _G.UnitCreatureType = function() return "Critter" end
+                ns.Tracker.OnEvent("PARTY_KILL", "Player-1-000001", "Creature-0-CRIT")
+                ns.Tracker.OnEvent("PLAYER_DEAD")
+                ns.Tracker.OnEvent("PLAYER_UNGHOST")
+
+                -- Dungeons & exploration
+                _G.IsInInstance = function() return true, "party" end
+                _G.GetRealZoneText = function() return "The Deadmines" end
+                ns.Tracker.OnEvent("PLAYER_ENTERING_WORLD")
+                ns.Tracker.OnEvent("ZONE_CHANGED_NEW_AREA") -- same instance -> no double count
+                ns.Tracker.OnEvent("CHAT_MSG_SYSTEM", "Discovered Moonbrook: 85 experience gained.")
+
+                -- Economy & UI habits
+                _G.GetMoney = function() return 250000 end
+                ns.Tracker.OnEvent("PLAYER_MONEY")
+                ns.Tracker.OnEvent("MERCHANT_SHOW")
+                ns.Tracker.OnVendorItem()
+                ns.Tracker.OnEvent("MERCHANT_CLOSED")
+                ns.Tracker.OnVendorItem() -- ignored outside merchant
+                ns.Tracker.OnEvent("AUCTION_HOUSE_AUCTION_CREATED", 1)
+                ns.Tracker.OnEvent("PLAYER_EQUIPMENT_CHANGED", 1, true)
+                ns.Tracker.OnEvent("SCREENSHOT_SUCCEEDED")
+                ns.Tracker.OnOpenBags()
+                ns.Tracker.OnOpenMap()
+
+                local b = ns.Store.GetBucketForScope("character")
+                local c = b.counters
+                T.assertEqual(c.herbs_gathered, 1)
+                T.assertEqual(c.ore_mined, 1)
+                T.assertEqual(c.beasts_skinned, 1)
+                T.assertEqual(c.items_disenchanted, 1)
+                T.assertEqual(c.locks_picked, 1)
+                T.assertEqual(c.fishing_casts, 1)
+                T.assertEqual(c.fish_caught, 1)
+                T.assertEqual(c.items_crafted, 3)
+                T.assertEqual(c.food_eaten, 1)
+                T.assertEqual(c.drinks_drunk, 1)
+                T.assertEqual(c.potions_used, 1)
+                T.assertEqual(c.bandages_used, 1)
+                T.assertEqual(c.bosses_defeated, 1)
+                T.assertEqual(c.elites_killed, 1)
+                T.assertEqual(c.critters_killed, 1)
+                T.assertEqual(b.records.longest_kill_streak, 2)
+                T.assertEqual(c.resurrections, 1)
+                T.assertEqual(c.dungeons_entered, 1)
+                T.assertEqual(b.dungeons["The Deadmines"], 1)
+                T.assertEqual(c.areas_discovered, 1)
+                T.assertEqual(b.records.peak_gold, 250000)
+                T.assertEqual(c.items_vendored, 1)
+                T.assertEqual(c.auctions_posted, 1)
+                T.assertEqual(c.gear_equipped, 1)
+                T.assertEqual(c.screenshots_taken, 1)
+                T.assertEqual(c.bags_opened, 1)
+                T.assertEqual(c.map_opened, 1)
             end,
         },
         {

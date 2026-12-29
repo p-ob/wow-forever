@@ -22,6 +22,7 @@
 ---@field counters table<string, number>
 ---@field records table<string, number>
 ---@field zones table<string, number>
+---@field dungeons table<string, number>
 ---@field spells table<string, number>
 ---@field emotes table<string, number>
 ---@field levelSplits table<string, number>
@@ -80,8 +81,9 @@
 ---@field GetBucketForScope fun(scope: ScrivenerScope): ScrivenerBucket
 ---@field Increment fun(key: string, amount?: number)
 ---@field SeedCounter fun(key: string, value: number): boolean
+---@field SeedRecord fun(key: string, value: number): boolean
 ---@field RecordMax fun(key: string, value: number)
----@field IncrementMap fun(mapName: "zones"|"spells"|"emotes"|"levelSplits", entryKey: string, amount?: number)
+---@field IncrementMap fun(mapName: "zones"|"dungeons"|"spells"|"emotes"|"levelSplits", entryKey: string, amount?: number)
 ---@field GetStatValue fun(bucket: ScrivenerBucket, statDef: ScrivenerStatDef): number
 ---@field ResetSession fun()
 ---@field GetCharacterCount fun(): integer
@@ -96,6 +98,9 @@
 ---@field OnReload fun()
 ---@field OnRepair fun()
 ---@field OnTakeTaxi fun()
+---@field OnOpenBags fun()
+---@field OnOpenMap fun()
+---@field OnVendorItem fun()
 ---@field GetState fun(): table
 
 ---@class ScrivenerUIModule

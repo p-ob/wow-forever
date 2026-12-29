@@ -29,6 +29,7 @@ function Store.CreateEmptyBucket()
         counters = {},
         records = {},
         zones = {},
+        dungeons = {},
         spells = {},
         emotes = {},
         levelSplits = {},
@@ -44,6 +45,7 @@ local function ensureBucket(bucket)
     if type(bucket.counters) ~= "table" then bucket.counters = {} end
     if type(bucket.records) ~= "table" then bucket.records = {} end
     if type(bucket.zones) ~= "table" then bucket.zones = {} end
+    if type(bucket.dungeons) ~= "table" then bucket.dungeons = {} end
     if type(bucket.spells) ~= "table" then bucket.spells = {} end
     if type(bucket.emotes) ~= "table" then bucket.emotes = {} end
     if type(bucket.levelSplits) ~= "table" then bucket.levelSplits = {} end
@@ -237,6 +239,11 @@ local function mergeBucketInto(target, source)
             target.zones[k] = (target.zones[k] or 0) + v
         end
     end
+    for k, v in pairs(source.dungeons) do
+        if type(v) == "number" then
+            target.dungeons[k] = (target.dungeons[k] or 0) + v
+        end
+    end
     for k, v in pairs(source.spells) do
         if type(v) == "number" then
             target.spells[k] = (target.spells[k] or 0) + v
@@ -305,6 +312,23 @@ function Store.SeedCounter(key, value)
     return false
 end
 
+--- Seeds a lifetime record on the current character only (never modifies session).
+---@param key string
+---@param value number
+---@return boolean updated
+function Store.SeedRecord(key, value)
+    if type(value) ~= "number" or value <= 0 then
+        return false
+    end
+    local charData = Store.GetCharacterProfile().data
+    local current = charData.records[key] or 0
+    if value > current then
+        charData.records[key] = value
+        return true
+    end
+    return false
+end
+
 ---@param key string
 ---@param value number
 function Store.RecordMax(key, value)
@@ -321,7 +345,7 @@ function Store.RecordMax(key, value)
     end
 end
 
----@param mapName "zones"|"spells"|"emotes"|"levelSplits"
+---@param mapName "zones"|"dungeons"|"spells"|"emotes"|"levelSplits"
 ---@param entryKey string
 ---@param amount? number
 function Store.IncrementMap(mapName, entryKey, amount)

@@ -414,6 +414,9 @@ local function renderContent()
             )
         elseif category == "world" then
             y, headerIdx, rowIdx = renderTopMapSection(
+                y, "Top Dungeons & Raids", ns.Catalog.GetTopEntries(bucket.dungeons, 10), "count", headerIdx, rowIdx
+            )
+            y, headerIdx, rowIdx = renderTopMapSection(
                 y, "Top Zones by Time", ns.Catalog.GetTopEntries(bucket.zones, 10), "duration", headerIdx, rowIdx
             )
             y, headerIdx, rowIdx = renderTopMapSection(

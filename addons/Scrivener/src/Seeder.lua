@@ -11,11 +11,14 @@ ns.Seeder = Seeder
 local STATISTIC_MAP = {
     { id = 60, key = "deaths_total", kind = "number" },
     { id = 1197, key = "kills_total", kind = "number" },
+    { id = 107, key = "critters_killed", kind = "number" },
     { id = 98, key = "quests_completed", kind = "number" },
     { id = 94, key = "quests_abandoned", kind = "number" },
     { id = 349, key = "flight_paths_taken", kind = "number" },
     { id = 353, key = "hearthstones_used", kind = "number" },
     { id = 328, key = "gold_earned", kind = "money" },
+    { id = 334, key = "peak_gold", kind = "record_money" },
+    { id = 1519, key = "fish_caught", kind = "number" },
 }
 
 ---@param val any
@@ -129,14 +132,28 @@ function Seeder.SeedFromWoW(force)
             local entry = STATISTIC_MAP[i]
             local ok, raw = pcall(GetStatistic, entry.id)
             if ok and raw ~= nil then
-                local val = entry.kind == "money"
+                local isMoney = (entry.kind == "money" or entry.kind == "record_money")
+                local val = isMoney
                     and Seeder.ParseStatisticMoney(raw)
                     or Seeder.ParseStatisticNumber(raw)
                 if val and val > 0 then
-                    if ns.Store.SeedCounter(entry.key, val) then
+                    local updated = entry.kind == "record_money"
+                        and ns.Store.SeedRecord(entry.key, val)
+                        or ns.Store.SeedCounter(entry.key, val)
+                    if updated then
                         seededCount = seededCount + 1
                     end
                 end
+            end
+        end
+    end
+
+    -- 3b. Seed peak gold from current coin on hand if higher
+    if type(GetMoney) == "function" then
+        local ok, money = pcall(GetMoney)
+        if ok and not isSecret(money) and type(money) == "number" and money > 0 then
+            if ns.Store.SeedRecord("peak_gold", math.floor(money)) then
+                seededCount = seededCount + 1
             end
         end
     end
