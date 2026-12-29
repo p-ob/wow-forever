@@ -1594,5 +1594,123 @@ return function(T)
                 T.assertNil(ns3.Store.GetCharacterProfile().lastSession)
             end,
         },
+        {
+            name = "keeps session trail continuous on same-map subzone changes and avoids full rebuilds during map zoom",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Trails.Init()
+                _G.GetUnitSpeed = function() return 7 end
+
+                local curX = 0.30
+                _G.C_Map = {
+                    GetMapInfo = function(id) return { mapID = id, mapType = 3, name = "Elwynn Forest" } end,
+                    GetBestMapForUnit = function() return 1429 end,
+                    GetPlayerMapPosition = function()
+                        return { GetXY = function() return curX, 0.50 end }
+                    end,
+                }
+
+                local createdLines = {}
+                local canvas = {
+                    GetWidth = function() return 1000 end,
+                    GetHeight = function() return 600 end,
+                    GetFrameLevel = function() return 10 end,
+                }
+                local origCreateFrame = _G.CreateFrame
+                _G.CreateFrame = function(frameType, name, parent)
+                    local f = origCreateFrame(frameType, name, parent)
+                    f.CreateLine = function(_, _, layer)
+                        local line = {
+                            layer = layer,
+                            shown = false,
+                            thickness = 1,
+                            SetThickness = function(self, t) self.thickness = t end,
+                            SetColorTexture = function(self, r, g, b, a) self.color = { r, g, b, a } end,
+                            SetStartPoint = function(self, _, _, x, y) self.x1, self.y1 = x, y end,
+                            SetEndPoint = function(self, _, _, x, y) self.x2, self.y2 = x, y end,
+                            Show = function(self) self.shown = true end,
+                            Hide = function(self) self.shown = false end,
+                        }
+                        createdLines[#createdLines + 1] = line
+                        return line
+                    end
+                    return f
+                end
+
+                local scale = 1
+                local afterQueue = {}
+                _G.C_Timer = {
+                    NewTicker = function(_, fn) return { Cancel = function() end, _fn = fn } end,
+                    After = function(_, fn) afterQueue[#afterQueue + 1] = fn end,
+                }
+                ---@type any
+                local provider = nil
+                _G.WorldMapFrame = {
+                    shown = true,
+                    IsShown = function(self) return self.shown end,
+                    GetMapID = function() return 1429 end,
+                    GetCanvas = function() return canvas end,
+                    GetFrameLevel = function() return 10 end,
+                    ScrollContainer = { GetCanvasScale = function() return scale end },
+                    AddDataProvider = function(_, p) provider = p end,
+                }
+
+                ns.MapOverlay.Init()
+
+                ns.Trails.Sample(100)
+                curX = 0.32
+                ns.Trails.Sample(102)
+                -- Crossing into a subzone on the SAME uiMapID should NOT break the session segment
+                _G.GetRealZoneText = function() return "Goldshire" end
+                ns.Tracker.OnEvent("ZONE_CHANGED_NEW_AREA")
+                curX = 0.34
+                ns.Trails.Sample(104)
+
+                local segs = ns.Trails.GetSessionSegments(1429)
+                T.assertEqual(#segs, 1)
+                T.assertEqual(#segs[1], 3)
+
+                ns.MapOverlay.Refresh()
+
+                local desireCalls = 0
+                local origGetDesire = ns.Trails.GetDesireEdges
+                ns.Trails.GetDesireEdges = function(m, s)
+                    desireCalls = desireCalls + 1
+                    return origGetDesire(m, s)
+                end
+
+                -- Zooming in (scale 1 -> 2) rescales line thicknesses AND chevron wing lengths in place without re-querying Trails
+                local prevThick = createdLines[1].thickness
+                ---@type any
+                local chevronWing = nil
+                for i = 1, #createdLines do
+                    local ln = createdLines[i]
+                    if ln.layer == "ARTWORK" and ln.shown and math.abs(ln.y1 - ln.y2) >= 0.01 then
+                        chevronWing = ln
+                        break
+                    end
+                end
+                T.assertNotNil(chevronWing)
+                local prevWingLen = math.sqrt((chevronWing.x2 - chevronWing.x1) ^ 2 + (chevronWing.y2 - chevronWing.y1) ^ 2)
+
+                scale = 2
+                provider:OnCanvasScaleChanged()
+                T.assertEqual(desireCalls, 0)
+                T.assertTrue(createdLines[1].thickness < prevThick)
+                local newWingLen = math.sqrt((chevronWing.x2 - chevronWing.x1) ^ 2 + (chevronWing.y2 - chevronWing.y1) ^ 2)
+                T.assertTrue(newWingLen < prevWingLen)
+
+                -- Zone transition burst: OnMapChanged hides old lines immediately & coalesces into 1 deferred refresh,
+                -- even if a synchronous Refresh() occurs before the queued timer fires.
+                afterQueue = {}
+                provider:OnMapChanged()
+                ns.MapOverlay.Refresh()
+                provider:OnCanvasSizeChanged()
+                provider:RefreshAllData()
+                T.assertEqual(#afterQueue, 1)
+                afterQueue[1]()
+                T.assertTrue(createdLines[1].shown)
+            end,
+        },
     })
 end

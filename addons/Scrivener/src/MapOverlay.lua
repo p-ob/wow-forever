@@ -101,6 +101,16 @@ local sessionLinePool = {}
 ---@type table[]
 local chevronLinePool = {}
 
+local shownDesireCount = 0
+local shownTransitCount = 0
+local shownSessionCount = 0
+local shownChevronCount = 0
+---@type integer?
+local renderedMapID = nil
+local renderedWidth = 0
+local renderedHeight = 0
+local pendingRefresh = false
+
 ---@return any
 local function getWorldMapFrame()
     return _G["WorldMapFrame"]
@@ -788,6 +798,88 @@ local function hideAllLines()
     for i = 1, #chevronLinePool do
         chevronLinePool[i]:Hide()
     end
+    shownDesireCount = 0
+    shownTransitCount = 0
+    shownSessionCount = 0
+    shownChevronCount = 0
+end
+
+---@param line any
+---@param baseThick number
+---@param minThick number
+---@param maxThick number
+---@param invScale number
+local function applyScaledThickness(line, baseThick, minThick, maxThick, invScale)
+    line._baseThick = baseThick
+    line._minThick = minThick
+    line._maxThick = maxThick
+    line:SetThickness(math.max(minThick, math.min(maxThick, baseThick * invScale)))
+end
+
+---@param pool table[]
+---@param count integer
+---@param invScale number
+local function rescalePool(pool, count, invScale)
+    for i = 1, count do
+        local line = pool[i]
+        if line and line._baseThick then
+            line:SetThickness(math.max(line._minThick or 0.8, math.min(line._maxThick or 5.5, line._baseThick * invScale)))
+        end
+    end
+end
+
+local function scheduleRefresh()
+    if pendingRefresh then
+        return
+    end
+    if C_Timer and type(C_Timer.After) == "function" then
+        pendingRefresh = true
+        C_Timer.After(0, function()
+            pendingRefresh = false
+            MapOverlay.Refresh()
+        end)
+    else
+        MapOverlay.Refresh()
+    end
+end
+
+local function rescaleChevrons(overlay, count, invScale)
+    if not overlay then
+        return
+    end
+    local armLen = math.max(3.0, math.min(9.0, CHEVRON_ARM_LEN_PX * invScale))
+    for i = 1, count do
+        local line = chevronLinePool[i]
+        if line then
+            if line._baseThick then
+                line:SetThickness(math.max(line._minThick or 0.9, math.min(line._maxThick or 3.5, line._baseThick * invScale)))
+            end
+            if line._mx and line._my and line._wx and line._wy then
+                line:SetEndPoint("TOPLEFT", overlay, line._mx + line._wx * armLen, line._my + line._wy * armLen)
+            end
+        end
+    end
+end
+
+local function onCanvasScaleChanged()
+    local wmf = getWorldMapFrame()
+    if not wmf or not wmf.IsShown or not wmf:IsShown() then
+        return
+    end
+    local mapID = wmf.GetMapID and wmf:GetMapID() or nil
+    local canvas = getWorldMapCanvas()
+    local width = (canvas and canvas.GetWidth and canvas:GetWidth()) or 0
+    local height = (canvas and canvas.GetHeight and canvas:GetHeight()) or 0
+    if not mapID or mapID ~= renderedMapID or width ~= renderedWidth or height ~= renderedHeight then
+        scheduleRefresh()
+        return
+    end
+    local canvasScale = getWorldMapCanvasScale(wmf)
+    local invScale = (canvasScale > 0) and (1 / canvasScale) or 1
+    rescalePool(desireLinePool, shownDesireCount, invScale)
+    rescalePool(transitLinePool, shownTransitCount, invScale)
+    rescalePool(sessionLinePool, shownSessionCount, invScale)
+    rescaleChevrons(overlayFrame, shownChevronCount, invScale)
 end
 
 function MapOverlay.Refresh()
@@ -805,6 +897,9 @@ function MapOverlay.Refresh()
     end
 
     hideAllLines()
+    renderedMapID = nil
+    renderedWidth = 0
+    renderedHeight = 0
 
     local settings = ns.Store.GetSettings()
     if settings.showMapTrails == false then
@@ -825,6 +920,9 @@ function MapOverlay.Refresh()
     if width <= 0 or height <= 0 then
         return
     end
+    renderedMapID = mapID
+    renderedWidth = width
+    renderedHeight = height
 
     local mapType = getMapType(mapID)
     -- Keep Cosmic overview clean
@@ -854,7 +952,6 @@ function MapOverlay.Refresh()
                 local rDef = item.route
                 local denom = math.log((maxVoyages > 1 and maxVoyages or 2) + 1)
                 local t = denom > 0 and (math.log(item.count + 1) / denom) or 0
-                local thick = math.max(1.2, math.min(4.2, (1.8 + 1.4 * t) * invScale))
                 local isBoat = rDef.kind == "boat"
                 local cr = isBoat and 0.28 or 0.94
                 local cg = isBoat and 0.86 or 0.84
@@ -881,11 +978,12 @@ function MapOverlay.Refresh()
                     lineIdx = lineIdx + 1
                     local line = acquireLine(transitLinePool, lineIdx, overlay, "BORDER")
                     if line then
-                        line:SetThickness(thick)
+                        applyScaledThickness(line, 1.8 + 1.4 * t, 1.2, 4.2, invScale)
                         line:SetColorTexture(cr, cg, cb, ca)
                         line:SetStartPoint("TOPLEFT", overlay, x1 * width, -y1 * height)
                         line:SetEndPoint("TOPLEFT", overlay, x2 * width, -y2 * height)
                         line:Show()
+                        shownTransitCount = lineIdx
                     end
                 end
             end
@@ -943,15 +1041,14 @@ function MapOverlay.Refresh()
             local line = acquireLine(desireLinePool, lineIdx, overlay, "BACKGROUND")
             if line then
                 local r, g, b, a, baseThick = getDesireStyle(edge.count, maxCount, colorMode, edge.classFile)
-                local thick = math.max(0.9, math.min(5.5, baseThick * invScale))
-                if mapType == 2 then
-                    thick = math.max(0.8, thick * 0.75)
-                end
-                line:SetThickness(thick)
+                local effectiveBase = (mapType == 2) and (baseThick * 0.75) or baseThick
+                local minThick = (mapType == 2) and 0.8 or 0.9
+                applyScaledThickness(line, effectiveBase, minThick, 5.5, invScale)
                 line:SetColorTexture(r, g, b, a)
                 line:SetStartPoint("TOPLEFT", overlay, edge.x1 * width, -edge.y1 * height)
                 line:SetEndPoint("TOPLEFT", overlay, edge.x2 * width, -edge.y2 * height)
                 line:Show()
+                shownDesireCount = lineIdx
             end
         end
     end
@@ -1004,15 +1101,13 @@ function MapOverlay.Refresh()
             local line = acquireLine(transitLinePool, lineIdx, overlay, "BORDER")
             if line then
                 local r, g, b, a, baseThick = getTransitStyle(edge.count, maxTransit)
-                local thick = math.max(0.8, math.min(4.5, baseThick * invScale))
-                if mapType == 2 then
-                    thick = math.max(0.8, thick * 0.8)
-                end
-                line:SetThickness(thick)
+                local effectiveBase = (mapType == 2) and (baseThick * 0.8) or baseThick
+                applyScaledThickness(line, effectiveBase, 0.8, 4.5, invScale)
                 line:SetColorTexture(r, g, b, a)
                 line:SetStartPoint("TOPLEFT", overlay, edge.x1 * width, -edge.y1 * height)
                 line:SetEndPoint("TOPLEFT", overlay, edge.x2 * width, -edge.y2 * height)
                 line:Show()
+                shownTransitCount = lineIdx
             end
         end
     end
@@ -1098,19 +1193,19 @@ function MapOverlay.Refresh()
             local ageT = (segCount > 1) and ((i - startIdx) / (segCount - 1)) or 1
             local col = MODE_COLORS[seg.mode] or MODE_COLORS.foot
             local segAlpha = col[4] * (0.35 + 0.65 * ageT)
-            local segThick = math.max(0.9, math.min(5.2, baseThick * (0.85 + 0.30 * ageT) * invScale))
-
+            local segBaseThick = baseThick * (0.85 + 0.30 * ageT)
             local sx1 = seg.x1 * width
             local sy1 = -seg.y1 * height
             local sx2 = seg.x2 * width
             local sy2 = -seg.y2 * height
 
             if line then
-                line:SetThickness(segThick)
+                applyScaledThickness(line, segBaseThick, 0.9, 5.2, invScale)
                 line:SetColorTexture(col[1], col[2], col[3], segAlpha)
                 line:SetStartPoint("TOPLEFT", overlay, sx1, sy1)
                 line:SetEndPoint("TOPLEFT", overlay, sx2, sy2)
                 line:Show()
+                shownSessionCount = lineIdx
             end
 
             -- Reset spacing accumulator across disconnected segments
@@ -1131,33 +1226,41 @@ function MapOverlay.Refresh()
                 local mx = (sx1 + sx2) * 0.5
                 local my = (sy1 + sy2) * 0.5
 
-                -- Left & right wings of the directional chevron
-                local lx = mx + (ux * cosA - uy * sinA) * armLen
-                local ly = my + (ux * sinA + uy * cosA) * armLen
-                local rx = mx + (ux * cosA + uy * sinA) * armLen
-                local ry = my + (-ux * sinA + uy * cosA) * armLen
+                -- Left & right unit wing vectors of the directional chevron
+                local lwx = ux * cosA - uy * sinA
+                local lwy = ux * sinA + uy * cosA
+                local rwx = ux * cosA + uy * sinA
+                local rwy = -ux * sinA + uy * cosA
+                local lx = mx + lwx * armLen
+                local ly = my + lwy * armLen
+                local rx = mx + rwx * armLen
+                local ry = my + rwy * armLen
 
-                local chevThick = math.max(0.9, math.min(3.5, segThick * 0.85))
+                local chevBaseThick = segBaseThick * 0.85
                 local chevAlpha = math.min(1, segAlpha + 0.08)
 
                 chevronLineIdx = chevronLineIdx + 1
                 local leftWing = acquireLine(chevronLinePool, chevronLineIdx, overlay, "ARTWORK")
                 if leftWing then
-                    leftWing:SetThickness(chevThick)
+                    applyScaledThickness(leftWing, chevBaseThick, 0.9, 3.5, invScale)
+                    leftWing._mx, leftWing._my, leftWing._wx, leftWing._wy = mx, my, lwx, lwy
                     leftWing:SetColorTexture(col[1], col[2], col[3], chevAlpha)
                     leftWing:SetStartPoint("TOPLEFT", overlay, mx, my)
                     leftWing:SetEndPoint("TOPLEFT", overlay, lx, ly)
                     leftWing:Show()
+                    shownChevronCount = chevronLineIdx
                 end
 
                 chevronLineIdx = chevronLineIdx + 1
                 local rightWing = acquireLine(chevronLinePool, chevronLineIdx, overlay, "ARTWORK")
                 if rightWing then
-                    rightWing:SetThickness(chevThick)
+                    applyScaledThickness(rightWing, chevBaseThick, 0.9, 3.5, invScale)
+                    rightWing._mx, rightWing._my, rightWing._wx, rightWing._wy = mx, my, rwx, rwy
                     rightWing:SetColorTexture(col[1], col[2], col[3], chevAlpha)
                     rightWing:SetStartPoint("TOPLEFT", overlay, mx, my)
                     rightWing:SetEndPoint("TOPLEFT", overlay, rx, ry)
                     rightWing:Show()
+                    shownChevronCount = chevronLineIdx
                 end
 
                 chevronsDrawn = chevronsDrawn + 1
@@ -1176,8 +1279,10 @@ function MapOverlay.Init()
 
     if wmf.AddDataProvider then
         local noop = function() end
-        local refresh = function()
-            MapOverlay.Refresh()
+        local onMapChanged = function()
+            hideAllLines()
+            renderedMapID = nil
+            scheduleRefresh()
         end
         local provider = (_G["CreateFromMixins"] and _G["MapCanvasDataProviderMixin"])
             and _G["CreateFromMixins"](_G["MapCanvasDataProviderMixin"])
@@ -1191,37 +1296,37 @@ function MapOverlay.Init()
         provider.GetMap = function(self)
             return self.owningMap
         end
-        provider.OnShow = refresh
+        provider.OnShow = scheduleRefresh
         provider.OnHide = noop
         provider.OnEvent = noop
-        provider.OnMapChanged = refresh
-        provider.OnMapInsetSizeChanged = refresh
+        provider.OnMapChanged = onMapChanged
+        provider.OnMapInsetSizeChanged = scheduleRefresh
         provider.OnMapInsetMouseEnter = noop
         provider.OnMapInsetMouseLeave = noop
-        provider.OnCanvasScaleChanged = refresh
+        provider.OnCanvasScaleChanged = onCanvasScaleChanged
         provider.OnCanvasPanChanged = noop
-        provider.OnCanvasSizeChanged = refresh
+        provider.OnCanvasSizeChanged = scheduleRefresh
         provider.OnGlobalAlphaChanged = noop
-        provider.RefreshAllData = refresh
+        provider.RefreshAllData = scheduleRefresh
         provider.RemoveAllData = noop
         provider.SignalEvent = noop
         wmf:AddDataProvider(provider)
     else
         if wmf.HookScript then
             wmf:HookScript("OnShow", function()
-                MapOverlay.Refresh()
+                scheduleRefresh()
             end)
         end
         if type(hooksecurefunc) == "function" then
             if wmf.OnMapChanged then
                 hooksecurefunc(wmf, "OnMapChanged", function()
-                    MapOverlay.Refresh()
+                    hideAllLines()
+                    renderedMapID = nil
+                    scheduleRefresh()
                 end)
             end
             if wmf.OnCanvasScaleChanged then
-                hooksecurefunc(wmf, "OnCanvasScaleChanged", function()
-                    MapOverlay.Refresh()
-                end)
+                hooksecurefunc(wmf, "OnCanvasScaleChanged", onCanvasScaleChanged)
             end
         end
     end
