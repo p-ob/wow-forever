@@ -272,17 +272,16 @@ end
 ---@param y number
 ---@param runsMap table<string, number>?
 ---@param timeMap table<string, number>?
----@param xpMap table<string, number>?
 ---@param limit integer
 ---@param headerIdx integer
 ---@param rowIdx integer
 ---@return number nextY, integer nextHeaderIdx, integer nextRowIdx
-local function renderDungeonSection(y, runsMap, timeMap, xpMap, limit, headerIdx, rowIdx)
+local function renderDungeonTimeSection(y, runsMap, timeMap, limit, headerIdx, rowIdx)
     local seen = {}
     local list = {}
     local function ensureEntry(name)
         if not seen[name] then
-            local entry = { key = name, runs = 0, secs = 0, xp = 0 }
+            local entry = { key = name, runs = 0, secs = 0 }
             seen[name] = entry
             list[#list + 1] = entry
         end
@@ -302,13 +301,6 @@ local function renderDungeonSection(y, runsMap, timeMap, xpMap, limit, headerIdx
             end
         end
     end
-    if type(xpMap) == "table" then
-        for name, xp in pairs(xpMap) do
-            if type(xp) == "number" and xp > 0 then
-                ensureEntry(name).xp = xp
-            end
-        end
-    end
     if #list == 0 then
         return y, headerIdx, rowIdx
     end
@@ -323,7 +315,7 @@ local function renderDungeonSection(y, runsMap, timeMap, xpMap, limit, headerIdx
     end)
 
     y = y + 8
-    y, headerIdx = placeGroupHeader(y, "Top Dungeons & Raids", headerIdx)
+    y, headerIdx = placeGroupHeader(y, "Top Dungeons by Time", headerIdx)
     local count = math.min(#list, limit)
     for i = 1, count do
         local e = list[i]
@@ -334,10 +326,32 @@ local function renderDungeonSection(y, runsMap, timeMap, xpMap, limit, headerIdx
         if e.secs > 0 then
             parts[#parts + 1] = ns.Catalog.FormatDuration(e.secs)
         end
-        if e.xp > 0 then
-            parts[#parts + 1] = ns.Catalog.FormatCount(e.xp) .. " XP"
-        end
         y, rowIdx = placeRow(y, string.format("%d. %s", i, e.key), table.concat(parts, " • "), nil, rowIdx)
+    end
+    return y, headerIdx, rowIdx
+end
+
+---@param y number
+---@param title string
+---@param entries { key: string, value: number }[]
+---@param headerIdx integer
+---@param rowIdx integer
+---@return number nextY, integer nextHeaderIdx, integer nextRowIdx
+local function renderXpMapSection(y, title, entries, headerIdx, rowIdx)
+    if #entries == 0 then
+        return y, headerIdx, rowIdx
+    end
+    y = y + 8
+    y, headerIdx = placeGroupHeader(y, title, headerIdx)
+    for i = 1, #entries do
+        local e = entries[i]
+        y, rowIdx = placeRow(
+            y,
+            string.format("%d. %s", i, e.key),
+            ns.Catalog.FormatCount(e.value) .. " XP",
+            nil,
+            rowIdx
+        )
     end
     return y, headerIdx, rowIdx
 end
@@ -486,14 +500,17 @@ local function renderContent()
                 y, "Most-Cast Spells", ns.Catalog.GetTopEntries(bucket.spells, 10), "count", headerIdx, rowIdx
             )
         elseif category == "world" then
-            y, headerIdx, rowIdx = renderDungeonSection(
-                y, bucket.dungeons, bucket.dungeonTime, bucket.dungeonXp, 10, headerIdx, rowIdx
+            y, headerIdx, rowIdx = renderDungeonTimeSection(
+                y, bucket.dungeons, bucket.dungeonTime, 10, headerIdx, rowIdx
             )
-            y, headerIdx, rowIdx = renderTopMapSection(
-                y, "Top Zones by XP", ns.Catalog.GetTopEntries(bucket.xpByZone, 10), "count", headerIdx, rowIdx
+            y, headerIdx, rowIdx = renderXpMapSection(
+                y, "Top Dungeons by XP", ns.Catalog.GetTopEntries(bucket.dungeonXp, 10), headerIdx, rowIdx
             )
             y, headerIdx, rowIdx = renderTopMapSection(
                 y, "Top Zones by Time", ns.Catalog.GetTopEntries(bucket.zones, 10), "duration", headerIdx, rowIdx
+            )
+            y, headerIdx, rowIdx = renderXpMapSection(
+                y, "Top Zones by XP", ns.Catalog.GetTopEntries(bucket.xpByZone, 10), headerIdx, rowIdx
             )
             y, headerIdx, rowIdx = renderTopMapSection(
                 y, "Leveling Splits", ns.Catalog.GetTopEntries(bucket.levelSplits, 10), "duration", headerIdx, rowIdx
