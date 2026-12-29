@@ -21,6 +21,49 @@ Catalog.HEARTHSTONE_SPELLS = {
     [1315212] = true,
 }
 
+-- Maps Classic / WoW: Forever dungeon and raid instance names to their parent overworld zone
+-- so regional zone totals include time and XP earned inside that region's dungeons.
+Catalog.DUNGEON_PARENT_ZONE = {
+    ["Ragefire Chasm"] = "Orgrimmar",
+    ["The Deadmines"] = "Westfall",
+    ["Deadmines"] = "Westfall",
+    ["Wailing Caverns"] = "The Barrens",
+    ["Shadowfang Keep"] = "Silverpine Forest",
+    ["The Stockade"] = "Stormwind City",
+    ["Stormwind Stockade"] = "Stormwind City",
+    ["Blackfathom Deeps"] = "Ashenvale",
+    ["Gnomeregan"] = "Dun Morogh",
+    ["Razorfen Kraul"] = "The Barrens",
+    ["Scarlet Monastery"] = "Tirisfal Glades",
+    ["Razorfen Downs"] = "The Barrens",
+    ["Uldaman"] = "Badlands",
+    ["Zul'Farrak"] = "Tanaris",
+    ["Maraudon"] = "Desolace",
+    ["The Temple of Atal'Hakkar"] = "Swamp of Sorrows",
+    ["Sunken Temple"] = "Swamp of Sorrows",
+    ["Blackrock Depths"] = "Burning Steppes",
+    ["Blackrock Spire"] = "Burning Steppes",
+    ["Lower Blackrock Spire"] = "Burning Steppes",
+    ["Upper Blackrock Spire"] = "Burning Steppes",
+    ["Dire Maul"] = "Feralas",
+    ["Scholomance"] = "Western Plaguelands",
+    ["Stratholme"] = "Eastern Plaguelands",
+    ["Molten Core"] = "Burning Steppes",
+    ["Onyxia's Lair"] = "Dustwallow Marsh",
+    ["Blackwing Lair"] = "Burning Steppes",
+    ["Zul'Gurub"] = "Stranglethorn Vale",
+    ["Ruins of Ahn'Qiraj"] = "Silithus",
+    ["Temple of Ahn'Qiraj"] = "Silithus",
+    ["Ahn'Qiraj"] = "Silithus",
+    ["Naxxramas"] = "Eastern Plaguelands",
+}
+
+---@param zoneName string
+---@return string
+function Catalog.GetRegionZone(zoneName)
+    return Catalog.DUNGEON_PARENT_ZONE[zoneName] or zoneName
+end
+
 ---@type ScrivenerStatDef[]
 Catalog.STATS = {
     -- Movement & Habits
@@ -88,11 +131,14 @@ Catalog.STATS = {
     { key = "gear_equipped", label = "Gear Pieces Equipped", category = "economy", group = "Errands", format = "count", description = "Equipment slots swapped or upgraded." },
 
     -- World & Quests
+    { key = "xp_earned", label = "Total XP Earned", category = "world", group = "Quests & Leveling", format = "count", description = "Total experience points gained from all sources." },
+    { key = "xp_quests", label = "XP from Quests", category = "world", group = "Quests & Leveling", format = "count", description = "Experience points awarded from turning in quests." },
     { key = "quests_completed", label = "Quests Completed", category = "world", group = "Quests & Leveling", format = "count", description = "Quests turned in." },
     { key = "quests_accepted", label = "Quests Accepted", category = "world", group = "Quests & Leveling", format = "count", description = "New quests picked up." },
     { key = "quests_abandoned", label = "Quests Abandoned", category = "world", group = "Quests & Leveling", format = "count", description = "Quests dropped before completion." },
     { key = "levels_gained", label = "Levels Gained", category = "world", group = "Quests & Leveling", format = "count", description = "Level-ups witnessed by Scrivener." },
     { key = "dungeons_entered", label = "Dungeons & Raids Entered", category = "world", group = "Dungeons & Exploration", format = "count", description = "Instance runs started." },
+    { key = "time_dungeons", label = "Time in Dungeons & Raids", category = "world", group = "Dungeons & Exploration", format = "duration", description = "Total time spent inside dungeons and raids." },
     { key = "areas_discovered", label = "Areas Discovered", category = "world", group = "Dungeons & Exploration", format = "count", description = "New map subzones discovered." },
     { key = "zones_entered", label = "Zone Transitions", category = "world", group = "Dungeons & Exploration", format = "count", description = "Times you crossed into a different zone." },
     { key = "flight_paths_taken", label = "Flight Paths Taken", category = "world", group = "Dungeons & Exploration", format = "count", description = "Flights boarded from Flight Masters." },
@@ -287,6 +333,24 @@ function Catalog.BuildFunFacts(bucket, scope)
             "Favorite hangout: %s (%s spent there).",
             topZones[1].key, Catalog.FormatDuration(topZones[1].value)
         )
+    end
+
+    local xpEarned = c.xp_earned or 0
+    local timeTracked = c.time_tracked or 0
+    if scope == "session" and xpEarned > 0 and timeTracked >= 60 then
+        local xpPerHour = math.floor((xpEarned / timeTracked) * 3600 + 0.5)
+        facts[#facts + 1] = string.format(
+            "Session pace: %s XP/hr (%s XP earned).",
+            Catalog.FormatCount(xpPerHour), Catalog.FormatCount(xpEarned)
+        )
+    else
+        local topXpZones = Catalog.GetTopEntries(bucket.xpByZone, 1)
+        if topXpZones[1] then
+            facts[#facts + 1] = string.format(
+                "Top XP zone: %s (%s XP earned).",
+                topXpZones[1].key, Catalog.FormatCount(topXpZones[1].value)
+            )
+        end
     end
 
     local topSpells = Catalog.GetTopEntries(bucket.spells, 1)

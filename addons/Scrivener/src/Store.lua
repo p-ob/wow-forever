@@ -29,11 +29,43 @@ function Store.CreateEmptyBucket()
         counters = {},
         records = {},
         zones = {},
+        xpByZone = {},
         dungeons = {},
+        dungeonTime = {},
+        dungeonXp = {},
         spells = {},
         emotes = {},
         levelSplits = {},
     }
+end
+
+---@param map table<string, number>
+---@param dungeonTimeMap? table<string, number>
+local function migrateLegacyDungeonKeys(map, dungeonTimeMap)
+    if not (ns.Catalog and ns.Catalog.DUNGEON_PARENT_ZONE) then
+        return
+    end
+    local toMigrate = nil
+    for k, v in pairs(map) do
+        local parent = ns.Catalog.DUNGEON_PARENT_ZONE[k]
+        if parent and parent ~= k and type(v) == "number" then
+            if not toMigrate then
+                toMigrate = {}
+            end
+            toMigrate[k] = v
+        end
+    end
+    if not toMigrate then
+        return
+    end
+    for dungeonName, val in pairs(toMigrate) do
+        local parent = ns.Catalog.DUNGEON_PARENT_ZONE[dungeonName]
+        map[parent] = (map[parent] or 0) + val
+        map[dungeonName] = nil
+        if dungeonTimeMap and val > (dungeonTimeMap[dungeonName] or 0) then
+            dungeonTimeMap[dungeonName] = val
+        end
+    end
 end
 
 ---@param bucket any
@@ -45,10 +77,16 @@ local function ensureBucket(bucket)
     if type(bucket.counters) ~= "table" then bucket.counters = {} end
     if type(bucket.records) ~= "table" then bucket.records = {} end
     if type(bucket.zones) ~= "table" then bucket.zones = {} end
+    if type(bucket.xpByZone) ~= "table" then bucket.xpByZone = {} end
     if type(bucket.dungeons) ~= "table" then bucket.dungeons = {} end
+    if type(bucket.dungeonTime) ~= "table" then bucket.dungeonTime = {} end
+    if type(bucket.dungeonXp) ~= "table" then bucket.dungeonXp = {} end
     if type(bucket.spells) ~= "table" then bucket.spells = {} end
     if type(bucket.emotes) ~= "table" then bucket.emotes = {} end
     if type(bucket.levelSplits) ~= "table" then bucket.levelSplits = {} end
+
+    migrateLegacyDungeonKeys(bucket.zones, bucket.dungeonTime)
+    migrateLegacyDungeonKeys(bucket.xpByZone, bucket.dungeonXp)
     return bucket
 end
 
@@ -239,9 +277,24 @@ local function mergeBucketInto(target, source)
             target.zones[k] = (target.zones[k] or 0) + v
         end
     end
+    for k, v in pairs(source.xpByZone) do
+        if type(v) == "number" then
+            target.xpByZone[k] = (target.xpByZone[k] or 0) + v
+        end
+    end
     for k, v in pairs(source.dungeons) do
         if type(v) == "number" then
             target.dungeons[k] = (target.dungeons[k] or 0) + v
+        end
+    end
+    for k, v in pairs(source.dungeonTime) do
+        if type(v) == "number" then
+            target.dungeonTime[k] = (target.dungeonTime[k] or 0) + v
+        end
+    end
+    for k, v in pairs(source.dungeonXp) do
+        if type(v) == "number" then
+            target.dungeonXp[k] = (target.dungeonXp[k] or 0) + v
         end
     end
     for k, v in pairs(source.spells) do
@@ -360,7 +413,7 @@ function Store.RecordMax(key, value)
     Store.RecordCharacterMax(key, value)
 end
 
----@param mapName "zones"|"dungeons"|"spells"|"emotes"|"levelSplits"
+---@param mapName "zones"|"xpByZone"|"dungeons"|"dungeonTime"|"dungeonXp"|"spells"|"emotes"|"levelSplits"
 ---@param entryKey string
 ---@param amount? number
 function Store.IncrementCharacterMap(mapName, entryKey, amount)
@@ -378,7 +431,7 @@ function Store.IncrementCharacterMap(mapName, entryKey, amount)
     end
 end
 
----@param mapName "zones"|"dungeons"|"spells"|"emotes"|"levelSplits"
+---@param mapName "zones"|"xpByZone"|"dungeons"|"dungeonTime"|"dungeonXp"|"spells"|"emotes"|"levelSplits"
 ---@param entryKey string
 ---@param amount? number
 function Store.IncrementSessionMap(mapName, entryKey, amount)
@@ -396,7 +449,7 @@ function Store.IncrementSessionMap(mapName, entryKey, amount)
     end
 end
 
----@param mapName "zones"|"dungeons"|"spells"|"emotes"|"levelSplits"
+---@param mapName "zones"|"xpByZone"|"dungeons"|"dungeonTime"|"dungeonXp"|"spells"|"emotes"|"levelSplits"
 ---@param entryKey string
 ---@param amount? number
 function Store.IncrementMap(mapName, entryKey, amount)

@@ -11,6 +11,8 @@ local function loadScrivener()
     _G.GetRealmName = function() return "Camelot" end
     _G.UnitClass = function() return "Paladin", "PALADIN" end
     _G.UnitLevel = function() return 24 end
+    _G.UnitXP = function() return 1000 end
+    _G.UnitXPMax = function() return 5000 end
     _G.UnitGUID = function(u)
         if u == "player" then return "Player-1-000001" end
         return nil
@@ -287,6 +289,26 @@ return function(T)
                 T.assertNil(ScrivenerDB.characters["Longbottom-Player69320687951F"])
                 T.assertNil(ScrivenerDB.characters["Unknown-Unknown"])
                 T.assertEqual(ns.Store.GetCharacterCount(), 1)
+            end,
+        },
+        {
+            name = "migrates legacy dungeon keys in zones and xpByZone into parent region without double-counting",
+            fn = function()
+                local ns = loadScrivener()
+                local profile = ns.Store.GetCharacterProfile()
+                profile.data.zones["The Barrens"] = 300
+                profile.data.zones["Wailing Caverns"] = 180
+                profile.data.xpByZone["The Barrens"] = 1000
+                profile.data.xpByZone["Wailing Caverns"] = 500
+
+                ns.Store.Init()
+                local data = ns.Store.GetCharacterProfile().data
+                T.assertEqual(data.zones["The Barrens"], 480)
+                T.assertNil(data.zones["Wailing Caverns"])
+                T.assertEqual(data.dungeonTime["Wailing Caverns"], 180)
+                T.assertEqual(data.xpByZone["The Barrens"], 1500)
+                T.assertNil(data.xpByZone["Wailing Caverns"])
+                T.assertEqual(data.dungeonXp["Wailing Caverns"], 500)
             end,
         },
     })
@@ -638,6 +660,66 @@ return function(T)
                 T.assertEqual(sessB.records.longest_kill_streak, 1)
                 T.assertEqual(charB.levelSplits["Level 24"], 1290)
                 T.assertEqual(sessB.levelSplits["Level 24"], 30)
+            end,
+        },
+        {
+            name = "tracks XP gained, level-up XP rollover, quest XP, XP by zone, and dungeon time",
+            fn = function()
+                local ns = loadScrivener()
+                local xp, xpMax, lvl = 4500, 5000, 24
+                _G.UnitXP = function() return xp end
+                _G.UnitXPMax = function() return xpMax end
+                _G.UnitLevel = function() return lvl end
+                _G.GetRealZoneText = function() return "The Barrens" end
+                ns.Tracker.Init()
+
+                -- Spend 60s in The Barrens overworld + earn 900 XP
+                ns.Tracker.OnTick(60)
+                xp = 4800
+                ns.Tracker.OnEvent("PLAYER_XP_UPDATE", "player")
+
+                -- Level-up rollover (+600 total: 200 to finish 24 + 400 into 25)
+                lvl = 25
+                xpMax = 6000
+                xp = 400
+                ns.Tracker.OnEvent("QUEST_TURNED_IN", 200, 600, 0)
+                ns.Tracker.OnEvent("PLAYER_XP_UPDATE", "player")
+
+                -- Enter Wailing Caverns (parent region: The Barrens) and spend 120s + earn 1,000 XP inside
+                _G.IsInInstance = function() return true, "party" end
+                _G.GetRealZoneText = function() return "Wailing Caverns" end
+                ns.Tracker.OnEvent("PLAYER_ENTERING_WORLD", false, false)
+                ns.Tracker.OnTick(120)
+                xp = 1400
+                ns.Tracker.OnEvent("PLAYER_XP_UPDATE", "player")
+
+                local b = ns.Store.GetBucketForScope("character")
+                T.assertEqual(b.counters.xp_earned, 1900)
+                T.assertEqual(b.counters.xp_quests, 600)
+                -- Barrens regional totals include both overworld + Wailing Caverns
+                T.assertEqual(b.zones["The Barrens"], 180)
+                T.assertNil(b.zones["Wailing Caverns"])
+                T.assertEqual(b.xpByZone["The Barrens"], 1900)
+                T.assertNil(b.xpByZone["Wailing Caverns"])
+                -- Wailing Caverns tracked individually in dungeon breakdown
+                T.assertEqual(b.counters.dungeons_entered, 1)
+                T.assertEqual(b.counters.time_dungeons, 120)
+                T.assertEqual(b.dungeons["Wailing Caverns"], 1)
+                T.assertEqual(b.dungeonTime["Wailing Caverns"], 120)
+                T.assertEqual(b.dungeonXp["Wailing Caverns"], 1000)
+
+                -- Multi-level jump (Level 25 -> 27 in one XP update: 4600 to finish 25 + 7000 for 26 + 500 into 27 = 12100)
+                lvl = 26
+                xpMax = 7000
+                ns.Tracker.OnEvent("PLAYER_LEVEL_UP", 26)
+                lvl = 27
+                xpMax = 8000
+                ns.Tracker.OnEvent("PLAYER_LEVEL_UP", 27)
+                xp = 500
+                ns.Tracker.OnEvent("PLAYER_XP_UPDATE", "player")
+                T.assertEqual(b.counters.xp_earned, 1900 + 12100)
+                T.assertEqual(b.dungeonXp["Wailing Caverns"], 1000 + 12100)
+                T.assertEqual(b.xpByZone["The Barrens"], 1900 + 12100)
             end,
         },
         {

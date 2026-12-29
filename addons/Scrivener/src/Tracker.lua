@@ -34,6 +34,7 @@ local TRACKED_EVENTS = {
     "QUEST_ACCEPTED",
     "QUEST_TURNED_IN",
     "QUEST_REMOVED",
+    "PLAYER_XP_UPDATE",
     "PLAYER_LEVEL_UP",
     "SCREENSHOT_SUCCEEDED",
     "TIME_PLAYED_MSG",
@@ -78,6 +79,10 @@ local state = {
     lastBagsOpenAt = -1,
     lastMoney = nil,
     lastHonorableKills = nil,
+    lastXp = nil,
+    lastXpMax = nil,
+    lastXpLevel = nil,
+    crossedLevelsXp = 0,
     lastZone = nil,
     lastInstance = nil,
     currentLevel = nil,
@@ -616,12 +621,56 @@ function Tracker.OnEvent(event, ...)
         ns.Store.Increment("quests_accepted", 1)
         refreshUIIfOpen()
     elseif event == "QUEST_TURNED_IN" then
-        local questId = ...
+        local questId, xpReward = ...
         if not isSecret(questId) and type(questId) == "number" then
             state.questTurnedInIds[questId] = true
         end
+        if not isSecret(xpReward) and type(xpReward) == "number" and xpReward > 0 then
+            ns.Store.Increment("xp_quests", xpReward)
+        end
         ns.Store.Increment("quests_completed", 1)
         refreshUIIfOpen()
+    elseif event == "PLAYER_XP_UPDATE" then
+        local unitTarget = ...
+        if unitTarget == nil or (not isSecret(unitTarget) and unitTarget == "player") then
+            local curXp = safeNumber(UnitXP, "player")
+            local curMax = safeNumber(UnitXPMax, "player")
+            local curLevel = safeNumber(UnitLevel, "player")
+            if curXp ~= nil and state.lastXp ~= nil then
+                local gained = 0
+                if state.crossedLevelsXp > 0 then
+                    gained = math.max(0, state.crossedLevelsXp - state.lastXp + curXp)
+                    state.crossedLevelsXp = 0
+                elseif curLevel and state.lastXpLevel and curLevel > state.lastXpLevel then
+                    gained = math.max(0, (state.lastXpMax or 0) - state.lastXp) + curXp
+                elseif curXp >= state.lastXp then
+                    gained = curXp - state.lastXp
+                elseif curMax and state.lastXpMax and curMax > state.lastXpMax then
+                    gained = math.max(0, state.lastXpMax - state.lastXp) + curXp
+                end
+                if gained > 0 then
+                    ns.Store.Increment("xp_earned", gained)
+                    local zone = getCurrentZoneName()
+                    if zone then
+                        local regionZone = ns.Catalog.GetRegionZone(zone)
+                        ns.Store.IncrementMap("xpByZone", regionZone, gained)
+                    end
+                    if type(IsInInstance) == "function" then
+                        local ok, inInst, instType = pcall(IsInInstance)
+                        if ok and not isSecret(inInst) and not isSecret(instType) and inInst and (instType == "party" or instType == "raid") then
+                            local instName = zone or state.lastInstance or "Unknown Instance"
+                            ns.Store.IncrementMap("dungeonXp", instName, gained)
+                        end
+                    end
+                    refreshUIIfOpen()
+                end
+            else
+                state.crossedLevelsXp = 0
+            end
+            state.lastXp = curXp
+            state.lastXpMax = curMax
+            state.lastXpLevel = curLevel
+        end
     elseif event == "QUEST_REMOVED" then
         local questId = ...
         if not isSecret(questId) and type(questId) == "number" then
@@ -636,6 +685,16 @@ function Tracker.OnEvent(event, ...)
         local newLevel = ...
         ns.Store.Increment("levels_gained", 1)
         if not isSecret(newLevel) and type(newLevel) == "number" then
+            if state.lastXpLevel == nil or newLevel > state.lastXpLevel then
+                if state.lastXpMax and state.lastXpMax > 0 then
+                    state.crossedLevelsXp = state.crossedLevelsXp + state.lastXpMax
+                end
+                state.lastXpLevel = newLevel
+                local newMax = safeNumber(UnitXPMax, "player")
+                if newMax and newMax > 0 then
+                    state.lastXpMax = newMax
+                end
+            end
             local prevLevel = state.currentLevel or (newLevel - 1)
             if prevLevel > 0 then
                 local label = string.format("Level %d", prevLevel)
@@ -727,7 +786,18 @@ function Tracker.OnTick(dt)
     local zone = getCurrentZoneName()
     if zone then
         state.lastZone = zone
-        ns.Store.IncrementMap("zones", zone, step)
+        local regionZone = ns.Catalog.GetRegionZone(zone)
+        ns.Store.IncrementMap("zones", regionZone, step)
+    end
+
+    if type(IsInInstance) == "function" then
+        local ok, inInst, instType = pcall(IsInInstance)
+        if ok and not isSecret(inInst) and not isSecret(instType) and inInst and (instType == "party" or instType == "raid") then
+            local instName = zone or state.lastInstance or "Unknown Instance"
+            state.lastInstance = instName
+            ns.Store.Increment("time_dungeons", step)
+            ns.Store.IncrementMap("dungeonTime", instName, step)
+        end
     end
 
     refreshUIIfOpen()
@@ -798,6 +868,10 @@ function Tracker.Init()
             state.lastHonorableKills = math.floor(hks)
         end
     end
+    state.lastXp = safeNumber(UnitXP, "player")
+    state.lastXpMax = safeNumber(UnitXPMax, "player")
+    state.lastXpLevel = safeNumber(UnitLevel, "player")
+    state.crossedLevelsXp = 0
     state.lastZone = getCurrentZoneName()
     state.lastInstance = nil
     state.currentLevel = safeNumber(UnitLevel, "player")
