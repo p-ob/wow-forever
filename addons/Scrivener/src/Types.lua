@@ -5,6 +5,20 @@
 ---@alias ScrivenerCategoryId "highlights"|"deeds"|"chronicle"|"roster"|"movement"|"combat"|"economy"|"world"
 ---@alias ScrivenerFormatType "count"|"duration"|"money"|"distance"|"max_duration"|"max_money"
 ---@alias ScrivenerChronicleKind "level"|"boss"|"loot"|"death"|"close_call"|"dungeon"|"deed"|"note"
+---@alias ScrivenerTravelMode "foot"|"mounted"|"swim"|"ghost"|"taxi"
+---@alias ScrivenerTrailLayer "both"|"session"|"desire"
+
+---@class ScrivenerTrailPoint
+---@field x number
+---@field y number
+---@field mode ScrivenerTravelMode
+
+---@class ScrivenerDesireEdge
+---@field x1 number
+---@field y1 number
+---@field x2 number
+---@field y2 number
+---@field count integer
 
 ---@class ScrivenerChronicleEntry
 ---@field ts number
@@ -80,6 +94,7 @@
 ---@field currentDeathlessElapsed? number
 ---@field chronicle? ScrivenerChronicleEntry[]
 ---@field deeds? table<string, ScrivenerDeedUnlock>
+---@field trails? table<integer, table<integer, integer>>
 ---@field data ScrivenerBucket
 
 ---@class ScrivenerWindowPos
@@ -96,6 +111,10 @@
 ---@field windowPos? ScrivenerWindowPos
 ---@field rosterSortKey? string
 ---@field showDeedToasts? boolean
+---@field showMapTrails? boolean
+---@field mapTrailScope? ScrivenerScope
+---@field mapTrailLayer? ScrivenerTrailLayer
+---@field includeTaxiTrails? boolean
 
 ---@class ScrivenerDB
 ---@field version integer
@@ -199,11 +218,38 @@
 ---@field Evaluate fun(opts?: { silent?: boolean }): { line: ScrivenerDeedLine, tier: ScrivenerDeedTier, scope: "character"|"account" }[]
 ---@field ShowToast fun(line: ScrivenerDeedLine, tier: ScrivenerDeedTier, scope: "character"|"account")
 
+---@class ScrivenerTrailsModule
+---@field GRID_SIZE integer
+---@field GRID_STRIDE integer
+---@field EDGE_SHIFT integer
+---@field EncodeEdge fun(gx1: integer, gy1: integer, gx2: integer, gy2: integer): integer
+---@field DecodeEdge fun(edgeKey: integer): number, number, number, number
+---@field Init fun()
+---@field ResetSession fun()
+---@field ClearCharacterTrails fun(mapID?: integer)
+---@field BreakSegment fun()
+---@field Sample fun(nowOverride?: number): boolean
+---@field GetSessionSegments fun(mapID: integer): ScrivenerTrailPoint[][]
+---@field GetAllSessionSegments fun(): table<integer, ScrivenerTrailPoint[][]>
+---@field GetDesireEdges fun(mapID: integer, scope: ScrivenerScope): ScrivenerDesireEdge[], integer
+---@field GetAllDesireMapIDs fun(scope: ScrivenerScope): integer[]
+---@field GetMapStats fun(mapID: integer, scope: ScrivenerScope): integer, integer, integer
+
+---@class ScrivenerMapOverlayModule
+---@field Init fun()
+---@field Refresh fun()
+---@field SetEnabled fun(enabled: boolean)
+---@field IsEnabled fun(): boolean
+---@field CycleScope fun(): ScrivenerScope
+---@field CycleLayer fun(): ScrivenerTrailLayer
+
 ---@class ScrivenerNS
 ---@field Catalog ScrivenerCatalogModule
 ---@field Store ScrivenerStoreModule
 ---@field Deeds ScrivenerDeedsModule
 ---@field Seeder ScrivenerSeederModule
+---@field Trails ScrivenerTrailsModule
+---@field MapOverlay ScrivenerMapOverlayModule
 ---@field Tracker ScrivenerTrackerModule
 ---@field UI ScrivenerUIModule
 ---@field MinimapButton ScrivenerMinimapButtonModule

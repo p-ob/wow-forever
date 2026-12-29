@@ -108,6 +108,10 @@ local function showContextMenu(anchor)
             label = "Sync Stats from WoW",
             onClick = function() ns.Commands.Handle("seed") end,
         },
+        {
+            label = (ns.Store.GetSettings().showMapTrails ~= false) and "Hide Map Trails" or "Show Map Trails",
+            onClick = function() ns.Commands.Handle("trails") end,
+        },
         { isDivider = true },
         {
             label = "Reset Session Stats",

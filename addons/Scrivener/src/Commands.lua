@@ -68,6 +68,65 @@ function Commands.Handle(msg)
         local nextShown = not (ns.Store.GetSettings().showMinimapButton ~= false)
         ns.MinimapButton.SetShown(nextShown)
         Commands.Print(nextShown and "Minimap button shown." or "Minimap button hidden.")
+    elseif trimmed == "trails" or string.sub(trimmed, 1, 7) == "trails " then
+        local sub = string.gsub(string.sub(trimmed, 7), "^%s*(.-)%s*$", "%1")
+        local settings = ns.Store.GetSettings()
+        if sub == "" or sub == "toggle" then
+            local nextVal = not (settings.showMapTrails ~= false)
+            if ns.MapOverlay and ns.MapOverlay.SetEnabled then
+                ns.MapOverlay.SetEnabled(nextVal)
+            else
+                settings.showMapTrails = nextVal
+            end
+            Commands.Print(nextVal and "World Map trails enabled." or "World Map trails hidden.")
+        elseif sub == "on" then
+            if ns.MapOverlay and ns.MapOverlay.SetEnabled then
+                ns.MapOverlay.SetEnabled(true)
+            else
+                settings.showMapTrails = true
+            end
+            Commands.Print("World Map trails enabled.")
+        elseif sub == "off" then
+            if ns.MapOverlay and ns.MapOverlay.SetEnabled then
+                ns.MapOverlay.SetEnabled(false)
+            else
+                settings.showMapTrails = false
+            end
+            Commands.Print("World Map trails hidden.")
+        elseif sub == "session" or sub == "character" or sub == "account" then
+            settings.mapTrailScope = sub
+            if ns.MapOverlay and ns.MapOverlay.SetEnabled then
+                ns.MapOverlay.SetEnabled(true)
+            else
+                settings.showMapTrails = true
+            end
+            Commands.Print("World Map trails scope set to " .. sub .. ".")
+        elseif sub == "both" or sub == "desire" or sub == "paths" or sub == "layer both" or sub == "layer desire" or sub == "layer paths" or sub == "layer session" then
+            local targetLayer = (sub == "desire" or sub == "paths" or sub == "layer desire" or sub == "layer paths") and "desire"
+                or (sub == "layer session" and "session" or "both")
+            settings.mapTrailLayer = targetLayer
+            if ns.MapOverlay and ns.MapOverlay.Refresh then
+                ns.MapOverlay.Refresh()
+            end
+            Commands.Print("World Map trail layer set to " .. targetLayer .. ".")
+        elseif sub == "taxi" then
+            settings.includeTaxiTrails = not (settings.includeTaxiTrails == true)
+            Commands.Print(settings.includeTaxiTrails
+                and "Flight paths will be recorded on map trails."
+                or "Flight paths excluded from map trails.")
+        elseif sub == "clear" or sub == "clear session" then
+            if ns.Trails and ns.Trails.ResetSession then
+                ns.Trails.ResetSession()
+            end
+            Commands.Print("Cleared session map trail.")
+        elseif sub == "clear character" then
+            if ns.Trails and ns.Trails.ClearCharacterTrails then
+                ns.Trails.ClearCharacterTrails()
+            end
+            Commands.Print("Cleared this character's saved desire paths.")
+        else
+            Commands.Print("Usage: /scriv trails [on|off|session|character|account|both|paths|taxi|clear [session|character]]")
+        end
     elseif string.sub(trimmed, 1, 5) == "note " then
         local rawNote = string.gsub(string.sub(rawTrimmed, 6), "^%s*(.-)%s*$", "%1")
         local zone = type(GetRealZoneText) == "function" and GetRealZoneText() or nil
@@ -88,6 +147,7 @@ function Commands.Handle(msg)
         Commands.Print("  /scriv reset — Reset current session stats")
         Commands.Print("  /scriv seed — Sync lifetime stats from WoW")
         Commands.Print("  /scriv toasts — Toggle Deed unlock toast banners")
+        Commands.Print("  /scriv trails [session|character|account|clear] — Toggle or configure World Map trails")
         Commands.Print("  /scriv minimap — Toggle the minimap button")
     else
         Commands.Print("Unknown command. Try /scriv help.")

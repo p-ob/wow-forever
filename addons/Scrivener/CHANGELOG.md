@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **World Map Trails & Desire Paths:** Added automatic open-world route recording and World Map overlays combining crisp travel-mode colored session trails (foot, mounted, swimming, ghost) with compact lifetime desire paths that glow brighter the more frequently you or your alts travel them—complete with continent-map projection, compact on-map **Trails** toggle/scope controls, minimap menu toggle, and `/scriv trails` commands.
 - **Deeds & Milestones (#529):** Added 52 tiered achievements across 13 career lines (Bronze, Silver, Gold, and Mythic wax seals) covering movement, combat, survival, economy, quests, fishing, and crafting, with a dedicated **Deeds** tab, next-tier progress bars, hover unlock dates, automatic Chronicle entries, silent first-run/seeded catch-up, and toggleable unlock toast banners (`/scriv toasts`).
 - **The Chronicle Tab & `/scriv note`:** Added an auto-recorded adventure timeline capturing level-ups, boss kills, Rare/Epic/Legendary loot, dungeon entries, close calls, and deaths (plus a **+ Pen Note** dialog and `/scriv note <text>` command for custom entries across Session, Character, and Account scopes).
 - **Alts Roster / Leaderboard Tab:** Added a **Roster** tab comparing all tracked characters side-by-side with class-colored names, a **Rank by** metric selector, search filtering, and full career snapshot tooltips on hover.

@@ -302,6 +302,9 @@ end
 
 function Tracker.OnTakeTaxi()
     ns.Store.Increment("flight_paths_taken", 1)
+    if ns.Trails and ns.Trails.BreakSegment and not ns.Store.GetSettings().includeTaxiTrails then
+        ns.Trails.BreakSegment()
+    end
     refreshUIIfOpen()
 end
 
@@ -669,12 +672,18 @@ function Tracker.OnEvent(event, ...)
             state.lastZone = zone
             refreshUIIfOpen()
         end
+        if ns.Trails and ns.Trails.BreakSegment then
+            ns.Trails.BreakSegment()
+        end
         checkInstanceTransition()
     elseif event == "PLAYER_ENTERING_WORLD" then
         local isInitialLogin, isReloadingUi = ...
         if not isSecret(isInitialLogin) and isInitialLogin == true and not isReloadingUi then
             ns.Store.Increment("logins", 1)
             refreshUIIfOpen()
+        end
+        if ns.Trails and ns.Trails.BreakSegment then
+            ns.Trails.BreakSegment()
         end
         checkInstanceTransition()
     elseif event == "SCREENSHOT_SUCCEEDED" then
@@ -868,6 +877,10 @@ function Tracker.OnTick(dt)
             ns.Store.Increment("time_dungeons", step)
             ns.Store.IncrementMap("dungeonTime", instName, step)
         end
+    end
+
+    if ns.Trails and ns.Trails.Sample then
+        ns.Trails.Sample()
     end
 
     refreshUIIfOpen()
