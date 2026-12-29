@@ -914,9 +914,9 @@ return function(T)
                 }
 
                 ns.Store.Increment("jumps_total", 125)
-                ns.Deeds.Evaluate({ silent = true })
+                ns.Deeds.Evaluate()
 
-                -- Character has 125/250 (0 unlocked, 0.5 progress); Account has 275/250 (Bronze unlocked!)
+                -- Character has 125/250 (0 unlocked, 0.5 progress); Account has 275/250 (Bronze unlocked + Chronicle entry!)
                 local charList, charUnlocked, total = ns.Deeds.GetProgressList("character")
                 local acctList, acctUnlocked = ns.Deeds.GetProgressList("account")
                 T.assertEqual(total, ns.Deeds.GetTotalDeedCount())
@@ -925,6 +925,9 @@ return function(T)
                 T.assertEqual(charList[1].progressRatio, 0.5)
                 T.assertEqual(acctList[1].highestTier.title, "Grasshopper")
                 T.assertEqual(acctList[1].nextTier.title, "Cloudhopper")
+                local chron = ns.Store.GetChronicleForScope("character")
+                T.assertEqual(#chron, 1)
+                T.assertContains(chron[1].text, "Account Deed")
 
                 -- /scriv toasts toggles showDeedToasts
                 T.assertTrue(ns.Store.GetSettings().showDeedToasts)

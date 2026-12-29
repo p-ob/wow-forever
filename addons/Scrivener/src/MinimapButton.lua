@@ -104,6 +104,10 @@ local function showContextMenu(anchor)
             label = "Print Summary to Chat",
             onClick = function() ns.Commands.PrintSummary("character") end,
         },
+        {
+            label = "Sync Stats from WoW",
+            onClick = function() ns.Commands.Handle("seed") end,
+        },
         { isDivider = true },
         {
             label = "Reset Session Stats",

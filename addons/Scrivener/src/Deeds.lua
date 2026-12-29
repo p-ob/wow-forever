@@ -235,6 +235,10 @@ local function showNextToast()
     if toastShowing or #toastQueue == 0 then
         return
     end
+    if ns.Store.GetSettings().showDeedToasts == false then
+        toastQueue = {}
+        return
+    end
     if not (POBUI and POBUI.Widgets and POBUI.Theme and type(CreateFrame) == "function" and UIParent) then
         toastQueue = {}
         return
@@ -323,11 +327,38 @@ function Deeds.ShowToast(line, tier, scope)
     showNextToast()
 end
 
+--- Reads a single stat directly across all characters without merging unrelated maps.
+---@param statDef ScrivenerStatDef
+---@return number
+local function getAccountStatValue(statDef)
+    local db = ns.Store.GetDB()
+    local total = 0
+    local isMax = (statDef.aggregate == "max")
+    local key = statDef.key
+    for _, profile in pairs(db.characters) do
+        if type(profile) == "table" and type(profile.data) == "table" then
+            local src = isMax and profile.data.records or profile.data.counters
+            local v = type(src) == "table" and src[key] or nil
+            if type(v) == "number" then
+                if isMax then
+                    if v > total then
+                        total = v
+                    end
+                else
+                    total = total + v
+                end
+            end
+        end
+    end
+    return total
+end
+
 ---@param scope "character"|"account"
 ---@param silent boolean
 ---@param unlockedOut table[]
-local function evaluateScope(scope, silent, unlockedOut)
-    local bucket = ns.Store.GetBucketForScope(scope)
+---@param charUnlockedIds table<string, boolean>
+local function evaluateScope(scope, silent, unlockedOut, charUnlockedIds)
+    local charBucket = scope == "character" and ns.Store.GetBucketForScope("character") or nil
     local unlockedMap = Deeds.GetUnlockedMap(scope)
     local now = ns.Store.Now()
 
@@ -335,22 +366,28 @@ local function evaluateScope(scope, silent, unlockedOut)
         local line = Deeds.LINES[i]
         local statDef = ns.Catalog.STAT_BY_KEY[line.statKey]
         if statDef then
-            local val = ns.Store.GetStatValue(bucket, statDef)
+            local val = scope == "account"
+                and getAccountStatValue(statDef)
+                or ns.Store.GetStatValue(charBucket, statDef)
             for j = 1, #line.tiers do
                 local t = line.tiers[j]
                 if not unlockedMap[t.id] and val >= t.target then
                     unlockedMap[t.id] = { unlockedAt = now }
+                    if scope == "character" then
+                        charUnlockedIds[t.id] = true
+                    end
                     unlockedOut[#unlockedOut + 1] = { line = line, tier = t, scope = scope }
                     if not silent then
-                        if scope == "character" then
+                        if scope == "character" or not charUnlockedIds[t.id] then
                             local targetStr = ns.Catalog.FormatValue(statDef.format, t.target)
                             local zone = type(GetRealZoneText) == "function" and GetRealZoneText() or nil
                             if type(issecretvalue) == "function" and issecretvalue(zone) then
                                 zone = nil
                             end
+                            local prefix = scope == "account" and "Unlocked Account Deed" or "Unlocked Deed"
                             ns.Store.AddChronicleEntry(
                                 "deed",
-                                string.format("Unlocked Deed: %s (%s) — %s (%s)", t.title, t.tierName, line.name, targetStr),
+                                string.format("%s: %s (%s) — %s (%s)", prefix, t.title, t.tierName, line.name, targetStr),
                                 zone
                             )
                         end
@@ -367,7 +404,8 @@ end
 function Deeds.Evaluate(opts)
     local silent = opts ~= nil and opts.silent == true
     local newlyUnlocked = {}
-    evaluateScope("character", silent, newlyUnlocked)
-    evaluateScope("account", silent, newlyUnlocked)
+    local charUnlockedIds = {}
+    evaluateScope("character", silent, newlyUnlocked, charUnlockedIds)
+    evaluateScope("account", silent, newlyUnlocked, charUnlockedIds)
     return newlyUnlocked
 end

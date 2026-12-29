@@ -1103,6 +1103,9 @@ function UI.Init()
     mainFrame:SetFrameStrata("HIGH")
     mainFrame:SetMovable(true)
     mainFrame:SetClampedToScreen(true)
+    if mainFrame.SetClampRectInsets then
+        mainFrame:SetClampRectInsets(0, 38, 0, 0)
+    end
     mainFrame:Hide()
     W.RegisterEscClosable(FRAME_NAME)
 
@@ -1303,6 +1306,23 @@ function UI.Init()
         end
     end)
     resetBtn:SetPoint("RIGHT", footer, "RIGHT", 0, 0)
+
+    local syncBtn = W.CreateStyledButton(footer, "Sync WoW", 88, 22, function()
+        if ns.Commands then
+            ns.Commands.Handle("seed")
+        elseif ns.Seeder then
+            ns.Seeder.SeedFromWoW(true)
+            UI.Refresh()
+        end
+    end)
+    syncBtn:SetPoint("RIGHT", resetBtn, "LEFT", -6, 0)
+    if W.AttachTooltip then
+        W.AttachTooltip(
+            syncBtn,
+            "Sync Lifetime Stats from WoW",
+            "Safely imports completed quests, /played time, PvP Honorable Kills, and Blizzard Statistics into this character's lifetime totals without changing Session stats."
+        )
+    end
 
     -- Scrollable content pane
     scrollFrame, scrollChild, _, updateScrollHeight = W.CreateScrollPane(mainFrame, {
