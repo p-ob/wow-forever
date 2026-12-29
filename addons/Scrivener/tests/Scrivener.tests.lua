@@ -1374,5 +1374,91 @@ return function(T)
                 T.assertEqual(#ns.Trails.GetVoyages("character"), 0)
             end,
         },
+        {
+            name = "fades session trails from older to newer and draws sparse directional chevrons",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Trails.Init()
+                _G.GetUnitSpeed = function() return 7 end
+
+                local createdLines = {}
+                local canvas = {
+                    GetWidth = function() return 1000 end,
+                    GetHeight = function() return 600 end,
+                    GetFrameLevel = function() return 10 end,
+                }
+                local origCreateFrame = _G.CreateFrame
+                _G.CreateFrame = function(frameType, name, parent)
+                    local f = origCreateFrame(frameType, name, parent)
+                    f.CreateLine = function(_, _, layer)
+                        local line = {
+                            layer = layer,
+                            shown = false,
+                            thickness = 1,
+                            SetThickness = function(self, t) self.thickness = t end,
+                            SetColorTexture = function(self, r, g, b, a) self.color = { r, g, b, a } end,
+                            SetStartPoint = function(self, _, _, x, y) self.x1, self.y1 = x, y end,
+                            SetEndPoint = function(self, _, _, x, y) self.x2, self.y2 = x, y end,
+                            Show = function(self) self.shown = true end,
+                            Hide = function(self) self.shown = false end,
+                        }
+                        createdLines[#createdLines + 1] = line
+                        return line
+                    end
+                    return f
+                end
+
+                local curX, curY = 0.20, 0.50
+                _G.C_Map = {
+                    GetMapInfo = function(id) return { mapID = id, mapType = 3, name = "Elwynn Forest" } end,
+                    GetBestMapForUnit = function() return 1429 end,
+                    GetPlayerMapPosition = function()
+                        return { GetXY = function() return curX, curY end }
+                    end,
+                }
+                _G.WorldMapFrame = {
+                    shown = true,
+                    IsShown = function(self) return self.shown end,
+                    GetMapID = function() return 1429 end,
+                    GetCanvas = function() return canvas end,
+                    GetFrameLevel = function() return 10 end,
+                    ScrollContainer = { GetCanvasScale = function() return 1 end },
+                    AddDataProvider = function(self, p) self._provider = p end,
+                }
+
+                ns.Store.GetSettings().mapTrailScope = "session"
+                ns.MapOverlay.Init()
+
+                -- Record 6 points spanning 0.20 -> 0.40 (200px wide -> 5 segments + multiple chevrons)
+                for step = 0, 5 do
+                    curX = 0.20 + step * 0.04
+                    ns.Trails.Sample(100 + step * 2)
+                end
+                ns.MapOverlay.Refresh()
+
+                -- Collect visible ARTWORK lines: first 5 are session segments, additional pairs are chevron wings
+                local artworkShown = {}
+                for i = 1, #createdLines do
+                    if createdLines[i].layer == "ARTWORK" and createdLines[i].shown then
+                        artworkShown[#artworkShown + 1] = createdLines[i]
+                    end
+                end
+                -- 5 session segments + at least 2 chevron wing pairs (4 lines)
+                T.assertTrue(#artworkShown >= 9)
+                -- First segment (oldest) is dimmer and thinner than the 5th segment (newest)
+                local oldestSeg = artworkShown[1]
+                local newestSeg = artworkShown[5]
+                T.assertTrue(newestSeg.color[4] > oldestSeg.color[4])
+                T.assertTrue(newestSeg.thickness > oldestSeg.thickness)
+
+                -- Toggling trails off hides both session segments and chevron wings
+                ns.MapOverlay.SetEnabled(false)
+                local anyShown = false
+                for i = 1, #createdLines do
+                    if createdLines[i].shown then anyShown = true end
+                end
+                T.assertFalse(anyShown)
+            end,
+        },
     })
 end
