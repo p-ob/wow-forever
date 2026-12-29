@@ -347,6 +347,16 @@ local function handleLootMessage(msg)
     if qKey then
         ns.Store.Increment(qKey, qty)
     end
+    if quality ~= nil and quality >= 3 then
+        local itemBracket = string.match(msg, "|h(%[.-%])|h")
+        if itemBracket then
+            local colored = colorHex and ("|cff" .. colorHex .. itemBracket .. "|r") or itemBracket
+            local zone = getCurrentZoneName()
+            local text = zone and string.format("Looted %s in %s", colored, zone)
+                or string.format("Looted %s", colored)
+            ns.Store.AddChronicleEntry("loot", text, zone)
+        end
+    end
     refreshUIIfOpen()
 end
 
@@ -416,6 +426,7 @@ local function checkInstanceTransition()
             state.lastInstance = instName
             ns.Store.Increment("dungeons_entered", 1)
             ns.Store.IncrementMap("dungeons", instName, 1)
+            ns.Store.AddChronicleEntry("dungeon", string.format("Entered %s", instName), instName)
             refreshUIIfOpen()
         end
     else
@@ -451,6 +462,10 @@ function Tracker.OnEvent(event, ...)
             end
             if state.dippedLowHp and not safeBool(UnitIsDeadOrGhost, "player") then
                 ns.Store.Increment("close_calls", 1)
+                local zone = getCurrentZoneName()
+                local text = zone and string.format("Survived a close call (<10%% HP) in %s", zone)
+                    or "Survived a close call (<10% HP)"
+                ns.Store.AddChronicleEntry("close_call", text, zone)
             end
         end
         state.inCombat = false
@@ -458,6 +473,7 @@ function Tracker.OnEvent(event, ...)
         state.dippedLowHp = false
         refreshUIIfOpen()
     elseif event == "PLAYER_DEAD" then
+        local prevStreak = state.killStreak
         ns.Store.Increment("deaths_total", 1)
         state.deathlessElapsed = 0
         state.sessionDeathlessElapsed = 0
@@ -468,6 +484,12 @@ function Tracker.OnEvent(event, ...)
         local profile = ns.Store.GetCharacterProfile()
         profile.currentKillStreak = 0
         profile.currentDeathlessElapsed = 0
+        local zone = getCurrentZoneName()
+        local base = zone and string.format("Fell in %s", zone) or "Fell in battle"
+        if prevStreak >= 5 then
+            base = string.format("%s (ended a %s-kill streak)", base, ns.Catalog.FormatCount(prevStreak))
+        end
+        ns.Store.AddChronicleEntry("death", base, zone)
         refreshUIIfOpen()
     elseif event == "PLAYER_UNGHOST" then
         ns.Store.Increment("resurrections", 1)
@@ -522,9 +544,15 @@ function Tracker.OnEvent(event, ...)
             end
         end
     elseif event == "ENCOUNTER_END" then
-        local _, _, _, _, success = ...
+        local _, encounterName, _, _, success = ...
         if not isSecret(success) and success == 1 then
             ns.Store.Increment("bosses_defeated", 1)
+            local boss = (not isSecret(encounterName) and type(encounterName) == "string" and encounterName ~= "")
+                and encounterName or "a boss"
+            local zone = getCurrentZoneName()
+            local text = zone and string.format("Defeated %s in %s", boss, zone)
+                or string.format("Defeated %s", boss)
+            ns.Store.AddChronicleEntry("boss", text, zone)
             refreshUIIfOpen()
         end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
@@ -696,6 +724,7 @@ function Tracker.OnEvent(event, ...)
                 end
             end
             local prevLevel = state.currentLevel or (newLevel - 1)
+            local prevElapsed = state.levelElapsed
             if prevLevel > 0 then
                 local label = string.format("Level %d", prevLevel)
                 if state.levelElapsed > 0 then
@@ -705,6 +734,12 @@ function Tracker.OnEvent(event, ...)
                     ns.Store.IncrementSessionMap("levelSplits", label, state.sessionLevelElapsed)
                 end
             end
+            local zone = getCurrentZoneName()
+            local where = zone and (" in " .. zone) or ""
+            local splitNote = (prevLevel > 0 and prevElapsed > 0)
+                and string.format(" (%s at Level %d)", ns.Catalog.FormatDuration(prevElapsed), prevLevel)
+                or ""
+            ns.Store.AddChronicleEntry("level", string.format("Reached Level %d%s%s", newLevel, where, splitNote), zone)
             state.currentLevel = newLevel
             state.levelElapsed = 0
             state.sessionLevelElapsed = 0

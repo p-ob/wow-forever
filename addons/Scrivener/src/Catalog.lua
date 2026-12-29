@@ -8,10 +8,27 @@ ns.Catalog = Catalog
 
 Catalog.CATEGORIES = {
     { id = "highlights", label = "Highlights" },
-    { id = "movement", label = "Movement & Habits" },
-    { id = "combat", label = "Combat & Survival" },
-    { id = "economy", label = "Economy & Loot" },
-    { id = "world", label = "World & Quests" },
+    { id = "chronicle", label = "Chronicle" },
+    { id = "roster", label = "Roster" },
+    { id = "movement", label = "Movement" },
+    { id = "combat", label = "Combat" },
+    { id = "economy", label = "Economy" },
+    { id = "world", label = "World" },
+}
+
+Catalog.ROSTER_METRICS = {
+    "time_tracked",
+    "jumps_total",
+    "distance_total",
+    "kills_total",
+    "deaths_total",
+    "longest_kill_streak",
+    "xp_earned",
+    "quests_completed",
+    "gold_earned",
+    "peak_gold",
+    "dungeons_entered",
+    "bosses_defeated",
 }
 
 -- Verified Hearthstone spell IDs from WoW: Forever SpellName DB2.

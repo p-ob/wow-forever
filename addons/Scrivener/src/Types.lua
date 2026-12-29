@@ -2,8 +2,18 @@
 -- LuaLS type definitions for Scrivener (not loaded by WoW at runtime).
 
 ---@alias ScrivenerScope "session"|"character"|"account"
----@alias ScrivenerCategoryId "highlights"|"movement"|"combat"|"economy"|"world"
+---@alias ScrivenerCategoryId "highlights"|"chronicle"|"roster"|"movement"|"combat"|"economy"|"world"
 ---@alias ScrivenerFormatType "count"|"duration"|"money"|"distance"|"max_duration"|"max_money"
+---@alias ScrivenerChronicleKind "level"|"boss"|"loot"|"death"|"close_call"|"dungeon"|"note"
+
+---@class ScrivenerChronicleEntry
+---@field ts number
+---@field kind ScrivenerChronicleKind
+---@field text string
+---@field zone? string
+---@field level? number
+---@field charName? string
+---@field classFile? string
 
 ---@class ScrivenerStatDef
 ---@field key string
@@ -41,6 +51,7 @@
 ---@field currentLevelElapsed? number
 ---@field currentKillStreak? number
 ---@field currentDeathlessElapsed? number
+---@field chronicle? ScrivenerChronicleEntry[]
 ---@field data ScrivenerBucket
 
 ---@class ScrivenerWindowPos
@@ -55,6 +66,7 @@
 ---@field activeScope ScrivenerScope
 ---@field activeCategory ScrivenerCategoryId
 ---@field windowPos? ScrivenerWindowPos
+---@field rosterSortKey? string
 
 ---@class ScrivenerDB
 ---@field version integer
@@ -63,6 +75,7 @@
 
 ---@class ScrivenerCatalogModule
 ---@field CATEGORIES ScrivenerCategoryDef[]
+---@field ROSTER_METRICS string[]
 ---@field STATS ScrivenerStatDef[]
 ---@field STAT_BY_KEY table<string, ScrivenerStatDef>
 ---@field HEARTHSTONE_SPELLS table<integer, boolean>
@@ -99,6 +112,9 @@
 ---@field GetStatValue fun(bucket: ScrivenerBucket, statDef: ScrivenerStatDef): number
 ---@field ResetSession fun()
 ---@field GetCharacterCount fun(): integer
+---@field GetAllCharacters fun(): { key: string, profile: ScrivenerCharProfile }[]
+---@field AddChronicleEntry fun(kind: ScrivenerChronicleKind, text: string, zone?: string): ScrivenerChronicleEntry?
+---@field GetChronicleForScope fun(scope: ScrivenerScope): ScrivenerChronicleEntry[]
 
 ---@class ScrivenerTrackerModule
 ---@field Init fun()
