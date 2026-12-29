@@ -832,13 +832,12 @@ return function(T)
                 ns.Tracker.OnEvent("PLAYER_DEAD")
 
                 local entries = ns.Store.GetChronicleForScope("character")
-                -- boss, Challenger deed unlock, epic loot (not green), level-up, death
-                T.assertEqual(#entries, 5)
+                -- boss, epic loot (not green), level-up, death (Challenger now requires 5 bosses)
+                T.assertEqual(#entries, 4)
                 T.assertEqual(entries[1].kind, "death")
                 T.assertEqual(entries[2].kind, "level")
                 T.assertEqual(entries[3].kind, "loot")
-                T.assertEqual(entries[4].kind, "deed")
-                T.assertEqual(entries[5].kind, "boss")
+                T.assertEqual(entries[4].kind, "boss")
             end,
         },
         {
@@ -864,15 +863,15 @@ return function(T)
                     toasts[#toasts + 1] = { line = line.id, tier = tier.id, scope = scope }
                 end
 
-                -- Seed 150 jumps silently (unlocks Bronze Grasshopper on both character & account, 0 toasts, 0 chronicle entries)
-                ns.Store.SeedCounter("jumps_total", 150)
+                -- Seed 300 jumps silently (unlocks Bronze Grasshopper at 250 on both character & account, 0 toasts, 0 chronicle entries)
+                ns.Store.SeedCounter("jumps_total", 300)
                 local silentUnlocked = ns.Deeds.Evaluate({ silent = true })
                 T.assertEqual(#silentUnlocked, 2) -- character + account
                 T.assertEqual(#toasts, 0)
                 T.assertEqual(#ns.Store.GetChronicleForScope("character"), 0)
 
-                -- Live jump pushes past 1,000 -> Silver Cloudhopper unlocks with toast + Chronicle entry
-                ns.Store.Increment("jumps_total", 850)
+                -- Live jumps push past 2,500 -> Silver Cloudhopper unlocks with toast + Chronicle entry
+                ns.Store.Increment("jumps_total", 2200)
                 local liveUnlocked = ns.Deeds.Evaluate()
                 T.assertEqual(#liveUnlocked, 2) -- character + account
                 T.assertEqual(#toasts, 2)
@@ -901,7 +900,7 @@ return function(T)
                     deeds = {},
                     chronicle = {},
                     data = {
-                        counters = { jumps_total = 60 },
+                        counters = { jumps_total = 150 },
                         records = {},
                         zones = {},
                         xpByZone = {},
@@ -914,10 +913,10 @@ return function(T)
                     },
                 }
 
-                ns.Store.Increment("jumps_total", 50)
+                ns.Store.Increment("jumps_total", 125)
                 ns.Deeds.Evaluate({ silent = true })
 
-                -- Character has 50/100 (0 unlocked, 0.5 progress); Account has 110/100 (Bronze unlocked!)
+                -- Character has 125/250 (0 unlocked, 0.5 progress); Account has 275/250 (Bronze unlocked!)
                 local charList, charUnlocked, total = ns.Deeds.GetProgressList("character")
                 local acctList, acctUnlocked = ns.Deeds.GetProgressList("account")
                 T.assertEqual(total, ns.Deeds.GetTotalDeedCount())

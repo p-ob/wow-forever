@@ -207,6 +207,20 @@ function Store.Init()
         db.characters = {}
     end
 
+    -- One-time fix for characters seeded with Statistic 107 (Creatures killed) instead of 108 (Critters killed)
+    if not db.critterStatMigrated then
+        db.critterStatMigrated = true
+        for _, profile in pairs(db.characters) do
+            if type(profile) == "table" then
+                if type(profile.data) == "table" and type(profile.data.counters) == "table" then
+                    profile.data.counters.critters_killed = nil
+                end
+                profile.deeds = {}
+            end
+        end
+        db.accountDeeds = {}
+    end
+
     -- Clean up any ghost profiles created before PLAYER_LOGIN or with a Player GUID as realm
     for k, profile in pairs(db.characters) do
         if type(k) == "string" and (

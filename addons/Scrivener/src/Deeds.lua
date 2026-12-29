@@ -41,7 +41,7 @@ Deeds.LINES = {
         category = "movement",
         name = "Leaps & Bounds",
         verb = "Jump",
-        tiers = makeTiers("jumps", { "Grasshopper", "Cloudhopper", "Skybound", "Gravity's Foe" }, { 100, 1000, 10000, 50000 }),
+        tiers = makeTiers("jumps", { "Grasshopper", "Cloudhopper", "Skybound", "Gravity's Foe" }, { 250, 2500, 15000, 100000 }),
     },
     {
         id = "distance",
@@ -49,7 +49,7 @@ Deeds.LINES = {
         category = "movement",
         name = "Roads Traveled",
         verb = "Travel",
-        tiers = makeTiers("distance", { "Wayfarer", "Strider", "Marathoner", "Globetrotter" }, { 1760, 17600, 46112, 176000 }),
+        tiers = makeTiers("distance", { "Wayfarer", "Marathoner", "Globetrotter", "World Walker" }, { 8800, 46112, 176000, 880000 }),
     },
     {
         id = "hearthstones",
@@ -57,7 +57,7 @@ Deeds.LINES = {
         category = "movement",
         name = "Homeward Bound",
         verb = "Use Hearthstone",
-        tiers = makeTiers("hearthstones", { "Homebody", "Inn Regular", "Hearthbound", "No Place Like Home" }, { 5, 25, 100, 500 }),
+        tiers = makeTiers("hearthstones", { "Homebody", "Inn Regular", "Hearthbound", "No Place Like Home" }, { 10, 50, 250, 1000 }),
     },
     {
         id = "screenshots",
@@ -73,7 +73,7 @@ Deeds.LINES = {
         category = "combat",
         name = "Vanquisher",
         verb = "Land killing blows",
-        tiers = makeTiers("kills", { "First Blood", "Slayer", "Reaper", "Living Legend" }, { 25, 250, 2500, 25000 }),
+        tiers = makeTiers("kills", { "First Blood", "Slayer", "Reaper", "Living Legend" }, { 250, 2500, 15000, 100000 }),
     },
     {
         id = "kill_streak",
@@ -81,7 +81,7 @@ Deeds.LINES = {
         category = "combat",
         name = "Unbroken Streak",
         verb = "Reach a kill streak of",
-        tiers = makeTiers("kill_streak", { "Warming Up", "Unstoppable", "Juggernaut", "Immortal" }, { 10, 50, 150, 500 }),
+        tiers = makeTiers("kill_streak", { "Warming Up", "Unstoppable", "Juggernaut", "Immortal" }, { 25, 100, 300, 1000 }),
     },
     {
         id = "close_calls",
@@ -89,7 +89,7 @@ Deeds.LINES = {
         category = "combat",
         name = "Brink of Death",
         verb = "Survive close calls",
-        tiers = makeTiers("close_calls", { "Close Shave", "Cheating Death", "Nine Lives", "Refused to Die" }, { 1, 5, 25, 100 }),
+        tiers = makeTiers("close_calls", { "Close Shave", "Cheating Death", "Nine Lives", "Refused to Die" }, { 3, 15, 50, 200 }),
     },
     {
         id = "critters",
@@ -97,7 +97,7 @@ Deeds.LINES = {
         category = "combat",
         name = "Critter Menace",
         verb = "Slay critters",
-        tiers = makeTiers("critters", { "Pest Control", "Heartless", "Merciless", "Bane of Bunnies" }, { 5, 25, 100, 500 }),
+        tiers = makeTiers("critters", { "Pest Control", "Heartless", "Merciless", "Bane of Bunnies" }, { 10, 50, 250, 1000 }),
     },
     {
         id = "bosses",
@@ -105,7 +105,7 @@ Deeds.LINES = {
         category = "combat",
         name = "Boss Hunter",
         verb = "Defeat boss encounters",
-        tiers = makeTiers("bosses", { "Challenger", "Dungeon Delver", "Kingslayer", "Titanbane" }, { 1, 10, 50, 250 }),
+        tiers = makeTiers("bosses", { "Challenger", "Dungeon Delver", "Kingslayer", "Titanbane" }, { 5, 25, 150, 500 }),
     },
     {
         id = "peak_gold",
@@ -113,7 +113,7 @@ Deeds.LINES = {
         category = "economy",
         name = "Deep Pockets",
         verb = "Hold at once",
-        tiers = makeTiers("peak_gold", { "Copper Counter", "Silver Purse", "Coin Hoarder", "Dragon's Hoard" }, { 10000, 500000, 5000000, 50000000 }),
+        tiers = makeTiers("peak_gold", { "Silver Purse", "Gold Pouch", "Coin Hoarder", "Dragon's Hoard" }, { 100000, 1000000, 10000000, 100000000 }),
     },
     {
         id = "quests",
@@ -121,7 +121,7 @@ Deeds.LINES = {
         category = "world",
         name = "Tale Spinner",
         verb = "Complete quests",
-        tiers = makeTiers("quests", { "Errand Runner", "Adventurer", "Loremaster", "Hero of Azeroth" }, { 10, 100, 500, 1500 }),
+        tiers = makeTiers("quests", { "Errand Runner", "Adventurer", "Loremaster", "Hero of Azeroth" }, { 50, 250, 750, 2000 }),
     },
     {
         id = "fish",
@@ -129,7 +129,7 @@ Deeds.LINES = {
         category = "world",
         name = "Patient Angler",
         verb = "Catch fish",
-        tiers = makeTiers("fish", { "Bobber Watcher", "Angler", "Master Angler", "Lord of the Tides" }, { 10, 100, 500, 2500 }),
+        tiers = makeTiers("fish", { "Bobber Watcher", "Angler", "Master Angler", "Lord of the Tides" }, { 25, 250, 1000, 5000 }),
     },
     {
         id = "crafts",
@@ -137,7 +137,7 @@ Deeds.LINES = {
         category = "world",
         name = "Master Crafter",
         verb = "Craft items",
-        tiers = makeTiers("crafts", { "Apprentice", "Journeyman", "Artisan", "Grand Master" }, { 10, 100, 500, 2500 }),
+        tiers = makeTiers("crafts", { "Apprentice", "Journeyman", "Artisan", "Grand Master" }, { 25, 250, 1000, 5000 }),
     },
 }
 

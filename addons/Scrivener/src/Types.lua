@@ -101,6 +101,7 @@
 ---@field version integer
 ---@field settings ScrivenerSettings
 ---@field accountDeeds? table<string, ScrivenerDeedUnlock>
+---@field critterStatMigrated? boolean
 ---@field characters table<string, ScrivenerCharProfile>
 
 ---@class ScrivenerCatalogModule
