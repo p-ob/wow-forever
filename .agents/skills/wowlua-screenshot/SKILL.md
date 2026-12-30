@@ -73,6 +73,36 @@ From the repository root:
 - `-Scale <N>`: Render scale multiplier (default `2` for crisp retina-quality PNGs).
 - `-World`: Renders the 3D WoW world behind the UI (requires a local WoW installation and may need `BypassSandbox: true` to read WoW's install directory).
 
+## Common Gotchas & `wowlua:mock` Recipes
+
+1. **`wowlua screenshot` swallows runtime errors inside `@test(...)`:** If a scene throws a Lua error, `wowlua screenshot` still exits `0` and writes a PNG of whatever was on screen before the error (often an untouched boot/welcome modal). When a scene isn't updating as expected, verify the logic with `wowlua test --flavor camelot` (which surfaces errors) or guard optional mocks with `pcall`.
+2. **Startup events already ran before `@test(...)`:** `ADDON_LOADED`, `PLAYER_LOGIN`, and `PLAYER_ENTERING_WORLD` fire during boot before your test executes:
+   - Mutate existing SavedVariables tables in place (e.g. `SquawkerDB`, `AzerotchiDB`, `ScrivenerDB`) rather than assuming `ADDON_LOADED` hasn't run yet.
+   - Suppress and hide first-run onboarding modals (`SquawkerWelcomeFrame`, `SquawkerWhatsNewFrame`, `AzerotchiWelcomeFrame`) and set their DB flags (`welcomeSeen = true`, `showWhatsNew = false`) before advancing timers.
+3. **Dispatch events & flush throttled timers via `wowlua:mock`:** Use `import * as mock from "wowlua:mock"` (not default import `import mock`). Addons that debounce UI refreshes with `C_Timer.After(...)` (such as Squawker and Commander) will not repaint until you advance the mock clock and frames:
+   ```lua
+   import test from "wowlua:test"
+   import * as mock from "wowlua:mock"
+
+   @test("squawker_chat")
+   local function squawker_chat()
+       local m: any = mock
+       -- WoW: Forever (camelot) strictly validates all 18 CHAT_MSG_* args
+       -- (trailing: bnSenderID, isMobile, isSubtitle, hideSenderInLetterbox, supressRaidIcons, discordInfo)
+       m.fireEvent(
+           "CHAT_MSG_GUILD",
+           "Anyone up for an UBRS run?", "Thornwall-Camelot", "Common", "",
+           "Thornwall-Camelot", "", 0, 0, "", 0, 101, "Player-1-00000001",
+           0, false, false, false, false, {}
+       )
+       -- Flush C_Timer.After debouncers and OnUpdate layout passes
+       m.advanceTime(1.0)
+       m.advanceFrames(3)
+   end
+   ```
+   Other handy `wowlua:mock` helpers include `mock.slash("/cmd")`, `mock.click(frame)`, `mock.joinGuild(...)`, and `mock.defineGuildMember(...)`.
+4. **Multi-frame animations in one compile pass:** Put `@test("anim_01")` through `@test("anim_N")` in one scene file and pass `-Test anim_` — `wowlua screenshot` compiles once and emits `<output>.png`, `<output>-anim-02.png`, …, `<output>-anim-N.png`.
+
 ## Inspecting & Sharing Results
 
 1. Always inspect the generated PNG with `read_file` to verify alignment, text truncation, colors, and icon/arrow rendering before sharing.
