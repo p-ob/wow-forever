@@ -292,6 +292,74 @@ local function getTransitStyle(count, maxCount)
     return r, g, b, a, thickness
 end
 
+---@param mapID integer?
+---@return integer?
+local function getContinentMapID(mapID)
+    if not mapID or not C_Map or type(C_Map.GetMapInfo) ~= "function" then
+        return nil
+    end
+    local cur = mapID
+    for _ = 1, 5 do
+        local ok, info
+        if POBCore and POBCore.Safe and POBCore.Safe.TryCall then
+            ok, info = POBCore.Safe.TryCall(C_Map.GetMapInfo, cur)
+        else
+            ok, info = pcall(C_Map.GetMapInfo, cur)
+        end
+        if not ok or type(info) ~= "table" then
+            return nil
+        end
+        if info.mapType == 2 then
+            return cur
+        end
+        if type(info.parentMapID) ~= "number" or info.parentMapID <= 0 or info.parentMapID == cur then
+            return nil
+        end
+        cur = info.parentMapID
+    end
+    return nil
+end
+
+--- Liang-Barsky line clipping against the [0, 1] x [0, 1] normalized map canvas.
+---@param x1 number
+---@param y1 number
+---@param x2 number
+---@param y2 number
+---@return number?, number?, number?, number?
+local function clipSegmentToUnitBox(x1, y1, x2, y2)
+    if x1 >= 0 and x1 <= 1 and y1 >= 0 and y1 <= 1
+        and x2 >= 0 and x2 <= 1 and y2 >= 0 and y2 <= 1 then
+        return x1, y1, x2, y2
+    end
+    local dx = x2 - x1
+    local dy = y2 - y1
+    local t0, t1 = 0, 1
+    local pList = { -dx, dx, -dy, dy }
+    local qList = { x1, 1 - x1, y1, 1 - y1 }
+    for i = 1, 4 do
+        local p = pList[i]
+        local q = qList[i]
+        if p == 0 then
+            if q < 0 then
+                return nil
+            end
+        else
+            local r = q / p
+            if p < 0 then
+                if r > t1 then return nil end
+                if r > t0 then t0 = r end
+            else
+                if r < t0 then return nil end
+                if r < t1 then t1 = r end
+            end
+        end
+    end
+    if t0 > t1 then
+        return nil
+    end
+    return x1 + t0 * dx, y1 + t0 * dy, x1 + t1 * dx, y1 + t1 * dy
+end
+
 ---@param childMapID integer
 ---@param parentMapID integer
 ---@param cache table<integer, number[]|false>
@@ -943,6 +1011,48 @@ function MapOverlay.Refresh()
     local invScale = (canvasScale > 0) and (1 / canvasScale) or 1
     local rectCache = {}
 
+    -- For Zone maps (mapType == 3), resolve the parent continent & this zone's rect on it
+    -- so overlapping neighbor zones (e.g. Undercity + Tirisfal on Silverpine's map) project seamlessly.
+    local continentID = (mapType == 3) and getContinentMapID(mapID) or nil
+    local viewedZoneRect = (continentID and getProjectedRect(mapID, continentID, rectCache)) or false
+
+    ---@param otherMapID integer
+    ---@return number? ox, number? oy, number? sx, number? sy, number[]? contRect
+    local function getZoneProjection(otherMapID)
+        if mapType == 2 then
+            local rect = getProjectedRect(otherMapID, mapID, rectCache)
+            if not rect then
+                return nil
+            end
+            return rect[1], rect[3], rect[2] - rect[1], rect[4] - rect[3], rect
+        end
+        if otherMapID == mapID then
+            return 0, 0, 1, 1, viewedZoneRect or nil
+        end
+        if not continentID or not viewedZoneRect then
+            return nil
+        end
+        local otherRect = getProjectedRect(otherMapID, continentID, rectCache)
+        if not otherRect then
+            return nil
+        end
+        -- Quick bounding-box overlap check against the viewed zone's canvas
+        if otherRect[2] < viewedZoneRect[1] or otherRect[1] > viewedZoneRect[2]
+            or otherRect[4] < viewedZoneRect[3] or otherRect[3] > viewedZoneRect[4] then
+            return nil
+        end
+        local vw = viewedZoneRect[2] - viewedZoneRect[1]
+        local vh = viewedZoneRect[4] - viewedZoneRect[3]
+        if vw <= 0 or vh <= 0 then
+            return nil
+        end
+        local ox = (otherRect[1] - viewedZoneRect[1]) / vw
+        local oy = (otherRect[3] - viewedZoneRect[3]) / vh
+        local sx = (otherRect[2] - otherRect[1]) / vw
+        local sy = (otherRect[4] - otherRect[3]) / vh
+        return ox, oy, sx, sy, otherRect
+    end
+
     -- 0. Azeroth World Map (mapType == 1): draw dashed sea & airship arcs for recorded boat/zeppelin voyages
     if mapType == 1 then
         if showTransit and ns.Trails and ns.Trails.GetVoyages then
@@ -999,30 +1109,37 @@ function MapOverlay.Refresh()
         local drawEdges = {}
         local maxCount = 0
 
-        if mapType >= 3 then
+        local useMultiMap = (mapType == 2) or (mapType == 3 and viewedZoneRect ~= false)
+        if not useMultiMap then
             drawEdges, maxCount = ns.Trails.GetDesireEdges(mapID, scope)
-        elseif mapType == 2 then
+        else
             local childMaps = ns.Trails.GetAllDesireMapIDs(scope)
             for m = 1, #childMaps do
                 local childID = childMaps[m]
-                local rect = getProjectedRect(childID, mapID, rectCache)
-                if rect then
-                    local rx = rect[2] - rect[1]
-                    local ry = rect[4] - rect[3]
+                local ox, oy, sx, sy = getZoneProjection(childID)
+                if ox and oy and sx and sy then
                     local childEdges, childMax = ns.Trails.GetDesireEdges(childID, scope)
                     if childMax > maxCount then
                         maxCount = childMax
                     end
                     for e = 1, #childEdges do
                         local edge = childEdges[e]
-                        drawEdges[#drawEdges + 1] = {
-                            x1 = rect[1] + edge.x1 * rx,
-                            y1 = rect[3] + edge.y1 * ry,
-                            x2 = rect[1] + edge.x2 * rx,
-                            y2 = rect[3] + edge.y2 * ry,
-                            count = edge.count,
-                            classFile = edge.classFile,
-                        }
+                        local cx1, cy1, cx2, cy2 = clipSegmentToUnitBox(
+                            ox + edge.x1 * sx,
+                            oy + edge.y1 * sy,
+                            ox + edge.x2 * sx,
+                            oy + edge.y2 * sy
+                        )
+                        if cx1 and cy1 and cx2 and cy2 then
+                            drawEdges[#drawEdges + 1] = {
+                                x1 = cx1,
+                                y1 = cy1,
+                                x2 = cx2,
+                                y2 = cy2,
+                                count = edge.count,
+                                classFile = edge.classFile,
+                            }
+                        end
                     end
                 end
             end
@@ -1061,29 +1178,36 @@ function MapOverlay.Refresh()
         local drawTransit = {}
         local maxTransit = 0
 
-        if mapType >= 3 then
+        local useMultiMap = (mapType == 2) or (mapType == 3 and viewedZoneRect ~= false)
+        if not useMultiMap then
             drawTransit, maxTransit = ns.Trails.GetTransitEdges(mapID, scope)
-        elseif mapType == 2 then
+        else
             local childMaps = ns.Trails.GetAllTransitMapIDs(scope)
             for m = 1, #childMaps do
                 local childID = childMaps[m]
-                local rect = getProjectedRect(childID, mapID, rectCache)
-                if rect then
-                    local rx = rect[2] - rect[1]
-                    local ry = rect[4] - rect[3]
+                local ox, oy, sx, sy = getZoneProjection(childID)
+                if ox and oy and sx and sy then
                     local childEdges, childMax = ns.Trails.GetTransitEdges(childID, scope)
                     if childMax > maxTransit then
                         maxTransit = childMax
                     end
                     for e = 1, #childEdges do
                         local edge = childEdges[e]
-                        drawTransit[#drawTransit + 1] = {
-                            x1 = rect[1] + edge.x1 * rx,
-                            y1 = rect[3] + edge.y1 * ry,
-                            x2 = rect[1] + edge.x2 * rx,
-                            y2 = rect[3] + edge.y2 * ry,
-                            count = edge.count,
-                        }
+                        local cx1, cy1, cx2, cy2 = clipSegmentToUnitBox(
+                            ox + edge.x1 * sx,
+                            oy + edge.y1 * sy,
+                            ox + edge.x2 * sx,
+                            oy + edge.y2 * sy
+                        )
+                        if cx1 and cy1 and cx2 and cy2 then
+                            drawTransit[#drawTransit + 1] = {
+                                x1 = cx1,
+                                y1 = cy1,
+                                x2 = cx2,
+                                y2 = cy2,
+                                count = edge.count,
+                            }
+                        end
                     end
                 end
             end
@@ -1119,7 +1243,8 @@ function MapOverlay.Refresh()
         ---@type { x1: number, y1: number, x2: number, y2: number, mode: ScrivenerTravelMode, seq: integer }[]
         local drawSegments = {}
 
-        if mapType >= 3 then
+        local useMultiMap = (mapType == 2) or (mapType == 3 and viewedZoneRect ~= false)
+        if not useMultiMap then
             local segs = ns.Trails.GetSessionSegments(mapID)
             for s = 1, #segs do
                 local seg = segs[s]
@@ -1139,22 +1264,28 @@ function MapOverlay.Refresh()
                     end
                 end
             end
-        elseif mapType == 2 then
+        else
             local allSess = ns.Trails.GetAllSessionSegments()
-            ---@type { x: number, y: number, mode: ScrivenerTravelMode, seq: integer, ts?: number, discontinuous?: boolean, mapID: integer, segRef: table }[]
+            ---@type { x: number, y: number, cx: number, cy: number, mode: ScrivenerTravelMode, seq: integer, ts?: number, discontinuous?: boolean, mapID: integer, segRef: table }[]
             local projectedPts = {}
             for childID, segs in pairs(allSess) do
-                local rect = getProjectedRect(childID, mapID, rectCache)
-                if rect then
-                    local rx = rect[2] - rect[1]
-                    local ry = rect[4] - rect[3]
+                local ox, oy, sx, sy, contRect = getZoneProjection(childID)
+                if ox and oy and sx and sy then
+                    local crx = contRect and (contRect[2] - contRect[1]) or 0
+                    local cry = contRect and (contRect[4] - contRect[3]) or 0
                     for s = 1, #segs do
                         local seg = segs[s]
                         for p = 1, #seg do
                             local pt = seg[p]
+                            local vx = ox + pt.x * sx
+                            local vy = oy + pt.y * sy
+                            local cx = contRect and (contRect[1] + pt.x * crx) or vx
+                            local cy = contRect and (contRect[3] + pt.y * cry) or vy
                             projectedPts[#projectedPts + 1] = {
-                                x = rect[1] + pt.x * rx,
-                                y = rect[3] + pt.y * ry,
+                                x = vx,
+                                y = vy,
+                                cx = cx,
+                                cy = cy,
                                 mode = pt.mode or "foot",
                                 seq = pt.seq or 0,
                                 ts = pt.ts,
@@ -1183,22 +1314,25 @@ function MapOverlay.Refresh()
                         local aTransit = (a.mode == "taxi" or a.mode == "transport")
                         local bTransit = (mode == "taxi" or mode == "transport")
                         if timeOk and aTransit == bTransit then
-                            local bdx = b.x - a.x
-                            local bdy = b.y - a.y
+                            local bdx = b.cx - a.cx
+                            local bdy = b.cy - a.cy
                             if (bdx * bdx + bdy * bdy) <= MAX_CONTINENT_BRIDGE_DIST_SQ then
                                 connect = true
                             end
                         end
                     end
                     if connect then
-                        drawSegments[#drawSegments + 1] = {
-                            x1 = a.x,
-                            y1 = a.y,
-                            x2 = b.x,
-                            y2 = b.y,
-                            mode = mode,
-                            seq = b.seq,
-                        }
+                        local cx1, cy1, cx2, cy2 = clipSegmentToUnitBox(a.x, a.y, b.x, b.y)
+                        if cx1 and cy1 and cx2 and cy2 then
+                            drawSegments[#drawSegments + 1] = {
+                                x1 = cx1,
+                                y1 = cy1,
+                                x2 = cx2,
+                                y2 = cy2,
+                                mode = mode,
+                                seq = b.seq,
+                            }
+                        end
                     end
                 end
             end

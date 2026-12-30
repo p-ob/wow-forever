@@ -1818,5 +1818,109 @@ return function(T)
                 T.assertEqual(countSessionLines(), linesWithBridge)
             end,
         },
+        {
+            name = "projects overlapping neighbor zones onto Zone maps and clips lines cleanly to canvas bounds",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Trails.Init()
+
+                local curMap, curX, curY = 1420, 0.50, 0.85 -- Tirisfal Glades
+                local createdLines = {}
+                local canvas = {
+                    GetWidth = function() return 1000 end,
+                    GetHeight = function() return 600 end,
+                    GetFrameLevel = function() return 10 end,
+                }
+                local origCreateFrame = _G.CreateFrame
+                _G.CreateFrame = function(frameType, name, parent)
+                    local f = origCreateFrame(frameType, name, parent)
+                    f.CreateLine = function(_, _, layer)
+                        local line = {
+                            layer = layer,
+                            shown = false,
+                            thickness = 1,
+                            SetThickness = function(self, t) self.thickness = t end,
+                            SetColorTexture = function(self, r, g, b, a) self.color = { r, g, b, a } end,
+                            SetStartPoint = function(self, _, _, x, y) self.x1, self.y1 = x, y end,
+                            SetEndPoint = function(self, _, _, x, y) self.x2, self.y2 = x, y end,
+                            Show = function(self) self.shown = true end,
+                            Hide = function(self) self.shown = false end,
+                        }
+                        createdLines[#createdLines + 1] = line
+                        return line
+                    end
+                    return f
+                end
+
+                _G.UnitOnTaxi = function() return true end
+                _G.C_Map = {
+                    GetBestMapForUnit = function() return curMap end,
+                    GetPlayerMapPosition = function()
+                        return { GetXY = function() return curX, curY end }
+                    end,
+                    GetMapWorldSize = function() return 3000, 2000 end,
+                    GetMapInfo = function(id)
+                        if id == 1415 then
+                            return { mapID = 1415, mapType = 2, name = "Eastern Kingdoms" }
+                        end
+                        return { mapID = id, mapType = 3, parentMapID = 1415, name = "Zone " .. tostring(id) }
+                    end,
+                    GetMapRectOnMap = function(childID, parentID)
+                        if parentID ~= 1415 then return nil end
+                        -- Tirisfal (1420) overlaps the top of Silverpine (1421); Elwynn (1429) is far south
+                        if childID == 1420 then return 0.44, 0.58, 0.24, 0.38 end
+                        if childID == 1421 then return 0.42, 0.56, 0.34, 0.48 end
+                        if childID == 1429 then return 0.46, 0.58, 0.70, 0.82 end
+                        return nil
+                    end,
+                }
+                _G.WorldMapFrame = {
+                    shown = true,
+                    IsShown = function(self) return self.shown end,
+                    GetMapID = function() return 1421 end, -- Viewing Silverpine Forest Zone map!
+                    GetCanvas = function() return canvas end,
+                    GetFrameLevel = function() return 10 end,
+                    ScrollContainer = { GetCanvasScale = function() return 1 end },
+                    AddDataProvider = function() end,
+                }
+
+                ns.Store.GetSettings().mapTrailScope = "session"
+                ns.MapOverlay.Init()
+
+                -- Record a point in northern Tirisfal (outside Silverpine canvas) -> southern Tirisfal (inside Silverpine canvas) -> Silverpine!
+                T.assertTrue(ns.Trails.Sample(100)) -- 1420 y=0.85 -> cont y=0.359 -> inside Silverpine (0.34..0.48)!
+                curY = 0.65 -- cont y=0.331 -> slightly ABOVE Silverpine's top edge (0.34), so clipped at y=0!
+                T.assertTrue(ns.Trails.Sample(101))
+                curY = 0.88 -- back inside Silverpine top overlap
+                T.assertTrue(ns.Trails.Sample(102))
+                -- Cross into Silverpine Forest (1421)
+                curMap, curX, curY = 1421, 0.52, 0.22
+                T.assertTrue(ns.Trails.Sample(103))
+
+                -- Also add a far-away Elwynn point that should NOT appear on Silverpine
+                ns.Trails.BreakSegment()
+                curMap, curX, curY = 1429, 0.50, 0.50
+                T.assertTrue(ns.Trails.Sample(110))
+                curX = 0.55
+                T.assertTrue(ns.Trails.Sample(111))
+
+                ns.MapOverlay.Refresh()
+
+                local visibleArtwork = 0
+                for i = 1, #createdLines do
+                    local ln = createdLines[i]
+                    if ln.layer == "ARTWORK" and ln.shown then
+                        visibleArtwork = visibleArtwork + 1
+                        -- Every rendered line endpoint must be clipped cleanly inside [0, 1000] x [-600, 0]
+                        T.assertTrue(ln.x1 >= -0.01 and ln.x1 <= 1000.01)
+                        T.assertTrue(ln.x2 >= -0.01 and ln.x2 <= 1000.01)
+                        T.assertTrue(ln.y1 <= 0.01 and ln.y1 >= -600.01)
+                        T.assertTrue(ln.y2 <= 0.01 and ln.y2 >= -600.01)
+                    end
+                end
+                -- Should show clipped Tirisfal segments + cross-zone bridge into Silverpine (>= 3 segments)
+                T.assertTrue(visibleArtwork >= 3)
+            end,
+        },
     })
 end

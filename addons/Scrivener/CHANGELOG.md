@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Overlapping Neighbor-Zone Projection on Zone Maps:** Zone maps (e.g., Tirisfal Glades, Silverpine Forest) now project and bridge overlapping neighboring zones' trails and desire paths into the visible map canvas with clean edge clipping, eliminating border cutoffs where WoW's zone artwork overlaps.
 - **Session Survival Across `/reload`:** Session stats, Chronicle entries, streaks, and World Map session trails now automatically persist across `/reload` (while still starting fresh on a new login or `/scriv reset`).
 - **World Map Trails Time Windows & Auto-Falloff (#535):** Added per-edge recency timestamps (backward-compatible with existing data), a **Time Window** selector (**All / 30d / 7d / Today**) on the World Map controls and `/scriv trails`, and optional `/scriv trails falloff <days|off>` auto-pruning.
 - **World Map Trails & Desire Paths:** Added automatic open-world route recording and World Map overlays combining crisp travel-mode colored session trails (foot, mounted, swimming, ghost, flight path, boat/zeppelin transport) with older-to-newer fade and directional chevrons, compact lifetime desire paths colored by traffic heat or character class across your alts, a separate silver-lavender flight/transport transit layer, and cross-continent boat & zeppelin dashed voyage arcs on the Azeroth world map—complete with continent-map projection, compact on-map **Trails** toggle/scope/color controls, minimap menu toggle, and `/scriv trails` commands.
