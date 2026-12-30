@@ -1887,11 +1887,13 @@ return function(T)
                 ns.Store.GetSettings().mapTrailScope = "session"
                 ns.MapOverlay.Init()
 
-                -- Record a point in northern Tirisfal (outside Silverpine canvas) -> southern Tirisfal (inside Silverpine canvas) -> Silverpine!
-                T.assertTrue(ns.Trails.Sample(100)) -- 1420 y=0.85 -> cont y=0.359 -> inside Silverpine (0.34..0.48)!
-                curY = 0.65 -- cont y=0.331 -> slightly ABOVE Silverpine's top edge (0.34), so clipped at y=0!
+                -- Record a continuous flight in Tirisfal that crosses slightly above Silverpine's top edge (y=0.34 -> 1420 y=0.714)
+                -- and back inside (each step <= 180 yd, well within 220 yd taxi limit), then crosses into Silverpine!
+                curY = 0.78 -- inside Silverpine top overlap
+                T.assertTrue(ns.Trails.Sample(100))
+                curY = 0.69 -- 180 yd north -> above Silverpine's top edge (0.34), so clipped cleanly at y = 0!
                 T.assertTrue(ns.Trails.Sample(101))
-                curY = 0.88 -- back inside Silverpine top overlap
+                curY = 0.78 -- 180 yd south -> back inside Silverpine top overlap (also clipped at y = 0!)
                 T.assertTrue(ns.Trails.Sample(102))
                 -- Cross into Silverpine Forest (1421)
                 curMap, curX, curY = 1421, 0.52, 0.22
@@ -1907,18 +1909,23 @@ return function(T)
                 ns.MapOverlay.Refresh()
 
                 local visibleArtwork = 0
+                local clippedTopCount = 0
                 for i = 1, #createdLines do
                     local ln = createdLines[i]
                     if ln.layer == "ARTWORK" and ln.shown then
                         visibleArtwork = visibleArtwork + 1
-                        -- Every rendered line endpoint must be clipped cleanly inside [0, 1000] x [-600, 0]
+                        -- Every rendered line endpoint (including chevron wings) must be clipped inside [0, 1000] x [-600, 0]
                         T.assertTrue(ln.x1 >= -0.01 and ln.x1 <= 1000.01)
                         T.assertTrue(ln.x2 >= -0.01 and ln.x2 <= 1000.01)
                         T.assertTrue(ln.y1 <= 0.01 and ln.y1 >= -600.01)
                         T.assertTrue(ln.y2 <= 0.01 and ln.y2 >= -600.01)
+                        if math.abs(ln.y1) < 0.01 or math.abs(ln.y2) < 0.01 then
+                            clippedTopCount = clippedTopCount + 1
+                        end
                     end
                 end
-                -- Should show clipped Tirisfal segments + cross-zone bridge into Silverpine (>= 3 segments)
+                -- Both clipped Tirisfal border segments hit y = 0, plus cross-zone bridge into Silverpine
+                T.assertTrue(clippedTopCount >= 2)
                 T.assertTrue(visibleArtwork >= 3)
             end,
         },

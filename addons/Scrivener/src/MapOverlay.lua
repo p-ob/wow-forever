@@ -196,6 +196,9 @@ local function ensureOverlayFrame()
     end
     local f = CreateFrame("Frame", "ScrivenerWorldMapTrailOverlay", canvas)
     f:SetAllPoints(canvas)
+    if f.SetClipsChildren then
+        f:SetClipsChildren(true)
+    end
     -- Render above map art tiles (~1000-2000) and just beneath map pins (~2200).
     local baseLevel = (canvas.GetFrameLevel and canvas:GetFrameLevel()) or 1
     f:SetFrameLevel(math.max(baseLevel + 2150, 2150))
@@ -925,7 +928,20 @@ local function rescaleChevrons(overlay, count, invScale)
                 line:SetThickness(math.max(line._minThick or 0.9, math.min(line._maxThick or 3.5, line._baseThick * invScale)))
             end
             if line._mx and line._my and line._wx and line._wy then
-                line:SetEndPoint("TOPLEFT", overlay, line._mx + line._wx * armLen, line._my + line._wy * armLen)
+                local ex = line._mx + line._wx * armLen
+                local ey = line._my + line._wy * armLen
+                if renderedWidth > 0 and renderedHeight > 0 then
+                    local cx1, cy1, cx2, cy2 = clipSegmentToUnitBox(
+                        line._mx / renderedWidth, -line._my / renderedHeight,
+                        ex / renderedWidth, -ey / renderedHeight
+                    )
+                    if cx1 and cy1 and cx2 and cy2 then
+                        line:SetStartPoint("TOPLEFT", overlay, cx1 * renderedWidth, -cy1 * renderedHeight)
+                        line:SetEndPoint("TOPLEFT", overlay, cx2 * renderedWidth, -cy2 * renderedHeight)
+                    end
+                else
+                    line:SetEndPoint("TOPLEFT", overlay, ex, ey)
+                end
             end
         end
     end
@@ -1406,28 +1422,34 @@ function MapOverlay.Refresh()
                 local chevBaseThick = segBaseThick * 0.85
                 local chevAlpha = math.min(1, segAlpha + 0.08)
 
-                chevronLineIdx = chevronLineIdx + 1
-                local leftWing = acquireLine(chevronLinePool, chevronLineIdx, overlay, "ARTWORK")
-                if leftWing then
-                    applyScaledThickness(leftWing, chevBaseThick, 0.9, 3.5, invScale)
-                    leftWing._mx, leftWing._my, leftWing._wx, leftWing._wy = mx, my, lwx, lwy
-                    leftWing:SetColorTexture(col[1], col[2], col[3], chevAlpha)
-                    leftWing:SetStartPoint("TOPLEFT", overlay, mx, my)
-                    leftWing:SetEndPoint("TOPLEFT", overlay, lx, ly)
-                    leftWing:Show()
-                    shownChevronCount = chevronLineIdx
+                local clx1, cly1, clx2, cly2 = clipSegmentToUnitBox(mx / width, -my / height, lx / width, -ly / height)
+                if clx1 and cly1 and clx2 and cly2 then
+                    chevronLineIdx = chevronLineIdx + 1
+                    local leftWing = acquireLine(chevronLinePool, chevronLineIdx, overlay, "ARTWORK")
+                    if leftWing then
+                        applyScaledThickness(leftWing, chevBaseThick, 0.9, 3.5, invScale)
+                        leftWing._mx, leftWing._my, leftWing._wx, leftWing._wy = mx, my, lwx, lwy
+                        leftWing:SetColorTexture(col[1], col[2], col[3], chevAlpha)
+                        leftWing:SetStartPoint("TOPLEFT", overlay, clx1 * width, -cly1 * height)
+                        leftWing:SetEndPoint("TOPLEFT", overlay, clx2 * width, -cly2 * height)
+                        leftWing:Show()
+                        shownChevronCount = chevronLineIdx
+                    end
                 end
 
-                chevronLineIdx = chevronLineIdx + 1
-                local rightWing = acquireLine(chevronLinePool, chevronLineIdx, overlay, "ARTWORK")
-                if rightWing then
-                    applyScaledThickness(rightWing, chevBaseThick, 0.9, 3.5, invScale)
-                    rightWing._mx, rightWing._my, rightWing._wx, rightWing._wy = mx, my, rwx, rwy
-                    rightWing:SetColorTexture(col[1], col[2], col[3], chevAlpha)
-                    rightWing:SetStartPoint("TOPLEFT", overlay, mx, my)
-                    rightWing:SetEndPoint("TOPLEFT", overlay, rx, ry)
-                    rightWing:Show()
-                    shownChevronCount = chevronLineIdx
+                local crx1, cry1, crx2, cry2 = clipSegmentToUnitBox(mx / width, -my / height, rx / width, -ry / height)
+                if crx1 and cry1 and crx2 and cry2 then
+                    chevronLineIdx = chevronLineIdx + 1
+                    local rightWing = acquireLine(chevronLinePool, chevronLineIdx, overlay, "ARTWORK")
+                    if rightWing then
+                        applyScaledThickness(rightWing, chevBaseThick, 0.9, 3.5, invScale)
+                        rightWing._mx, rightWing._my, rightWing._wx, rightWing._wy = mx, my, rwx, rwy
+                        rightWing:SetColorTexture(col[1], col[2], col[3], chevAlpha)
+                        rightWing:SetStartPoint("TOPLEFT", overlay, crx1 * width, -cry1 * height)
+                        rightWing:SetEndPoint("TOPLEFT", overlay, crx2 * width, -cry2 * height)
+                        rightWing:Show()
+                        shownChevronCount = chevronLineIdx
+                    end
                 end
 
                 chevronsDrawn = chevronsDrawn + 1
