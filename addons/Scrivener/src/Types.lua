@@ -39,6 +39,8 @@
 ---@field y number
 ---@field mode ScrivenerTravelMode
 ---@field seq integer
+---@field ts? number
+---@field discontinuous? boolean
 
 ---@class ScrivenerDesireEdge
 ---@field x1 number
