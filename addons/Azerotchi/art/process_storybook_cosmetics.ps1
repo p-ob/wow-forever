@@ -877,7 +877,7 @@ $WEARABLES = @(
     @{ id = "gear_dualwield";     sheet = "cosmetics_m6_master.png";   cols = 3; rows = 3; srcRow = 2; cells = @(72, 73, 74); fill = 0.86; mannequin = $true;  socket = "crown" },
     @{ id = "gear_twohand";       sheet = "cosmetics_m7_master.png";   cols = 3; rows = 3; srcRow = 0; cells = @(76, 77, 78); fill = 0.88; mannequin = $true;  socket = "crown" },
     @{ id = "firelord_helm";       sheet = "cosmetics_m8_master.png";   cols = 3; rows = 3; srcRow = 0; cells = @(80, 81, 82); fill = 0.90; mannequin = $true;  socket = "crown" },
-    @{ id = "pumpkin_hat";         sheet = "cosmetics_m8_master.png";   cols = 3; rows = 3; srcRow = 1; cells = @(84, 85, 86); fill = 0.88; mannequin = $true;  socket = "crown" },
+    @{ id = "pumpkin_hat";         sheet = "cosmetics_m8_master.png";   cols = 3; rows = 3; srcRow = 1; cells = @(84, 85, 86); fill = 0.88; mannequin = $true;  socket = "crown"; ayBias = -0.14 },
     @{ id = "brewfest_alpine_hat"; sheet = "cosmetics_m8_master.png";   cols = 3; rows = 3; srcRow = 2; cells = @(88, 89, 90); fill = 0.88; mannequin = $true;  socket = "crown" },
     @{ id = "lunar_jade_medallion"; sheet = "lunar_jade_medallion_master.png"; cols = 3; rows = 1; srcRow = 0; cells = @(92, 93, 94); fill = 0.72; mannequin = $false; socket = "neck" }
 )
@@ -908,12 +908,16 @@ try {
             try {
                 $sideRot  = if ($w.ContainsKey("sideRotateDeg")) { [float]$w.sideRotateDeg } else { 0.0 }
                 $flipBack = $w.ContainsKey("flipBackX") -and [bool]$w.flipBackX
+                $ayBias   = if ($w.ContainsKey("ayBias")) { [double]$w.ayBias } else { 0.0 }
                 for ($i = 0; $i -lt 3; $i++) {
                     [float]$ax = 0.0; [float]$ay = 0.0
                     $p = [StorybookMannequinKeyer]::ExtractMannequinCell($src, $i, $w.srcRow, $w.cols, $w.rows, $w.socket, ($i -eq 1), [ref]$ax, [ref]$ay, 6, $sideRot)
                     if ($flipBack -and $i -eq 2) {
                         $p.RotateFlip([System.Drawing.RotateFlipType]::RotateNoneFlipX)
                         $ax = [float]$p.Width - $ax
+                    }
+                    if ($ayBias -ne 0.0) {
+                        $ay = [float]([double]$ay + ($p.Height * $ayBias))
                     }
                     $parts += $p
                     $axArr[$i] = [double]$ax

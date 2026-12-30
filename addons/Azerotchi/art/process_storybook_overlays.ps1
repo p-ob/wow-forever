@@ -193,7 +193,7 @@ $sheetFiles = @(
 $hullPath = Join-Path $ovDir "lifering_master.png"
 $mannequinWorn = @(
     @{ sheet = "cosmetics_m7_master.png"; col = 1; row = 2; idx = 17; fill = 0.88; socket = "eyes";  isSide = $true;  axBias = 0.0;   ayBias = 0.0   }, # wind (Flight Goggles on fly_side)
-    @{ sheet = "cosmetics_m7_master.png"; col = 1; row = 1; idx = 19; fill = 0.92; socket = "eyes";  isSide = $true;  axBias = -0.13; ayBias = 0.025 }, # bubbles (Swim Snorkel on fly_side — match wind/explorer_goggles projected lens offset so mask covers eye while tube trails behind temple)
+    @{ sheet = "cosmetics_m7_master.png"; col = 1; row = 1; idx = 19; fill = 0.92; socket = "eyes";  isSide = $true;  axBias = -0.13; ayBias = -0.035 }, # bubbles (Swim Snorkel on fly_side — center blue mask lens on eye socket while tube trails behind temple)
     @{ sheet = "cosmetics_m5_master.png"; col = 0; row = 1; idx = 24; fill = 0.88; socket = "crown"; isSide = $false }, # gear_tank
     @{ sheet = "cosmetics_m5_master.png"; col = 0; row = 2; idx = 25; fill = 0.88; socket = "crown"; isSide = $false }, # gear_healer
     @{ sheet = "cosmetics_m6_master.png"; col = 0; row = 0; idx = 26; fill = 0.90; socket = "crown"; isSide = $false }, # gear_caster

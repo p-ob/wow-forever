@@ -178,7 +178,7 @@ function Paperdoll.Compute(req, out)
                 mode = "legacy"
                 local Assets = ns.Assets
                 -- Neckwear never inherits tall-head species headwear offsets (e.g. Murloc dorsal fin, #414)
-                local anchorSpecies = (socket == "neck") and nil or req.species
+                local anchorSpecies = (socket ~= "neck") and req.species or nil
                 local anchor = (Assets and Assets.GetWornHeadAnchor) and Assets.GetWornHeadAnchor(req.stage, req.animRow, anchorSpecies)
                     or { dx = 0, dy = 0, scale = 1.0 }
                 local bobY, shiftX = 0, 0
