@@ -8,7 +8,7 @@ ns.SettingsUI = SettingsUI
 
 local PAD = 16
 local CONTENT_WIDTH = 540
-local FALLOFF_ORDER = { 0, 7, 30, 90 }
+local FALLOFF_ORDER = { 0, 90, 30, 7 }
 
 ---@type { key: ScrivenerTrailColorKey, label: string }[]
 local ROUTE_COLOR_ITEMS = {
@@ -39,6 +39,7 @@ local state = {
     panel = nil,
     categoryID = nil,
     registered = false,
+    falloffDirty = false,
 }
 
 ---@return table?
@@ -423,12 +424,7 @@ local function buildCanvasPanel()
             end
         end
         s.mapTrailFalloffDays = nextVal
-        if nextVal > 0 and ns.Trails and ns.Trails.PruneExpired then
-            ns.Trails.PruneExpired()
-        end
-        if ns.MapOverlay and ns.MapOverlay.Refresh then
-            ns.MapOverlay.Refresh()
-        end
+        state.falloffDirty = true
         SettingsUI.Refresh()
     end)
     p.falloffBtn:SetPoint("LEFT", p.windowBtn, "RIGHT", 8, 0)
@@ -505,7 +501,20 @@ local function buildCanvasPanel()
     p.openLedgerBtn:SetPoint("LEFT", p.resetDefaultsBtn, "RIGHT", 8, 0)
 
     p:SetScript("OnShow", function()
+        state.falloffDirty = false
         SettingsUI.Refresh()
+    end)
+    p:SetScript("OnHide", function()
+        if state.falloffDirty then
+            state.falloffDirty = false
+            local falloff = ns.Store.GetSettings().mapTrailFalloffDays or 0
+            if falloff > 0 and ns.Trails and ns.Trails.PruneExpired then
+                ns.Trails.PruneExpired()
+            end
+            if ns.MapOverlay and ns.MapOverlay.Refresh then
+                ns.MapOverlay.Refresh()
+            end
+        end
     end)
 
     state.panel = p

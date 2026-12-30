@@ -1987,6 +1987,26 @@ return function(T)
                 local tr, tg, tb = ns.MapOverlay.GetRouteColor("taxi")
                 T.assertTrue(math.abs(tr - 0.9) < 0.001 and math.abs(tg - 0.2) < 0.001 and math.abs(tb - 0.8) < 0.001)
 
+                -- Cycling falloffBtn does NOT prune mid-cycle; pruning only applies on panel OnHide for the final value
+                local today = 20800
+                ns.Store.Now = function() return today * 86400 + 3600 end
+                local e20 = ns.Trails.EncodeEdge(10, 10, 11, 10)
+                local e120 = ns.Trails.EncodeEdge(11, 10, 12, 10)
+                ns.Store.GetCharacterProfile().trails[1429] = {
+                    [e20] = { 2, today - 20 },
+                    [e120] = { 1, today - 120 },
+                }
+                local falloffBtn = panel.falloffBtn
+                -- Cycle Off -> 90d -> 30d -> 7d -> Off -> 90d; neither edge is pruned while clicking!
+                for _ = 1, 5 do
+                    falloffBtn:GetScript("OnClick")(falloffBtn)
+                end
+                T.assertEqual(ns.Store.GetSettings().mapTrailFalloffDays, 90)
+                T.assertEqual(#ns.Trails.GetDesireEdges(1429, "character"), 2)
+                -- Closing the panel applies the final 90d retention: 120d pruned, 20d kept!
+                panel:GetScript("OnHide")(panel)
+                T.assertEqual(#ns.Trails.GetDesireEdges(1429, "character"), 1)
+
                 ns.Store.ResetSettings()
                 local dr, dg, db = ns.MapOverlay.GetRouteColor("taxi")
                 T.assertTrue(math.abs(dr - ns.MapOverlay.DEFAULT_COLORS.taxi[1]) < 0.001)
