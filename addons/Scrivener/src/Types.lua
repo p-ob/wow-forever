@@ -162,6 +162,8 @@
 ---@field x number
 ---@field y number
 
+---@alias ScrivenerTrailColorKey "foot"|"mounted"|"swim"|"ghost"|"taxi"|"transport"|"boatVoyage"|"zepVoyage"
+
 ---@class ScrivenerSettings
 ---@field showMinimapButton boolean
 ---@field minimapAngle number
@@ -176,6 +178,7 @@
 ---@field mapTrailColorMode? ScrivenerTrailColorMode
 ---@field mapTrailWindow? ScrivenerTrailWindow
 ---@field mapTrailFalloffDays? integer
+---@field mapTrailColors? table<ScrivenerTrailColorKey, number[]>
 ---@field showTransitTrails? boolean
 ---@field includeTaxiTrails? boolean
 
@@ -224,6 +227,7 @@
 ---@field IncrementSessionMap fun(mapName: "zones"|"xpByZone"|"dungeons"|"dungeonTime"|"dungeonXp"|"spells"|"emotes"|"levelSplits", entryKey: string, amount?: number)
 ---@field GetStatValue fun(bucket: ScrivenerBucket, statDef: ScrivenerStatDef): number
 ---@field ResetSession fun()
+---@field ResetSettings fun()
 ---@field SaveSessionSnapshot fun(isReload?: boolean)
 ---@field RestoreSessionSnapshot fun(): boolean
 ---@field ClearSessionSnapshot fun()
@@ -314,6 +318,10 @@
 ---@field GetMapStats fun(mapID: integer, scope: ScrivenerScope): integer, integer, integer
 
 ---@class ScrivenerMapOverlayModule
+---@field DEFAULT_COLORS table<ScrivenerTrailColorKey, number[]>
+---@field GetRouteColor fun(key: ScrivenerTrailColorKey): number, number, number, number
+---@field SetRouteColor fun(key: ScrivenerTrailColorKey, r: number, g: number, b: number, a?: number)
+---@field ResetRouteColors fun()
 ---@field Init fun()
 ---@field Refresh fun()
 ---@field SetEnabled fun(enabled: boolean)
@@ -322,6 +330,12 @@
 ---@field CycleLayer fun(): ScrivenerTrailLayer
 ---@field CycleColorMode fun(): ScrivenerTrailColorMode
 ---@field CycleWindow fun(): ScrivenerTrailWindow
+
+---@class ScrivenerSettingsUIModule
+---@field Init fun()
+---@field Refresh fun()
+---@field Open fun()
+---@field GetPanel fun(): Frame?
 
 ---@class ScrivenerNS
 ---@field Catalog ScrivenerCatalogModule
@@ -332,6 +346,7 @@
 ---@field MapOverlay ScrivenerMapOverlayModule
 ---@field Tracker ScrivenerTrackerModule
 ---@field UI ScrivenerUIModule
+---@field SettingsUI ScrivenerSettingsUIModule
 ---@field MinimapButton ScrivenerMinimapButtonModule
 ---@field Commands ScrivenerCommandsModule
 

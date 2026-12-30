@@ -119,6 +119,7 @@ local function loadScrivener()
         "addons/Scrivener/src/Trails.lua",
         "addons/Scrivener/src/MapOverlay.lua",
         "addons/Scrivener/src/Tracker.lua",
+        "addons/Scrivener/src/SettingsUI.lua",
         "addons/Scrivener/src/Commands.lua",
     }
     for i = 1, #files do
@@ -1927,6 +1928,90 @@ return function(T)
                 -- Both clipped Tirisfal border segments hit y = 0, plus cross-zone bridge into Silverpine
                 T.assertTrue(clippedTopCount >= 2)
                 T.assertTrue(visibleArtwork >= 3)
+            end,
+        },
+        {
+            name = "supports custom map route colors, SettingsUI registration, ColorPickerFrame, and ResetSettings",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Trails.Init()
+
+                local registeredCatName = nil
+                local openedCatID = nil
+                _G.Settings = {
+                    RegisterCanvasLayoutCategory = function(_, name)
+                        registeredCatName = name
+                        return { GetID = function() return 77 end }
+                    end,
+                    RegisterAddOnCategory = function() end,
+                    OpenToCategory = function(id) openedCatID = id end,
+                }
+
+                ---@type any
+                local pickerInfo = nil
+                local pickerRGB = { 0.1, 0.9, 0.2 }
+                _G.ColorPickerFrame = {
+                    SetupColorPickerAndShow = function(_, info) pickerInfo = info end,
+                    GetColorRGB = function() return pickerRGB[1], pickerRGB[2], pickerRGB[3] end,
+                }
+
+                ns.SettingsUI.Init()
+                T.assertEqual(registeredCatName, "Scrivener")
+                ns.Commands.Handle("options")
+                T.assertEqual(openedCatID, 77)
+
+                -- Clicking the Swimming swatch opens ColorPickerFrame; swatchFunc saves, cancelFunc rolls back
+                local panel = ns.SettingsUI.GetPanel()
+                T.assertNotNil(panel)
+                local swimBtn = panel.colorSwatches.swim
+                T.assertNotNil(swimBtn)
+                local defR, defG, defB = ns.MapOverlay.GetRouteColor("swim")
+
+                swimBtn:GetScript("OnClick")(swimBtn)
+                T.assertNotNil(pickerInfo)
+                pickerInfo.swatchFunc()
+                local r1, g1, b1 = ns.MapOverlay.GetRouteColor("swim")
+                T.assertTrue(math.abs(r1 - 0.1) < 0.001)
+                T.assertTrue(math.abs(g1 - 0.9) < 0.001)
+                T.assertTrue(math.abs(b1 - 0.2) < 0.001)
+
+                -- Cancel restores original color
+                pickerInfo.cancelFunc()
+                local r2, g2, b2 = ns.MapOverlay.GetRouteColor("swim")
+                T.assertTrue(math.abs(r2 - defR) < 0.001)
+                T.assertTrue(math.abs(g2 - defG) < 0.001)
+                T.assertTrue(math.abs(b2 - defB) < 0.001)
+
+                -- Custom color persists and ResetSettings clears all customizations back to defaults
+                ns.MapOverlay.SetRouteColor("taxi", 0.9, 0.2, 0.8)
+                local tr, tg, tb = ns.MapOverlay.GetRouteColor("taxi")
+                T.assertTrue(math.abs(tr - 0.9) < 0.001 and math.abs(tg - 0.2) < 0.001 and math.abs(tb - 0.8) < 0.001)
+
+                -- Cycling falloffBtn does NOT prune mid-cycle; pruning only applies on panel OnHide for the final value
+                local today = 20800
+                ns.Store.Now = function() return today * 86400 + 3600 end
+                local e20 = ns.Trails.EncodeEdge(10, 10, 11, 10)
+                local e120 = ns.Trails.EncodeEdge(11, 10, 12, 10)
+                ns.Store.GetCharacterProfile().trails[1429] = {
+                    [e20] = { 2, today - 20 },
+                    [e120] = { 1, today - 120 },
+                }
+                local falloffBtn = panel.falloffBtn
+                -- Cycle Off -> 90d -> 30d -> 7d -> Off -> 90d; neither edge is pruned while clicking!
+                for _ = 1, 5 do
+                    falloffBtn:GetScript("OnClick")(falloffBtn)
+                end
+                T.assertEqual(ns.Store.GetSettings().mapTrailFalloffDays, 90)
+                T.assertEqual(#ns.Trails.GetDesireEdges(1429, "character"), 2)
+                -- Closing the panel applies the final 90d retention: 120d pruned, 20d kept!
+                panel:GetScript("OnHide")(panel)
+                T.assertEqual(#ns.Trails.GetDesireEdges(1429, "character"), 1)
+
+                ns.Store.ResetSettings()
+                local dr, dg, db = ns.MapOverlay.GetRouteColor("taxi")
+                T.assertTrue(math.abs(dr - ns.MapOverlay.DEFAULT_COLORS.taxi[1]) < 0.001)
+                T.assertTrue(math.abs(dg - ns.MapOverlay.DEFAULT_COLORS.taxi[2]) < 0.001)
+                T.assertTrue(math.abs(db - ns.MapOverlay.DEFAULT_COLORS.taxi[3]) < 0.001)
             end,
         },
     })

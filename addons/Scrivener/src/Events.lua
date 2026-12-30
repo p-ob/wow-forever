@@ -29,6 +29,9 @@ bootstrapFrame:SetScript("OnEvent", function(self, event, arg1)
             ns.Deeds.Evaluate({ silent = true })
         end
         ns.UI.Init()
+        if ns.SettingsUI then
+            ns.SettingsUI.Init()
+        end
         if ns.MapOverlay then
             ns.MapOverlay.Init()
         end

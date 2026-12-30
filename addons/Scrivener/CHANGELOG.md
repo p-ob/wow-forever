@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Native AddOn Options Panel & Customizable Map Route Colors:** Added a **Scrivener** settings panel under WoW's native **Options → AddOns** menu (`/scriv options`, minimap menu **Settings...**, or the ledger footer **Settings** button) with toggles for general/trail display, scope/color-mode/time-window/falloff selectors, native color pickers for every map route type (On Foot, Mounted, Swimming, Ghost, Flight Path, Boat/Zeppelin In-Zone, Boat Voyage, Zeppelin Voyage), and moved **Sync from WoW** into the panel's **Data & Actions** section.
 - **Overlapping Neighbor-Zone Projection on Zone Maps:** Zone maps (e.g., Tirisfal Glades, Silverpine Forest) now project and bridge overlapping neighboring zones' trails and desire paths into the visible map canvas with clean edge clipping, eliminating border cutoffs where WoW's zone artwork overlaps.
 - **Session Survival Across `/reload`:** Session stats, Chronicle entries, streaks, and World Map session trails now automatically persist across `/reload` (while still starting fresh on a new login or `/scriv reset`).
 - **World Map Trails Time Windows & Auto-Falloff (#535):** Added per-edge recency timestamps (backward-compatible with existing data), a **Time Window** selector (**All / 30d / 7d / Today**) on the World Map controls and `/scriv trails`, and optional `/scriv trails falloff <days|off>` auto-pruning.

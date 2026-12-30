@@ -16,14 +16,72 @@ local CHEVRON_ANGLE_RAD = 2.55 -- ~146 deg back from forward vector (crisp '>' h
 local MAX_CONTINENT_BRIDGE_DIST_SQ = 0.04 * 0.04
 local MAX_CONTINENT_BRIDGE_GAP_SEC = 15
 
-local MODE_COLORS = {
-    foot      = { 0.96, 0.86, 0.44, 0.90 },
-    mounted   = { 0.36, 0.86, 1.00, 0.92 },
-    swim      = { 0.22, 0.66, 0.96, 0.90 },
-    ghost     = { 0.92, 0.42, 0.52, 0.90 },
-    taxi      = { 0.80, 0.82, 0.96, 0.78 },
-    transport = { 0.30, 0.92, 0.76, 0.90 },
+local DEFAULT_COLORS = {
+    foot       = { 0.96, 0.86, 0.44, 0.90 },
+    mounted    = { 0.36, 0.86, 1.00, 0.92 },
+    swim       = { 0.22, 0.66, 0.96, 0.90 },
+    ghost      = { 0.92, 0.42, 0.52, 0.90 },
+    taxi       = { 0.80, 0.82, 0.96, 0.78 },
+    transport  = { 0.30, 0.92, 0.76, 0.90 },
+    boatVoyage = { 0.28, 0.86, 0.88, 0.85 },
+    zepVoyage  = { 0.94, 0.84, 0.60, 0.85 },
 }
+
+MapOverlay.DEFAULT_COLORS = DEFAULT_COLORS
+
+---@param key ScrivenerTrailColorKey
+---@return number r, number g, number b, number a
+function MapOverlay.GetRouteColor(key)
+    local def = DEFAULT_COLORS[key] or DEFAULT_COLORS.foot
+    local settings = ns.Store and ns.Store.GetSettings and ns.Store.GetSettings() or nil
+    local custom = settings and type(settings.mapTrailColors) == "table" and settings.mapTrailColors[key] or nil
+    if type(custom) == "table" and type(custom[1]) == "number" and type(custom[2]) == "number" and type(custom[3]) == "number" then
+        local a = type(custom[4]) == "number" and custom[4] or def[4]
+        return custom[1], custom[2], custom[3], a
+    end
+    return def[1], def[2], def[3], def[4]
+end
+
+---@param key ScrivenerTrailColorKey
+---@param r number
+---@param g number
+---@param b number
+---@param a? number
+function MapOverlay.SetRouteColor(key, r, g, b, a)
+    local def = DEFAULT_COLORS[key]
+    if not def then
+        return
+    end
+    local settings = ns.Store.GetSettings()
+    if type(settings.mapTrailColors) ~= "table" then
+        settings.mapTrailColors = {}
+    end
+    settings.mapTrailColors[key] = {
+        math.max(0, math.min(1, r)),
+        math.max(0, math.min(1, g)),
+        math.max(0, math.min(1, b)),
+        type(a) == "number" and math.max(0.1, math.min(1, a)) or def[4],
+    }
+    MapOverlay.Refresh()
+end
+
+function MapOverlay.ResetRouteColors()
+    local settings = ns.Store.GetSettings()
+    settings.mapTrailColors = nil
+    MapOverlay.Refresh()
+end
+
+---@param r number
+---@param g number
+---@param b number
+---@return string
+local function rgbToHex(r, g, b)
+    return string.format("%02x%02x%02x",
+        math.floor(math.max(0, math.min(1, r)) * 255 + 0.5),
+        math.floor(math.max(0, math.min(1, g)) * 255 + 0.5),
+        math.floor(math.max(0, math.min(1, b)) * 255 + 0.5)
+    )
+end
 
 local SCOPE_ORDER = { "session", "character", "account" }
 local LAYER_ORDER = { "both", "desire", "session" }
@@ -286,10 +344,12 @@ local function getTransitStyle(count, maxCount)
     if t < 0 then t = 0 end
     if t > 1 then t = 1 end
 
-    -- Cool silver-lavender tint so flight paths & transports stand out from ground roads
-    local r = 0.72 + 0.16 * t
-    local g = 0.76 + 0.14 * t
-    local b = 0.94 + 0.06 * t
+    -- Base hue from the customizable Flight Path ("taxi") color, lifted gently with traffic
+    local br, bg, bb = MapOverlay.GetRouteColor("taxi")
+    local lift = 0.20 * t
+    local r = br + (1 - br) * lift
+    local g = bg + (1 - bg) * lift
+    local b = bb + (1 - bb) * lift
     local a = 0.36 + 0.44 * t
     local thickness = 1.4 + 1.4 * t
     return r, g, b, a, thickness
@@ -650,9 +710,22 @@ local function showControlTooltip(anchor)
         end
     end
 
+    local fr, fg, fb = MapOverlay.GetRouteColor("foot")
+    local mr, mg, mb = MapOverlay.GetRouteColor("mounted")
+    local sr, sg, sb = MapOverlay.GetRouteColor("swim")
+    local gr, gg, gb = MapOverlay.GetRouteColor("ghost")
+    local tr, tg, tb = MapOverlay.GetRouteColor("taxi")
+    local vr, vg, vb = MapOverlay.GetRouteColor("transport")
+
     tip:AddLine(" ")
-    tip:AddLine("Trail Colors: |cfff5db70Foot|r · |cff5cdbffMounted|r · |cff38a8f5Swim|r · |cffeb6b85Ghost|r", 0.72, 0.76, 0.82)
-    tip:AddLine("Transit: |cffccd1f5Flight Paths|r · |cff4cebc2Boats/Zeppelins|r", 0.72, 0.76, 0.82)
+    tip:AddLine(string.format(
+        "Trail Colors: |cff%sFoot|r · |cff%sMounted|r · |cff%sSwim|r · |cff%sGhost|r",
+        rgbToHex(fr, fg, fb), rgbToHex(mr, mg, mb), rgbToHex(sr, sg, sb), rgbToHex(gr, gg, gb)
+    ), 0.72, 0.76, 0.82)
+    tip:AddLine(string.format(
+        "Transit: |cff%sFlight Paths|r · |cff%sBoats/Zeppelins|r",
+        rgbToHex(tr, tg, tb), rgbToHex(vr, vg, vb)
+    ), 0.72, 0.76, 0.82)
     tip:AddLine(" ")
     tip:AddLine("Trails button: Toggle overlay on/off", 0.45, 0.85, 0.65)
     tip:AddLine("Scope button: Left-click Scope · Right-click Layers", 1.00, 0.85, 0.40)
@@ -1081,9 +1154,7 @@ function MapOverlay.Refresh()
                 local denom = math.log((maxVoyages > 1 and maxVoyages or 2) + 1)
                 local t = denom > 0 and (math.log(item.count + 1) / denom) or 0
                 local isBoat = rDef.kind == "boat"
-                local cr = isBoat and 0.28 or 0.94
-                local cg = isBoat and 0.86 or 0.84
-                local cb = isBoat and 0.88 or 0.60
+                local cr, cg, cb = MapOverlay.GetRouteColor(isBoat and "boatVoyage" or "zepVoyage")
                 local ca = 0.55 + 0.35 * t
 
                 -- Quadratic Bezier control point offset perpendicular to the chord
@@ -1374,8 +1445,8 @@ function MapOverlay.Refresh()
             lineIdx = lineIdx + 1
             local line = acquireLine(sessionLinePool, lineIdx, overlay, "ARTWORK")
             local ageT = (segCount > 1) and ((i - startIdx) / (segCount - 1)) or 1
-            local col = MODE_COLORS[seg.mode] or MODE_COLORS.foot
-            local segAlpha = col[4] * (0.35 + 0.65 * ageT)
+            local cr, cg, cb, ca = MapOverlay.GetRouteColor(seg.mode or "foot")
+            local segAlpha = ca * (0.35 + 0.65 * ageT)
             local segBaseThick = baseThick * (0.85 + 0.30 * ageT)
             local sx1 = seg.x1 * width
             local sy1 = -seg.y1 * height
@@ -1384,7 +1455,7 @@ function MapOverlay.Refresh()
 
             if line then
                 applyScaledThickness(line, segBaseThick, 0.9, 5.2, invScale)
-                line:SetColorTexture(col[1], col[2], col[3], segAlpha)
+                line:SetColorTexture(cr, cg, cb, segAlpha)
                 line:SetStartPoint("TOPLEFT", overlay, sx1, sy1)
                 line:SetEndPoint("TOPLEFT", overlay, sx2, sy2)
                 line:Show()
@@ -1429,7 +1500,7 @@ function MapOverlay.Refresh()
                     if leftWing then
                         applyScaledThickness(leftWing, chevBaseThick, 0.9, 3.5, invScale)
                         leftWing._mx, leftWing._my, leftWing._wx, leftWing._wy = mx, my, lwx, lwy
-                        leftWing:SetColorTexture(col[1], col[2], col[3], chevAlpha)
+                        leftWing:SetColorTexture(cr, cg, cb, chevAlpha)
                         leftWing:SetStartPoint("TOPLEFT", overlay, clx1 * width, -cly1 * height)
                         leftWing:SetEndPoint("TOPLEFT", overlay, clx2 * width, -cly2 * height)
                         leftWing:Show()
@@ -1444,7 +1515,7 @@ function MapOverlay.Refresh()
                     if rightWing then
                         applyScaledThickness(rightWing, chevBaseThick, 0.9, 3.5, invScale)
                         rightWing._mx, rightWing._my, rightWing._wx, rightWing._wy = mx, my, rwx, rwy
-                        rightWing:SetColorTexture(col[1], col[2], col[3], chevAlpha)
+                        rightWing:SetColorTexture(cr, cg, cb, chevAlpha)
                         rightWing:SetStartPoint("TOPLEFT", overlay, crx1 * width, -cry1 * height)
                         rightWing:SetEndPoint("TOPLEFT", overlay, crx2 * width, -cry2 * height)
                         rightWing:Show()

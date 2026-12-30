@@ -105,8 +105,12 @@ local function showContextMenu(anchor)
             onClick = function() ns.Commands.PrintSummary("character") end,
         },
         {
-            label = "Sync Stats from WoW",
-            onClick = function() ns.Commands.Handle("seed") end,
+            label = "Settings...",
+            onClick = function()
+                if ns.SettingsUI and ns.SettingsUI.Open then
+                    ns.SettingsUI.Open()
+                end
+            end,
         },
         {
             label = (ns.Store.GetSettings().showMapTrails ~= false) and "Hide Map Trails" or "Show Map Trails",
