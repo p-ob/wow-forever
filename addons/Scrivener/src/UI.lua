@@ -1307,20 +1307,17 @@ function UI.Init()
     end)
     resetBtn:SetPoint("RIGHT", footer, "RIGHT", 0, 0)
 
-    local syncBtn = W.CreateStyledButton(footer, "Sync WoW", 88, 22, function()
-        if ns.Commands then
-            ns.Commands.Handle("seed")
-        elseif ns.Seeder then
-            ns.Seeder.SeedFromWoW(true)
-            UI.Refresh()
+    local settingsBtn = W.CreateStyledButton(footer, "Settings", 76, 22, function()
+        if ns.SettingsUI and ns.SettingsUI.Open then
+            ns.SettingsUI.Open()
         end
     end)
-    syncBtn:SetPoint("RIGHT", resetBtn, "LEFT", -6, 0)
+    settingsBtn:SetPoint("RIGHT", resetBtn, "LEFT", -6, 0)
     if W.AttachTooltip then
         W.AttachTooltip(
-            syncBtn,
-            "Sync Lifetime Stats from WoW",
-            "Safely imports completed quests, /played time, PvP Honorable Kills, and Blizzard Statistics into this character's lifetime totals without changing Session stats."
+            settingsBtn,
+            "Scrivener Settings",
+            "Open Scrivener in WoW's AddOn Options menu to customize map route colors, trail defaults, and WoW stat syncing."
         )
     end
 

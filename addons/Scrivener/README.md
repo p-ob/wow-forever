@@ -21,6 +21,7 @@ A lifetime, character, and session stats ledger for **World of Warcraft: Forever
 ## Slash Commands
 
 - `/scriv` or `/scrivener` — Toggle the Scrivener ledger window.
+- `/scriv options` — Open Scrivener in WoW's **Options → AddOns** settings menu (customize map route colors, trail defaults, and WoW stat syncing).
 - `/scriv summary` — Print a quick character summary to chat *(add `session` or `account` for other scopes)*.
 - `/scriv note <text>` — Pen a custom entry into your character's Chronicle.
 - `/scriv reset` — Reset current session stats.

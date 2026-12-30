@@ -209,6 +209,9 @@ function Store.Init()
     if type(s.mapTrailFalloffDays) ~= "number" or s.mapTrailFalloffDays < 0 then
         s.mapTrailFalloffDays = 0
     end
+    if s.mapTrailColors ~= nil and type(s.mapTrailColors) ~= "table" then
+        s.mapTrailColors = nil
+    end
     if type(s.minimapAngle) ~= "number" then s.minimapAngle = DEFAULT_MINIMAP_ANGLE end
     if s.activeScope ~= "session" and s.activeScope ~= "character" and s.activeScope ~= "account" then
         s.activeScope = "character"
@@ -540,6 +543,22 @@ function Store.GetStatValue(bucket, statDef)
         return (bucket.records and bucket.records[statDef.key]) or 0
     end
     return (bucket.counters and bucket.counters[statDef.key]) or 0
+end
+
+function Store.ResetSettings()
+    local s = Store.GetSettings()
+    s.showMinimapButton = true
+    s.minimapAngle = DEFAULT_MINIMAP_ANGLE
+    s.showDeedToasts = true
+    s.showMapTrails = true
+    s.mapTrailScope = "character"
+    s.mapTrailLayer = "both"
+    s.mapTrailColorMode = "heat"
+    s.mapTrailWindow = "all"
+    s.mapTrailFalloffDays = 0
+    s.mapTrailColors = nil
+    s.showTransitTrails = true
+    s.includeTaxiTrails = true
 end
 
 function Store.ResetSession()

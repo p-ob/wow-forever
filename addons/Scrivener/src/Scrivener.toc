@@ -20,6 +20,7 @@ Trails.lua
 MapOverlay.lua
 Tracker.lua
 UI.lua
+SettingsUI.lua
 MinimapButton.lua
 Commands.lua
 Events.lua

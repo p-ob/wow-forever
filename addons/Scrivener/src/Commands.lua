@@ -41,6 +41,10 @@ function Commands.Handle(msg)
         ns.UI.Toggle()
     elseif trimmed == "hide" then
         ns.UI.Hide()
+    elseif trimmed == "options" or trimmed == "settings" or trimmed == "config" then
+        if ns.SettingsUI and ns.SettingsUI.Open then
+            ns.SettingsUI.Open()
+        end
     elseif trimmed == "summary" or trimmed == "stats" then
         Commands.PrintSummary("character")
     elseif trimmed == "summary session" or trimmed == "session" then
@@ -187,6 +191,7 @@ function Commands.Handle(msg)
     elseif trimmed == "help" then
         Commands.Print("Commands:")
         Commands.Print("  /scriv — Toggle the Scrivener ledger window")
+        Commands.Print("  /scriv options — Open Scrivener in WoW's AddOn Options menu")
         Commands.Print("  /scriv summary [session|account] — Print quick stats to chat")
         Commands.Print("  /scriv note <text> — Pen a custom entry into your Chronicle")
         Commands.Print("  /scriv reset — Reset current session stats")
