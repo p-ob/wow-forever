@@ -122,6 +122,7 @@ local lastKnownPos = {
 }
 
 local suppressVoyageUntil = 0
+local sessionDiscontinuity = true
 ---@type table<integer, number[]|false>
 local mapWorldSizeCache = {}
 
@@ -394,16 +395,19 @@ end
 ---@param gx2 integer
 ---@param gy2 integer
 ---@param isTransit? boolean
-local function recordDesireEdge(mapID, gx1, gy1, gx2, gy2, isTransit)
+---@param yardValidated? boolean
+local function recordDesireEdge(mapID, gx1, gy1, gx2, gy2, isTransit, yardValidated)
     if gx1 == gx2 and gy1 == gy2 then
         return
     end
     local dx = gx2 - gx1
     local dy = gy2 - gy1
-    local manhattan = math.abs(dx) + math.abs(dy)
-    local maxGridStep = isTransit and MAX_GRID_STEP_TRANSIT or MAX_GRID_STEP
-    if manhattan > maxGridStep then
-        return
+    if not yardValidated then
+        local manhattan = math.abs(dx) + math.abs(dy)
+        local maxGridStep = isTransit and MAX_GRID_STEP_TRANSIT or MAX_GRID_STEP
+        if manhattan > maxGridStep then
+            return
+        end
     end
     local profile = ns.Store.GetCharacterProfile()
     local field = isTransit and "flightTrails" or "trails"
@@ -472,7 +476,9 @@ end
 ---@param y number
 ---@param mode ScrivenerTravelMode
 ---@param startNewSegment boolean
-local function appendSessionPoint(mapID, x, y, mode, startNewSegment)
+---@param ts number
+---@param discontinuous? boolean
+local function appendSessionPoint(mapID, x, y, mode, startNewSegment, ts, discontinuous)
     local segs = sessionTrails[mapID]
     if not segs then
         segs = {}
@@ -491,6 +497,8 @@ local function appendSessionPoint(mapID, x, y, mode, startNewSegment)
         y = round4(y),
         mode = mode,
         seq = sessionSeq,
+        ts = ts,
+        discontinuous = discontinuous or nil,
     }
     sessionPointCounts[mapID] = (sessionPointCounts[mapID] or 0) + 1
     trimSessionMapIfNeeded(mapID)
@@ -505,6 +513,7 @@ function Trails.BreakSegment()
     lastState.mode = nil
     lastState.sampleAt = nil
     lastState.activeSegment = nil
+    sessionDiscontinuity = true
 end
 
 function Trails.ResetSession()
@@ -699,6 +708,10 @@ function Trails.Sample(nowOverride)
 
     -- First point after login, zone change, teleport, or flight path
     if lastState.mapID ~= mapID or lastState.x == nil or lastState.y == nil then
+        local prevAt = lastState.sampleAt
+        local dtBorder = (prevAt and now >= prevAt) and (now - prevAt) or nil
+        local isDiscontinuous = sessionDiscontinuity or (prevAt == nil) or (dtBorder ~= nil and dtBorder > MAX_GAP_SECONDS)
+        sessionDiscontinuity = false
         lastState.mapID = mapID
         lastState.x = x
         lastState.y = y
@@ -707,7 +720,7 @@ function Trails.Sample(nowOverride)
         lastState.mode = baseMode
         lastState.sampleAt = now
         lastState.activeSegment = nil
-        appendSessionPoint(mapID, x, y, baseMode, true)
+        appendSessionPoint(mapID, x, y, baseMode, true, now, isDiscontinuous)
         return true
     end
 
@@ -717,6 +730,7 @@ function Trails.Sample(nowOverride)
     local distSq = dx * dx + dy * dy
 
     local worldSize = getMapWorldSize(mapID)
+    local yardValidated = worldSize ~= false
     local isTeleport = false
     local tooSmall = false
     if worldSize then
@@ -734,6 +748,7 @@ function Trails.Sample(nowOverride)
 
     -- Large jump or long pause -> break segment (teleport, hearth, loading screen)
     if dt > MAX_GAP_SECONDS or isTeleport then
+        sessionDiscontinuity = false
         lastState.x = x
         lastState.y = y
         lastState.gx = gx
@@ -741,7 +756,7 @@ function Trails.Sample(nowOverride)
         lastState.mode = baseMode
         lastState.sampleAt = now
         lastState.activeSegment = nil
-        appendSessionPoint(mapID, x, y, baseMode, true)
+        appendSessionPoint(mapID, x, y, baseMode, true, now, true)
         return true
     end
 
@@ -757,15 +772,16 @@ function Trails.Sample(nowOverride)
 
     -- Record quantized desire-path edge (ground vs. transit kept cleanly separate)
     if not startNewSeg and lastState.gx ~= nil and lastState.gy ~= nil and (gx ~= lastState.gx or gy ~= lastState.gy) then
-        recordDesireEdge(mapID, lastState.gx, lastState.gy, gx, gy, transitNow)
+        recordDesireEdge(mapID, lastState.gx, lastState.gy, gx, gy, transitNow, yardValidated)
     end
+    sessionDiscontinuity = false
     lastState.gx = gx
     lastState.gy = gy
     lastState.x = x
     lastState.y = y
     lastState.mode = mode
     lastState.sampleAt = now
-    appendSessionPoint(mapID, x, y, mode, startNewSeg)
+    appendSessionPoint(mapID, x, y, mode, startNewSeg, now, false)
 
     if ns.MapOverlay and ns.MapOverlay.Refresh then
         ns.MapOverlay.Refresh()
@@ -795,7 +811,14 @@ function Trails.ExportSessionSnapshot()
             local pts = {}
             for j = 1, #seg do
                 local p = seg[j]
-                pts[j] = { x = p.x, y = p.y, mode = p.mode, seq = p.seq }
+                pts[j] = {
+                    x = p.x,
+                    y = p.y,
+                    mode = p.mode,
+                    seq = p.seq,
+                    ts = p.ts,
+                    discontinuous = p.discontinuous,
+                }
             end
             list[i] = pts
         end
@@ -843,6 +866,8 @@ function Trails.ImportSessionSnapshot(snapshot)
                                     y = p.y,
                                     mode = p.mode or "foot",
                                     seq = seq,
+                                    ts = type(p.ts) == "number" and p.ts or nil,
+                                    discontinuous = p.discontinuous == true or nil,
                                 }
                                 ptCount = ptCount + 1
                             end

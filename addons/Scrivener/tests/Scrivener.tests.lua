@@ -1781,33 +1781,41 @@ return function(T)
                 ns.Store.GetSettings().mapTrailScope = "session"
                 ns.MapOverlay.Init()
 
-                -- Flying at 40 yds/sec inside 400yd Undercity = 0.10 normalized units/sec (> old 0.08 cap!)
+                -- Flying 120 yds over 3s inside 400yd Undercity = 0.30 normalized units (36 grid cells > fallback 28 cap)
+                -- still stays continuous AND records all rasterized flightTrails edges!
                 T.assertTrue(ns.Trails.Sample(100))
-                curX = 0.50
-                T.assertTrue(ns.Trails.Sample(101))
-                curX = 0.40
-                T.assertTrue(ns.Trails.Sample(102))
-
-                -- All 3 Undercity flight points stay in ONE continuous segment & record transit edges
-                local ucSegs = ns.Trails.GetSessionSegments(1458)
-                T.assertEqual(#ucSegs, 1)
-                T.assertEqual(#ucSegs[1], 3)
-                T.assertTrue(#ns.Trails.GetTransitEdges(1458, "character") > 0)
-
-                -- Cross border into Tirisfal Glades with only 1 point so far (adjacent on Eastern Kingdoms)
-                curMap, curX, curY = 1420, 0.45, 0.52
+                curX = 0.30
                 T.assertTrue(ns.Trails.Sample(103))
 
-                -- Refresh continent map: should render 2 Undercity segments + 1 cross-zone bridge segment = 3 lines!
+                local ucSegs = ns.Trails.GetSessionSegments(1458)
+                T.assertEqual(#ucSegs, 1)
+                T.assertEqual(#ucSegs[1], 2)
+                T.assertTrue(#ns.Trails.GetTransitEdges(1458, "character") >= 30)
+
+                -- Cross border into Tirisfal Glades 1s later with only 1 point so far -> bridges cleanly
+                curMap, curX, curY = 1420, 0.45, 0.52
+                T.assertTrue(ns.Trails.Sample(104))
+
                 ns.MapOverlay.Refresh()
-                local sessionShown = 0
-                for i = 1, #createdLines do
-                    local ln = createdLines[i]
-                    if ln.layer == "ARTWORK" and ln.shown then
-                        sessionShown = sessionShown + 1
+                local countSessionLines = function()
+                    local n = 0
+                    for i = 1, #createdLines do
+                        local ln = createdLines[i]
+                        if ln.layer == "ARTWORK" and ln.shown and math.abs(ln.y1 - ln.y2) < 20 then
+                            n = n + 1
+                        end
                     end
+                    return n
                 end
-                T.assertTrue(sessionShown >= 3)
+                local linesWithBridge = countSessionLines()
+                T.assertTrue(linesWithBridge >= 2)
+
+                -- Explicit BreakSegment (e.g. hearth / unavailable coords) back into Undercity must NOT bridge!
+                ns.Trails.BreakSegment()
+                curMap, curX, curY = 1458, 0.35, 0.50
+                T.assertTrue(ns.Trails.Sample(105))
+                ns.MapOverlay.Refresh()
+                T.assertEqual(countSessionLines(), linesWithBridge)
             end,
         },
     })
