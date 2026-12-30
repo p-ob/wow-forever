@@ -720,13 +720,25 @@ local function syncEnterBinding()
             bound[key] = true
             SetOverrideBindingClick(ui.enterBindingOwner, true, key, btnName, "LeftButton")
         end
-        bindKey("ENTER", "SquawkerChatEnterFocusBtn")
+        local function bindFallbackIfUnbound(key, expectedAction, btnName)
+            if bound[key] then
+                return
+            end
+            if type(GetBindingAction) == "function" then
+                local action = GetBindingAction(key)
+                if type(action) == "string" and action ~= "" and action ~= expectedAction then
+                    return
+                end
+            end
+            bindKey(key, btnName)
+        end
+        local k1, k2, s1, s2
         if GetBindingKey then
-            local k1, k2 = GetBindingKey("OPENCHAT")
+            k1, k2 = GetBindingKey("OPENCHAT")
             bindKey(k1, "SquawkerChatEnterFocusBtn")
             bindKey(k2, "SquawkerChatEnterFocusBtn")
 
-            local s1, s2 = GetBindingKey("OPENCHATSLASH")
+            s1, s2 = GetBindingKey("OPENCHATSLASH")
             bindKey(s1, "SquawkerChatSlashFocusBtn")
             bindKey(s2, "SquawkerChatSlashFocusBtn")
 
@@ -734,7 +746,12 @@ local function syncEnterBinding()
             bindKey(r1, "SquawkerChatReplyFocusBtn")
             bindKey(r2, "SquawkerChatReplyFocusBtn")
         end
-        bindKey("/", "SquawkerChatSlashFocusBtn")
+        if not k1 and not k2 then
+            bindFallbackIfUnbound("ENTER", "OPENCHAT", "SquawkerChatEnterFocusBtn")
+        end
+        if not s1 and not s2 then
+            bindFallbackIfUnbound("/", "OPENCHATSLASH", "SquawkerChatSlashFocusBtn")
+        end
     end
 end
 

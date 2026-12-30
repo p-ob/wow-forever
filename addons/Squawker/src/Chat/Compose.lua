@@ -1877,6 +1877,17 @@ local function sendFromComposeBox()
             end
             return true
         end
+        if Actions.IsProtectedSlashCommand then
+            local isProtected, slashCmd = Actions.IsProtectedSlashCommand(trimmed)
+            if isProtected then
+                state.whisperAutocomplete = nil
+                ui.composeInput:SetText("")
+                ui.composeInput:ClearFocus()
+                state.drafts[state.activeThreadId] = nil
+                Util.Print(string.format("%s is a protected command — run it from a macro or WoW's default chat box.", slashCmd or "That"))
+                return true
+            end
+        end
         if ChatFrame_OpenChat then
             state.whisperAutocomplete = nil
             ui.composeInput:SetText("")

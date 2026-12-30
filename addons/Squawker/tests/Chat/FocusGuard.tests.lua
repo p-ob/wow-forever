@@ -582,5 +582,47 @@ return function(T)
                 T.assertEqual(ChatUI.state.drafts["channel:General"], "i was", "saved thread draft preserves 'i was'")
             end,
         },
+        {
+            name = "OnCombatStarted releases focus on empty, idle, or worldOnly inputs while preserving active mid-sentence typing",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerChatUI()
+                ns.Store.Init()
+                local ChatUI = ns._ChatUI
+                local pane = CreateFrame("Frame", nil, UIParent)
+                ChatUI.BuildComposeBar(pane)
+                local compose = ChatUI.ui.composeInput
+
+                -- 1. Empty focused compose box releases focus immediately on combat start
+                compose:SetText("")
+                focusBox(compose)
+                ns.FocusGuard.OnCombatStarted()
+                T.assertFalse(compose:HasFocus(), "empty compose box loses focus when combat starts")
+
+                -- 2. Actively typing prose (< 1s ago) keeps focus when combat starts
+                compose:SetText("")
+                focusBox(compose)
+                typeNormally(compose, "inc left")
+                Mock.AdvanceTime(0.30, true)
+                ns.FocusGuard.OnCombatStarted()
+                T.assertTrue(compose:HasFocus(), "actively typing compose box keeps focus on combat start")
+                T.assertEqual(compose:GetText(), "inc left", "active draft preserved")
+
+                -- 3. Idle compose draft (>= 1s since last keystroke) releases focus on combat start and preserves draft
+                Mock.AdvanceTime(1.10, true)
+                ns.FocusGuard.OnCombatStarted()
+                T.assertFalse(compose:HasFocus(), "idle compose box releases focus on combat start")
+                T.assertEqual(compose:GetText(), "inc left", "idle draft text preserved after combat focus release")
+
+                -- 4. worldOnly search box releases focus on combat start while keeping its text
+                local searchBox = CreateFrame("EditBox", nil, UIParent)
+                ns.FocusGuard.Register(searchBox, { worldOnly = true })
+                searchBox:SetText("warrior")
+                searchBox:SetFocus()
+                ns.FocusGuard.OnCombatStarted()
+                T.assertFalse(searchBox:HasFocus(), "worldOnly search box releases focus on combat start")
+                T.assertEqual(searchBox:GetText(), "warrior", "search box text preserved")
+            end,
+        },
     })
 end

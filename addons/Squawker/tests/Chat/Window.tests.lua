@@ -532,5 +532,67 @@ return function(T)
                 _G.GetPhysicalScreenSize = nil
             end,
         },
+        {
+            name = "SyncEnterBinding respects rebound keys and MainWindow hides Esc proxy during combat",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerFull()
+                ns.Store.Init()
+                ns.UI.MainWindow.Init()
+                ns.UI.MainWindow.Show()
+
+                -- 1. MainWindow Esc proxy hides during combat even when AutoCollapseInCombat is disabled
+                ns.Store.SetAutoCollapseInCombat(false)
+                local escProxy = _G["SquawkerMainEscProxy"]
+                T.assertNotNil(escProxy, "Esc proxy exists")
+                T.assertTrue(escProxy:IsShown(), "Esc proxy shown out of combat while expanded")
+
+                ns.UI.MainWindow.OnCombatStarted()
+                T.assertFalse(ns.UI.MainWindow.IsCollapsed(), "window stays expanded when AutoCollapseInCombat is off")
+                T.assertFalse(escProxy:IsShown(), "Esc proxy hidden during combat so Escape clears target natively")
+
+                ns.UI.MainWindow.OnCombatEnded()
+                T.assertTrue(escProxy:IsShown(), "Esc proxy restored when combat ends")
+
+                -- 2. SyncEnterBinding does not force-override '/' when rebound to a combat action
+                local overrides = {}
+                _G.ClearOverrideBindings = function() overrides = {} end
+                _G.SetOverrideBindingClick = function(_, _, key, btnName)
+                    overrides[key] = btnName
+                end
+                _G.GetBindingKey = function(action)
+                    if action == "OPENCHAT" then return "ENTER" end
+                    if action == "OPENCHATSLASH" then return nil end
+                    if action == "REPLYMESSAGE" then return "R" end
+                    return nil
+                end
+                _G.GetBindingAction = function(key)
+                    if key == "/" then return "ACTIONBUTTON7" end
+                    return ""
+                end
+
+                ns.Store.SetChatCaptureEnter(true)
+                ns.UI.ChatWindow.SyncEnterBinding()
+                T.assertEqual(overrides["ENTER"], "SquawkerChatEnterFocusBtn", "binds OPENCHAT key")
+                T.assertEqual(overrides["R"], "SquawkerChatReplyFocusBtn", "binds REPLYMESSAGE key")
+                T.assertNil(overrides["/"], "does not override '/' when bound to a combat action")
+
+                -- 3. When OPENCHATSLASH is explicitly bound to ';', '/' is not also force-bound
+                _G.GetBindingKey = function(action)
+                    if action == "OPENCHAT" then return "ENTER" end
+                    if action == "OPENCHATSLASH" then return ";" end
+                    return nil
+                end
+                _G.GetBindingAction = function() return "" end
+                ns.UI.ChatWindow.SyncEnterBinding()
+                T.assertEqual(overrides[";"], "SquawkerChatSlashFocusBtn", "binds custom OPENCHATSLASH key")
+                T.assertNil(overrides["/"], "does not force-bind '/' when OPENCHATSLASH has an explicit binding")
+
+                _G.ClearOverrideBindings = nil
+                _G.SetOverrideBindingClick = nil
+                _G.GetBindingKey = nil
+                _G.GetBindingAction = nil
+            end,
+        },
     })
 end
