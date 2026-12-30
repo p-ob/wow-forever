@@ -559,6 +559,49 @@ local function resolveSlashHandler(slashCmd)
     return nil
 end
 
+---Returns true if `text` starts with a protected Blizzard SecureCmdList slash command
+---(e.g. `/cast`, `/use`, `/target`, `/focus`, `/cancelaura`) that cannot be safely
+---injected through Blizzard's chat EditBox from addon code.
+---@param text string
+---@return boolean isProtected, string? slashCmd
+function Actions.IsProtectedSlashCommand(text)
+    if type(text) ~= "string" then
+        return false, nil
+    end
+    local rawCmd = Util.Trim(text):match("^/(%S+)")
+    if not rawCmd then
+        return false, nil
+    end
+    local slashCmd = "/" .. rawCmd:lower()
+    local upper = slashCmd:upper()
+
+    local hashSecure = _G["hash_SecureCmdList"]
+    if type(hashSecure) == "table" and (type(hashSecure[upper]) == "function" or type(hashSecure[slashCmd]) == "function") then
+        return true, slashCmd
+    end
+
+    local secureList = _G["SecureCmdList"]
+    if type(secureList) == "table" then
+        for key, fn in pairs(secureList) do
+            if type(key) == "string" and type(fn) == "function" then
+                local i = 1
+                while true do
+                    local alias = _G["SLASH_" .. key .. i]
+                    if type(alias) ~= "string" or alias == "" then
+                        break
+                    end
+                    if alias:lower() == slashCmd then
+                        return true, slashCmd
+                    end
+                    i = i + 1
+                end
+            end
+        end
+    end
+
+    return false, slashCmd
+end
+
 ---Attempts to execute a safe, non-protected slash command natively from Squawker's
 ---compose input (called on Enter, which is a valid hardware event).
 ---Returns true if the command was handled natively, or false if it should be
@@ -841,7 +884,16 @@ function Actions.ExecuteSlashCommand(text)
     local handler = resolveSlashHandler(slashCmd)
     if handler then
         local editBox = DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.editBox or nil
-        pcall(handler, args, editBox)
+        local ok, err = pcall(handler, args, editBox)
+        if not ok then
+            local getErrHandler = _G["geterrorhandler"]
+            local errHandler = (type(getErrHandler) == "function") and getErrHandler() or nil
+            if type(errHandler) == "function" then
+                pcall(errHandler, err)
+            else
+                Util.Print(string.format("Slash command %s failed: %s", slashCmd, tostring(err)))
+            end
+        end
         return true
     end
 

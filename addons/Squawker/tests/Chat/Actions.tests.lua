@@ -493,17 +493,42 @@ return function(T)
                 T.assertEqual(sentBNet[1].accountID, 42, "forwarded fallback bnetAccountID")
                 T.assertEqual(#sentChat, 0, "did not send character whisper to pinned DM")
 
-                -- Throwing third-party SlashCmdList handler is safely caught by pcall
+                -- Throwing third-party SlashCmdList handler is safely caught and surfaced via geterrorhandler
+                local reportedErr = nil
+                local origGetErr = _G.geterrorhandler
+                _G.geterrorhandler = function()
+                    return function(err) reportedErr = tostring(err) end
+                end
                 _G.SlashCmdList = {
                     BROKEN = function() error("boom") end,
                 }
                 _G.SLASH_BROKEN1 = "/broken"
                 T.assertTrue(ns.Actions.ExecuteSlashCommand("/broken test"), "throwing slash handler caught cleanly")
+                T.assertContains(reportedErr or "", "boom", "error forwarded to geterrorhandler")
+
+                -- IsProtectedSlashCommand detects both hash_SecureCmdList and SecureCmdList aliases
+                _G.hash_SecureCmdList = { ["/CAST"] = function() end }
+                _G.SecureCmdList = { USE = function() end }
+                _G.SLASH_USE1 = "/use"
+                local p1, c1 = ns.Actions.IsProtectedSlashCommand("/cast Fireball")
+                T.assertTrue(p1, "detects /cast via hash_SecureCmdList")
+                T.assertEqual(c1, "/cast", "returns normalized /cast")
+                local p2, c2 = ns.Actions.IsProtectedSlashCommand("  /USE Hearthstone")
+                T.assertTrue(p2, "detects /use via SecureCmdList")
+                T.assertEqual(c2, "/use", "returns normalized /use")
+                local p3 = ns.Actions.IsProtectedSlashCommand("/broken test")
+                T.assertFalse(p3, "non-protected SlashCmdList command returns false")
+                local p4 = ns.Actions.IsProtectedSlashCommand("plain message")
+                T.assertFalse(p4, "plain text returns false")
 
                 ns.Actions.SendBNetWhisper = origSendBNet
+                _G.geterrorhandler = origGetErr
                 _G.ChatEdit_GetLastTellTarget = nil
                 _G.SlashCmdList = nil
                 _G.SLASH_BROKEN1 = nil
+                _G.hash_SecureCmdList = nil
+                _G.SecureCmdList = nil
+                _G.SLASH_USE1 = nil
             end,
         },
         {

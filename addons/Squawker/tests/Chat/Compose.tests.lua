@@ -915,5 +915,36 @@ return function(T)
                 _G.SlashCmdList["DANADDON"] = nil
             end,
         },
+        {
+            name = "Protected SecureCmdList commands are not injected into ChatFrame_OpenChat",
+            fn = function()
+                Mock.Reset()
+                local ns = Mock.LoadSquawkerFull()
+                ns.Store.Init()
+                ns.UI.MainWindow.Init()
+                ns.UI.MainWindow.Show()
+
+                local ChatUI = ns._ChatUI
+                local input = ChatUI.ui.composeInput
+                local onEnter = input:GetScript("OnEnterPressed")
+                local openChatCalls = 0
+                local printedMsgs = {}
+                Mock.Stub("ChatFrame_OpenChat", function() openChatCalls = openChatCalls + 1 end)
+                Mock.Stub("print", function(m) table.insert(printedMsgs, tostring(m)) end)
+                _G.hash_SecureCmdList = { ["/CAST"] = function() end }
+
+                ChatUI.state.activeThreadId = "channel:General"
+                input:SetText("/cast Fireball")
+                input:SetFocus()
+                onEnter(input)
+
+                T.assertEqual(openChatCalls, 0, "protected /cast does not hand off via ChatFrame_OpenChat")
+                T.assertEqual(input:GetText(), "", "compose input cleared after protected command notice")
+                T.assertFalse(input:HasFocus(), "compose focus released after protected command notice")
+                T.assertContains(printedMsgs[#printedMsgs] or "", "protected command", "prints clear protected command hint")
+
+                _G.hash_SecureCmdList = nil
+            end,
+        },
     })
 end

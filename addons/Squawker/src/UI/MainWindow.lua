@@ -72,11 +72,19 @@ local function anchorToBottomLeft()
     Widgets.AnchorToBottomLeft(ui.frame, Store.SaveChatWindowPosition)
 end
 
+---@return boolean
+local function isInCombat()
+    if state.inCombat then
+        return true
+    end
+    return (InCombatLockdown and InCombatLockdown()) and true or false
+end
+
 local function syncEscProxy()
     if not ui.escProxy then
         return
     end
-    local shouldShow = ui.frame and ui.frame:IsShown() and (not state.isCollapsed)
+    local shouldShow = ui.frame and ui.frame:IsShown() and (not state.isCollapsed) and (not isInCombat())
     state.syncingEscProxy = true
     ui.escProxy:SetShown(shouldShow and true or false)
     state.syncingEscProxy = false
@@ -196,14 +204,6 @@ local function notifyActivate(tab)
         state.tabLayoutVersion[tab] = state.layoutVersion
         mod.OnSizeChanged(state.expandedWidth, state.expandedHeight)
     end
-end
-
----@return boolean
-local function isInCombat()
-    if state.inCombat then
-        return true
-    end
-    return (InCombatLockdown and InCombatLockdown()) and true or false
 end
 
 local function syncResizeHandles()
@@ -626,6 +626,7 @@ function MainWindow.OnCombatStarted()
         end
     end
     syncResizeHandles()
+    syncEscProxy()
     if not (Store.GetAutoCollapseInCombat and Store.GetAutoCollapseInCombat()) then
         return
     end
@@ -645,6 +646,7 @@ function MainWindow.OnCombatEnded()
         end
     end
     syncResizeHandles()
+    syncEscProxy()
 end
 
 function MainWindow.ApplyLockState()

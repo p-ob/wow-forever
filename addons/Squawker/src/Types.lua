@@ -1272,6 +1272,7 @@
 ---@field HasPendingPacedSend fun(destKey: string): boolean
 ---@field EnqueuePacedChunks fun(destKey: string, chunks: string[], startIndex: integer, sendFn: fun(chunkText: string): boolean)
 ---@field BindDeferredSendContext fun(threadId?: string, prefix?: string, composeThreadId?: string)
+---@field IsProtectedSlashCommand fun(text: string): boolean, string?
 ---@field ExecuteSlashCommand fun(text: string): boolean, string?, SquawkerSlashSendMeta?
 ---@field SendWhisper fun(playerKey: string, player?: SquawkerPlayer, text: string): boolean, string?
 ---@field SendGroupChat fun(text: string, category?: integer): boolean, string?

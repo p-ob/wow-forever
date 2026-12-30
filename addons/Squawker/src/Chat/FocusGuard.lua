@@ -17,6 +17,7 @@ local STALE_HELD_KEY_SECONDS = 1.50
 local REPEAT_RUN_COUNT = 4
 local REPEAT_RUN_WINDOW_SECONDS = 1.20
 local MOVING_PROSE_GRACE_SECONDS = 0.75
+local COMBAT_IDLE_RELEASE_SECONDS = 1.00
 local BORDER_FLASH_SECONDS = 0.35
 
 local MOVEMENT_ACTIONS = {
@@ -709,14 +710,27 @@ function FocusGuard.OnPlayerStartedMoving()
     return releaseFocusedEntries(true)
 end
 
----Snapshots any focused compose draft cleanly when combat begins (`PLAYER_REGEN_DISABLED`).
+---Snapshots any focused compose draft cleanly when combat begins (`PLAYER_REGEN_DISABLED`),
+---and releases focus if the input is empty or idle so combat keybinds are not eaten by chat.
 function FocusGuard.OnCombatStarted()
+    local now = nowTime()
+    local enabled = FocusGuard.IsEnabled()
     for i = 1, #entries do
         local entry = entries[i]
-        if not entry.worldOnly and entry.editBox and entry.editBox.HasFocus and entry.editBox:HasFocus() then
-            commitIdleBurstIfDue(entry)
-            if not entry.burstActive then
-                commitCleanSnapshot(entry)
+        local eb = entry.editBox
+        if eb and eb.HasFocus and eb:HasFocus() then
+            if not entry.worldOnly then
+                commitIdleBurstIfDue(entry)
+                if not entry.burstActive then
+                    commitCleanSnapshot(entry)
+                end
+            end
+            if enabled then
+                local txt = (eb.GetText and eb:GetText()) or ""
+                local idleFor = (entry.lastInputAt > 0) and (now - entry.lastInputAt) or COMBAT_IDLE_RELEASE_SECONDS
+                if entry.worldOnly or txt == "" or idleFor >= COMBAT_IDLE_RELEASE_SECONDS then
+                    triggerRelease(entry, false, false)
+                end
             end
         end
     end
