@@ -13,6 +13,7 @@ local MAX_RENDER_CHEVRONS = 80
 local CHEVRON_SPACING_PX = 42
 local CHEVRON_ARM_LEN_PX = 5.5
 local CHEVRON_ANGLE_RAD = 2.55 -- ~146 deg back from forward vector (crisp '>' head)
+local MAX_CONTINENT_BRIDGE_DIST_SQ = 0.04 * 0.04
 
 local MODE_COLORS = {
     foot      = { 0.96, 0.86, 0.44, 0.90 },
@@ -1139,6 +1140,8 @@ function MapOverlay.Refresh()
             end
         elseif mapType == 2 then
             local allSess = ns.Trails.GetAllSessionSegments()
+            ---@type { x: number, y: number, mode: ScrivenerTravelMode, seq: integer, mapID: integer, segRef: table }[]
+            local projectedPts = {}
             for childID, segs in pairs(allSess) do
                 local rect = getProjectedRect(childID, mapID, rectCache)
                 if rect then
@@ -1146,29 +1149,54 @@ function MapOverlay.Refresh()
                     local ry = rect[4] - rect[3]
                     for s = 1, #segs do
                         local seg = segs[s]
-                        for p = 2, #seg do
-                            local a = seg[p - 1]
-                            local b = seg[p]
-                            local mode = b.mode or "foot"
-                            if showTransit or (mode ~= "taxi" and mode ~= "transport") then
-                                drawSegments[#drawSegments + 1] = {
-                                    x1 = rect[1] + a.x * rx,
-                                    y1 = rect[3] + a.y * ry,
-                                    x2 = rect[1] + b.x * rx,
-                                    y2 = rect[3] + b.y * ry,
-                                    mode = mode,
-                                    seq = b.seq or 0,
-                                }
-                            end
+                        for p = 1, #seg do
+                            local pt = seg[p]
+                            projectedPts[#projectedPts + 1] = {
+                                x = rect[1] + pt.x * rx,
+                                y = rect[3] + pt.y * ry,
+                                mode = pt.mode or "foot",
+                                seq = pt.seq or 0,
+                                mapID = childID,
+                                segRef = seg,
+                            }
                         end
                     end
                 end
             end
-            -- Sort by global recording sequence so the newest segments across all zones
-            -- are always preserved when the continent cap is reached.
-            table.sort(drawSegments, function(a, b)
+            -- Sort by global recording sequence so intra-zone segments stay ordered
+            -- and consecutive cross-zone transitions bridge seamlessly across zone borders.
+            table.sort(projectedPts, function(a, b)
                 return a.seq < b.seq
             end)
+            for p = 2, #projectedPts do
+                local a = projectedPts[p - 1]
+                local b = projectedPts[p]
+                local mode = b.mode or "foot"
+                if showTransit or (mode ~= "taxi" and mode ~= "transport") then
+                    local connect = (a.segRef == b.segRef)
+                    if not connect and a.mapID ~= b.mapID and b.seq == (a.seq + 1) then
+                        local aTransit = (a.mode == "taxi" or a.mode == "transport")
+                        local bTransit = (mode == "taxi" or mode == "transport")
+                        if aTransit == bTransit then
+                            local bdx = b.x - a.x
+                            local bdy = b.y - a.y
+                            if (bdx * bdx + bdy * bdy) <= MAX_CONTINENT_BRIDGE_DIST_SQ then
+                                connect = true
+                            end
+                        end
+                    end
+                    if connect then
+                        drawSegments[#drawSegments + 1] = {
+                            x1 = a.x,
+                            y1 = a.y,
+                            x2 = b.x,
+                            y2 = b.y,
+                            mode = mode,
+                            seq = b.seq,
+                        }
+                    end
+                end
+            end
         end
 
         local startIdx = 1

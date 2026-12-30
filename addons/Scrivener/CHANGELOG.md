@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **City Flight Path Gaps & Cross-Zone Continent Bridging:** Switched trail step thresholds to real world yards (`C_Map.GetMapWorldSize`) so fast flight paths leaving small city maps (Undercity, Stormwind, Ironforge, Orgrimmar) no longer trigger false teleport breaks, and bridged consecutive cross-zone session points on Continent maps for unbroken border transitions.
 - **World Map Zone Transition Smoothness:** Eliminated trail redraw jitter on zone transitions and map zooms by immediately hiding stale lines on `OnMapChanged`, coalescing burst canvas/map-change refreshes into a single redraw, updating line thicknesses in place during `OnCanvasScaleChanged`, and avoiding unnecessary trail breaks on same-map subzone changes.
 - **Deeds & Milestones (#529):** Added 52 tiered achievements across 13 career lines (Bronze, Silver, Gold, and Mythic wax seals) covering movement, combat, survival, economy, quests, fishing, and crafting, with a dedicated **Deeds** tab, next-tier progress bars, hover unlock dates, automatic Chronicle entries, silent first-run/seeded catch-up, and toggleable unlock toast banners (`/scriv toasts`).
 - **The Chronicle Tab & `/scriv note`:** Added an auto-recorded adventure timeline capturing level-ups, boss kills, Rare/Epic/Legendary loot, dungeon entries, close calls, and deaths (plus a **+ Pen Note** dialog and `/scriv note <text>` command for custom entries across Session, Character, and Account scopes).

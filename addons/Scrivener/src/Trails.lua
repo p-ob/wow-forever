@@ -12,8 +12,13 @@ local EDGE_SHIFT = 16384 -- 128 * 128
 
 local MIN_STEP_DIST_SQ = 0.0045 * 0.0045
 local MAX_STEP_DIST_SQ = 0.08 * 0.08
+local MAX_TAXI_STEP_DIST_SQ = 0.22 * 0.22
+local MIN_STEP_YARDS = 8
+local MAX_GROUND_STEP_YARDS = 140
+local MAX_TAXI_STEP_YARDS = 220
 local MAX_GAP_SECONDS = 15
-local MAX_GRID_STEP = 8
+local MAX_GRID_STEP = 16
+local MAX_GRID_STEP_TRANSIT = 28
 local MAX_SESSION_POINTS_PER_MAP = 800
 local MAX_DESIRE_EDGES_PER_MAP = 1500
 local PRUNE_TARGET_EDGES = 1350
@@ -117,6 +122,8 @@ local lastKnownPos = {
 }
 
 local suppressVoyageUntil = 0
+---@type table<integer, number[]|false>
+local mapWorldSizeCache = {}
 
 ---@param fn any
 ---@param ... any
@@ -358,6 +365,30 @@ local function pruneEdgesIfNeeded(mapEdges)
 end
 
 ---@param mapID integer
+---@return number[]|false
+local function getMapWorldSize(mapID)
+    local cached = mapWorldSizeCache[mapID]
+    if cached ~= nil then
+        return cached
+    end
+    if C_Map and type(C_Map.GetMapWorldSize) == "function" then
+        local ok, w, h
+        if POBCore and POBCore.Safe and POBCore.Safe.TryCall then
+            ok, w, h = POBCore.Safe.TryCall(C_Map.GetMapWorldSize, mapID)
+        else
+            ok, w, h = pcall(C_Map.GetMapWorldSize, mapID)
+        end
+        if ok and type(w) == "number" and type(h) == "number" and w > 0 and h > 0 then
+            local size = { w, h }
+            mapWorldSizeCache[mapID] = size
+            return size
+        end
+    end
+    mapWorldSizeCache[mapID] = false
+    return false
+end
+
+---@param mapID integer
 ---@param gx1 integer
 ---@param gy1 integer
 ---@param gx2 integer
@@ -370,7 +401,8 @@ local function recordDesireEdge(mapID, gx1, gy1, gx2, gy2, isTransit)
     local dx = gx2 - gx1
     local dy = gy2 - gy1
     local manhattan = math.abs(dx) + math.abs(dy)
-    if manhattan > MAX_GRID_STEP then
+    local maxGridStep = isTransit and MAX_GRID_STEP_TRANSIT or MAX_GRID_STEP
+    if manhattan > maxGridStep then
         return
     end
     local profile = ns.Store.GetCharacterProfile()
@@ -558,6 +590,7 @@ function Trails.Init()
     lastKnownPos.y = nil
     lastKnownPos.sampleAt = nil
     suppressVoyageUntil = 0
+    mapWorldSizeCache = {}
 end
 
 ---@param nowOverride? number
@@ -683,8 +716,24 @@ function Trails.Sample(nowOverride)
     local dy = y - lastState.y
     local distSq = dx * dx + dy * dy
 
+    local worldSize = getMapWorldSize(mapID)
+    local isTeleport = false
+    local tooSmall = false
+    if worldSize then
+        local ydX = dx * worldSize[1]
+        local ydY = dy * worldSize[2]
+        local yards = math.sqrt(ydX * ydX + ydY * ydY)
+        local maxYards = (baseMode == "taxi") and MAX_TAXI_STEP_YARDS or MAX_GROUND_STEP_YARDS
+        isTeleport = yards > maxYards
+        tooSmall = yards < MIN_STEP_YARDS
+    else
+        local maxDistSq = (baseMode == "taxi") and MAX_TAXI_STEP_DIST_SQ or MAX_STEP_DIST_SQ
+        isTeleport = distSq > maxDistSq
+        tooSmall = distSq < MIN_STEP_DIST_SQ
+    end
+
     -- Large jump or long pause -> break segment (teleport, hearth, loading screen)
-    if dt > MAX_GAP_SECONDS or distSq > MAX_STEP_DIST_SQ then
+    if dt > MAX_GAP_SECONDS or isTeleport then
         lastState.x = x
         lastState.y = y
         lastState.gx = gx
@@ -696,7 +745,7 @@ function Trails.Sample(nowOverride)
         return true
     end
 
-    if distSq < MIN_STEP_DIST_SQ then
+    if tooSmall then
         lastState.sampleAt = now
         return false
     end

@@ -1712,5 +1712,103 @@ return function(T)
                 T.assertTrue(createdLines[1].shown)
             end,
         },
+        {
+            name = "records fast city flight paths using world yards and bridges adjacent zones on continent maps",
+            fn = function()
+                local ns = loadScrivener()
+                ns.Trails.Init()
+
+                -- Undercity (1458, small 400x400 city) -> Tirisfal Glades (1420, 3000x2000 zone) on Eastern Kingdoms (1415)
+                local curMap, curX, curY = 1458, 0.60, 0.50
+                local createdLines = {}
+                local canvas = {
+                    GetWidth = function() return 1000 end,
+                    GetHeight = function() return 600 end,
+                    GetFrameLevel = function() return 10 end,
+                }
+                local origCreateFrame = _G.CreateFrame
+                _G.CreateFrame = function(frameType, name, parent)
+                    local f = origCreateFrame(frameType, name, parent)
+                    f.CreateLine = function(_, _, layer)
+                        local line = {
+                            layer = layer,
+                            shown = false,
+                            thickness = 1,
+                            SetThickness = function(self, t) self.thickness = t end,
+                            SetColorTexture = function(self, r, g, b, a) self.color = { r, g, b, a } end,
+                            SetStartPoint = function(self, _, _, x, y) self.x1, self.y1 = x, y end,
+                            SetEndPoint = function(self, _, _, x, y) self.x2, self.y2 = x, y end,
+                            Show = function(self) self.shown = true end,
+                            Hide = function(self) self.shown = false end,
+                        }
+                        createdLines[#createdLines + 1] = line
+                        return line
+                    end
+                    return f
+                end
+
+                _G.UnitOnTaxi = function() return true end
+                _G.C_Map = {
+                    GetBestMapForUnit = function() return curMap end,
+                    GetPlayerMapPosition = function()
+                        return { GetXY = function() return curX, curY end }
+                    end,
+                    GetMapWorldSize = function(id)
+                        if id == 1458 then return 400, 400 end
+                        if id == 1420 then return 3000, 2000 end
+                        return 0, 0
+                    end,
+                    GetMapInfo = function(id)
+                        return { mapID = id, mapType = (id == 1415) and 2 or 3, name = "Map " .. tostring(id) }
+                    end,
+                    GetMapRectOnMap = function(childID, parentID)
+                        if parentID ~= 1415 then return nil end
+                        if childID == 1458 then return 0.50, 0.52, 0.30, 0.32 end
+                        if childID == 1420 then return 0.44, 0.58, 0.24, 0.38 end
+                        return nil
+                    end,
+                }
+                _G.WorldMapFrame = {
+                    shown = true,
+                    IsShown = function(self) return self.shown end,
+                    GetMapID = function() return 1415 end,
+                    GetCanvas = function() return canvas end,
+                    GetFrameLevel = function() return 10 end,
+                    ScrollContainer = { GetCanvasScale = function() return 1 end },
+                    AddDataProvider = function() end,
+                }
+
+                ns.Store.GetSettings().mapTrailScope = "session"
+                ns.MapOverlay.Init()
+
+                -- Flying at 40 yds/sec inside 400yd Undercity = 0.10 normalized units/sec (> old 0.08 cap!)
+                T.assertTrue(ns.Trails.Sample(100))
+                curX = 0.50
+                T.assertTrue(ns.Trails.Sample(101))
+                curX = 0.40
+                T.assertTrue(ns.Trails.Sample(102))
+
+                -- All 3 Undercity flight points stay in ONE continuous segment & record transit edges
+                local ucSegs = ns.Trails.GetSessionSegments(1458)
+                T.assertEqual(#ucSegs, 1)
+                T.assertEqual(#ucSegs[1], 3)
+                T.assertTrue(#ns.Trails.GetTransitEdges(1458, "character") > 0)
+
+                -- Cross border into Tirisfal Glades with only 1 point so far (adjacent on Eastern Kingdoms)
+                curMap, curX, curY = 1420, 0.45, 0.52
+                T.assertTrue(ns.Trails.Sample(103))
+
+                -- Refresh continent map: should render 2 Undercity segments + 1 cross-zone bridge segment = 3 lines!
+                ns.MapOverlay.Refresh()
+                local sessionShown = 0
+                for i = 1, #createdLines do
+                    local ln = createdLines[i]
+                    if ln.layer == "ARTWORK" and ln.shown then
+                        sessionShown = sessionShown + 1
+                    end
+                end
+                T.assertTrue(sessionShown >= 3)
+            end,
+        },
     })
 end
