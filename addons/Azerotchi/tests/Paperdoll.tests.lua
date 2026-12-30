@@ -288,5 +288,31 @@ return function(T)
                 end
             end,
         },
+        {
+            name = "Legacy neckwear fallback does not inherit tall-head species headwear offsets",
+            fn = function()
+                local ns = loadAzerotchi({ now = 30500 })
+                local P = ns.Paperdoll
+                local savedRig = ns.Assets.STORYBOOK_RIGS.murloc
+                local savedGetAnchor = ns.Assets.GetWornHeadAnchor
+                local seenSpecies = nil
+                ns.Assets.STORYBOOK_RIGS.murloc = nil
+                ns.Assets.GetWornHeadAnchor = function(stage, animRow, species)
+                    seenSpecies = species
+                    return savedGetAnchor(stage, animRow, species)
+                end
+                local ok, err = pcall(function()
+                    local scarf = ns.Milestones.GetCosmeticDef("tavern_scarf")
+                    local placed = P.PlaceCosmetic(scarf, "murloc", "adult", "idle", 1, false, false, {})
+                    T.assertEqual(placed.mode, "legacy", "unrigged species uses legacy mode")
+                    T.assertEqual(seenSpecies, nil, "neck socket passes nil species to GetWornHeadAnchor")
+                end)
+                ns.Assets.STORYBOOK_RIGS.murloc = savedRig
+                ns.Assets.GetWornHeadAnchor = savedGetAnchor
+                if not ok then
+                    error(err)
+                end
+            end,
+        },
     })
 end

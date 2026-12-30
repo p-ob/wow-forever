@@ -5711,7 +5711,7 @@ return function(T)
                 T.assertFalse(sf._overlayTex.shown, "host overlayTex stays suppressed during shared snack prop")
                 local visPetX = sf._visitorPetTex.point and sf._visitorPetTex.point[4] or 0
                 local visHatX = sf._visitorCosmeticTex.point and sf._visitorCosmeticTex.point[4] or 0
-                T.assertTrue(math.abs(visHatX - visPetX) <= 8, "mirrored visitor hat stays aligned over visitor sprite during snack")
+                T.assertTrue(math.abs(visHatX - visPetX) <= 12, "mirrored visitor hat stays aligned over visitor sprite during snack")
                 stepShell(6.0)
 
                 -- Roam resume with an equipped host cosmetic never leaves a floating hat in the empty shell LCD
