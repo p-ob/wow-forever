@@ -1216,12 +1216,28 @@ local function finishShellTooltip(anchorFrame)
     else
         local spaceLeft = leftX + sidePad
         local spaceRight = uiW - (rightX - sidePad)
-        if spaceLeft >= spaceRight then
+        local neededW = tipW + GAP + EDGE_PAD
+        if spaceLeft >= neededW and (spaceLeft >= spaceRight or spaceRight < neededW) then
             local xOff = (sidePad - GAP) / tipScaleRatio
             GameTooltip:SetPoint("RIGHT", anchorFrame, "LEFT", math.floor(xOff + 0.5), clampVerticalOffset())
-        else
+        elseif spaceRight >= neededW then
             local xOff = (-sidePad + GAP) / tipScaleRatio
             GameTooltip:SetPoint("LEFT", anchorFrame, "RIGHT", math.floor(xOff + 0.5), clampVerticalOffset())
+        else
+            -- Neither vertical nor horizontal side has enough room to clear the frame:
+            -- clamp explicitly inside UIParent bounds on the side with more space so text is never clipped.
+            local maxX = math.max(EDGE_PAD, uiW - tipW - EDGE_PAD)
+            local maxY = math.max(EDGE_PAD, uiH - tipH - EDGE_PAD)
+            local targetX = (spaceLeft >= spaceRight) and EDGE_PAD or maxX
+            local desiredY = ((topY + bottomY) * 0.5) - (tipH * 0.5)
+            local targetY = math.min(maxY, math.max(EDGE_PAD, desiredY))
+            GameTooltip:SetPoint(
+                "BOTTOMLEFT",
+                UIParent,
+                "BOTTOMLEFT",
+                math.floor((targetX / tipScaleRatio) + 0.5),
+                math.floor((targetY / tipScaleRatio) + 0.5)
+            )
         end
     end
 end

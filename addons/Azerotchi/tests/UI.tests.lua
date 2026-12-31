@@ -1888,8 +1888,23 @@ return function(T)
                 T.assertEqual(tipPoint.relPoint, "RIGHT", "anchored to shellFrame RIGHT")
                 T.assertEqual(tipPoint.x, -32, "tucks into shell right transparent margin (-36 + 4)")
 
+                -- 6b. Cramped viewport where neither vertical nor side placement fits -> clamps inside UIParent
+                uiW, uiH = 600, 320
+                setRect(shellFrame, 172, 32, 256, 1.0) -- spaceLeft = 208, spaceRight = 208, neededW = 276
+                shellFrame.scripts.OnEnter(shellFrame)
+                T.assertEqual(tipPoint.point, "BOTTOMLEFT", "uses screen-bounded fallback when neither side fits")
+                T.assertEqual(tipPoint.relTo, _G.UIParent, "anchored to UIParent when cramped")
+                T.assertEqual(tipPoint.x, 12, "clamped inside left edge (EDGE_PAD)")
+                T.assertTrue(tipPoint.y >= 12 and (tipPoint.y + tipH) <= (uiH - 12), "clamped vertically inside viewport")
+
+                setRect(shellFrame, 140, 32, 256, 1.0) -- spaceLeft = 176 < spaceRight = 240 < 276 -> right edge clamp
+                shellFrame.scripts.OnEnter(shellFrame)
+                T.assertEqual(tipPoint.point, "BOTTOMLEFT", "uses screen-bounded fallback on right-leaning cramped viewport")
+                T.assertEqual(tipPoint.relTo, _G.UIParent, "anchored to UIParent on right-leaning cramped viewport")
+                T.assertEqual(tipPoint.x, uiW - tipW - 12, "clamped inside right edge without overflowing")
+
                 -- 7. Minimized badge near top edge flips cleanly below without shell padding
-                uiH = 1080
+                uiW, uiH = 1920, 1080
                 setRect(badgeFrame, 800, 1020, 164, 1.0) -- top = 1054, spaceAbove = 26
                 badgeFrame.scripts.OnEnter(badgeFrame)
                 T.assertEqual(tipOwner, badgeFrame, "owner is badgeFrame")
