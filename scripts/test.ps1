@@ -277,9 +277,24 @@ if (-not $luaExe) {
     exit 1
 }
 
-# Discover addon source files and test suites per bucket (libs + each addon) so each
+# Discover addon source files and test suites per bucket (scripts + libs + each addon) so each
 # bucket runs in its own isolated Lua 5.1 subprocess in parallel.
 $buckets = @()
+
+$scriptsTestsRoot = Join-Path $PSScriptRoot "tests"
+if ($requestedAddons.Count -eq 0 -and (Test-Path $scriptsTestsRoot)) {
+    $scriptTests = @()
+    foreach ($f in @(Get-ChildItem $scriptsTestsRoot -Recurse -Filter "*.tests.lua" | Sort-Object FullName)) {
+        $scriptTests += Get-RelativePath $f.FullName
+    }
+    if ($scriptTests.Count -gt 0) {
+        $buckets += [pscustomobject]@{
+            Name         = "scripts"
+            CompileFiles = @()
+            TestFiles    = $scriptTests
+        }
+    }
+}
 
 if (Test-Path $libsRoot) {
     $libCompile = @()

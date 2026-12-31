@@ -356,13 +356,5 @@ return function(T)
                 if not ok then error(err, 0) end
             end,
         },
-        {
-            name = "runner isolation sentinel (intentionally leaks _G and package.loaded for sibling file check)",
-            fn = function()
-                _G.__POB_RUNNER_ISOLATION_SENTINEL = "leaked_from_POBCore"
-                package.loaded["__pob_runner_isolation_mod"] = { leaked = true }
-                T.assertEqual(_G.__POB_RUNNER_ISOLATION_SENTINEL, "leaked_from_POBCore", "sentinel set in POBCore")
-            end,
-        },
     })
 end
