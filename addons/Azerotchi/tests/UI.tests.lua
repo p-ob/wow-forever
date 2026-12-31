@@ -1780,6 +1780,137 @@ return function(T)
                 T.assertTrue(ns.Sound.PlayVoice("grumpy", { pet = pet, paired = true, now = 500.5 }), "paired grumpy voice bypasses global 1.5s throttle")
             end,
         },
+        {
+            name = "ShellUI smart tooltip positioning avoids screen edges and shell overlap",
+            fn = function()
+                local ns, env = loadAzerotchi({ now = 45000 })
+                local pet = ns.Store.AdoptEgg("gryphon", "Sir Poopsalot", 45000)
+                pet.stage = "baby"
+                ns.Store.SetActivePet(pet.id)
+                ns.ShellUI.Init()
+                ns.ShellUI.Show()
+
+                local shellFrame = env.frames.AzerotchiShellFrame
+                local badgeFrame = env.frames.AzerotchiBadgeFrame
+                T.assertNotNil(shellFrame, "shellFrame exists")
+                T.assertNotNil(badgeFrame, "badgeFrame exists")
+
+                local uiW, uiH = 1920, 1080
+                _G.UIParent.GetWidth = function() return uiW end
+                _G.UIParent.GetHeight = function() return uiH end
+                _G.UIParent.GetEffectiveScale = function() return 1.0 end
+
+                local tipOwner, tipAnchor, tipPoint = nil, nil, nil
+                local tipW, tipH = 260, 150
+                local origTooltip = _G.GameTooltip
+                _G.GameTooltip = {
+                    SetOwner = function(_, owner, anchor)
+                        tipOwner = owner
+                        tipAnchor = anchor
+                    end,
+                    IsOwned = function(_, owner) return tipOwner == owner end,
+                    SetText = function() end,
+                    AddLine = function() end,
+                    Show = function() end,
+                    Hide = function() end,
+                    GetWidth = function() return tipW end,
+                    GetHeight = function() return tipH end,
+                    GetEffectiveScale = function() return 1.0 end,
+                    ClearAllPoints = function() tipPoint = nil end,
+                    SetPoint = function(_, point, relTo, relPoint, x, y)
+                        tipPoint = { point = point, relTo = relTo, relPoint = relPoint, x = x, y = y }
+                    end,
+                }
+
+                local function setRect(frame, left, bottom, size, scale)
+                    scale = scale or 1.0
+                    local w = size
+                    local h = (frame == badgeFrame) and 34 or size
+                    frame.GetLeft = function() return left end
+                    frame.GetRight = function() return left + w end
+                    frame.GetBottom = function() return bottom end
+                    frame.GetTop = function() return bottom + h end
+                    frame.GetEffectiveScale = function() return scale end
+                end
+
+                -- 1. Plenty of space above shell -> places cleanly above
+                setRect(shellFrame, 800, 400, 256, 1.0)
+                shellFrame.scripts.OnEnter(shellFrame)
+                T.assertEqual(tipOwner, shellFrame, "owner is shellFrame")
+                T.assertEqual(tipAnchor, "ANCHOR_NONE", "uses ANCHOR_NONE for custom placement")
+                T.assertNotNil(tipPoint, "SetPoint was called")
+                T.assertEqual(tipPoint.point, "BOTTOM", "tooltip BOTTOM anchored when room above")
+                T.assertEqual(tipPoint.relTo, shellFrame, "anchored relative to shellFrame")
+                T.assertEqual(tipPoint.relPoint, "TOP", "anchored to shellFrame TOP")
+                T.assertEqual(tipPoint.x, 0, "centered horizontally when away from side edges")
+                T.assertEqual(tipPoint.y, 4, "4px gap above shell")
+
+                -- 2. Shell near top of screen (like buff bar area) -> flips below shell
+                setRect(shellFrame, 1200, 740, 256, 1.0) -- top = 996, spaceAbove = 84 < 166
+                shellFrame.scripts.OnEnter(shellFrame)
+                T.assertEqual(tipPoint.point, "TOP", "flips to TOP->BOTTOM when near top edge")
+                T.assertEqual(tipPoint.relPoint, "BOTTOM", "anchored below shellFrame")
+                T.assertEqual(tipPoint.x, 0, "no horizontal shift needed away from right edge")
+                T.assertEqual(tipPoint.y, 10, "tucks into shell bottom transparent margin (14 - 4)")
+
+                -- 3. Shell near top-right corner -> flips below AND clamps left inside right edge
+                setRect(shellFrame, 1700, 780, 256, 1.0) -- centerX = 1828, halfW = 130 -> 1958 > 1908
+                shellFrame.scripts.OnEnter(shellFrame)
+                T.assertEqual(tipPoint.point, "TOP", "flips below in top-right corner")
+                T.assertEqual(tipPoint.relPoint, "BOTTOM", "anchored to shellFrame BOTTOM")
+                T.assertTrue(tipPoint.x < 0, "shifts tooltip left to stay inside right screen edge")
+
+                -- 4. Shell near top-left corner -> flips below AND clamps right inside left edge
+                setRect(shellFrame, -20, 780, 256, 1.0) -- centerX = 108, halfW = 130 -> -22 < 12
+                shellFrame.scripts.OnEnter(shellFrame)
+                T.assertEqual(tipPoint.point, "TOP", "flips below in top-left corner")
+                T.assertTrue(tipPoint.x > 0, "shifts tooltip right to stay inside left screen edge")
+
+                -- 5. Scaled shell (1.5x) near top edge -> converts effective scale properly
+                -- Local top = 660 -> UIParent top = 990 (spaceAbove = 90 < 166)
+                setRect(shellFrame, 600, 404, 256, 1.5)
+                shellFrame.scripts.OnEnter(shellFrame)
+                T.assertEqual(tipPoint.point, "TOP", "scaled shell near top flips below")
+                T.assertEqual(tipPoint.relPoint, "BOTTOM", "anchored below scaled shell")
+                T.assertEqual(tipPoint.y, 17, "bottom margin scales with shellScale (14*1.5 - 4 = 17)")
+
+                -- 6. Very short viewport where neither above nor below fits -> falls back to side
+                uiH = 320
+                setRect(shellFrame, 1200, 32, 256, 1.0) -- spaceAbove = 32, spaceBelow = 46 -> left has more room
+                shellFrame.scripts.OnEnter(shellFrame)
+                T.assertEqual(tipPoint.point, "RIGHT", "falls back to left side when more room on left")
+                T.assertEqual(tipPoint.relPoint, "LEFT", "anchored to shellFrame LEFT")
+                T.assertEqual(tipPoint.x, 32, "tucks into shell left transparent margin (36 - 4)")
+
+                setRect(shellFrame, 80, 32, 256, 1.0) -- right has more room
+                shellFrame.scripts.OnEnter(shellFrame)
+                T.assertEqual(tipPoint.point, "LEFT", "falls back to right side when more room on right")
+                T.assertEqual(tipPoint.relPoint, "RIGHT", "anchored to shellFrame RIGHT")
+                T.assertEqual(tipPoint.x, -32, "tucks into shell right transparent margin (-36 + 4)")
+
+                -- 7. Minimized badge near top edge flips cleanly below without shell padding
+                uiH = 1080
+                setRect(badgeFrame, 800, 1020, 164, 1.0) -- top = 1054, spaceAbove = 26
+                badgeFrame.scripts.OnEnter(badgeFrame)
+                T.assertEqual(tipOwner, badgeFrame, "owner is badgeFrame")
+                T.assertEqual(tipPoint.point, "TOP", "badge tooltip flips below near top edge")
+                T.assertEqual(tipPoint.relTo, badgeFrame, "anchored to badgeFrame")
+                T.assertEqual(tipPoint.relPoint, "BOTTOM", "anchored to badgeFrame BOTTOM")
+                T.assertEqual(tipPoint.y, -4, "badge uses 0 transparent padding (-4 gap)")
+
+                -- 8. Child care button anchors relative to shellFrame while keeping button as owner
+                setRect(shellFrame, 1200, 740, 256, 1.0)
+                local careBtn = shellFrame._careButtons and shellFrame._careButtons[1]
+                if careBtn and careBtn.scripts and careBtn.scripts.OnEnter then
+                    careBtn.scripts.OnEnter(careBtn)
+                    T.assertEqual(tipOwner, careBtn, "care button stays tooltip owner for IsOwned")
+                    T.assertEqual(tipPoint.relTo, shellFrame, "care button tooltip anchors clear of shellFrame")
+                    T.assertEqual(tipPoint.point, "TOP", "care button tooltip flips below when shell is near top")
+                end
+
+                _G.GameTooltip = origTooltip
+            end,
+        },
     })
 
 end
