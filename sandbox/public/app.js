@@ -11,7 +11,8 @@ const QUICK_COMMANDS = {
         "/tchi list",
     ],
     Squawker: ["/squawk", "/squawk settings", "/squawk help"],
-    Harvester: ["/hv", "/hv help"],
+    Dowser: ["/dw", "/dw help"],
+    Annalist: ["/annal", "/annal help"],
     Commander: ["/cmd", "/cmd help"],
     Banker: ["/banker", "/banker help"],
 };

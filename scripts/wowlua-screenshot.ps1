@@ -7,7 +7,7 @@
     without FrameXML), runs a `.test.wowlua` scene script via `wowlua screenshot`, writes the PNG
     to `-Output`, and cleans up %TEMP% so the repo working tree stays completely clean.
 .PARAMETER Addon
-    Addon folder name under `addons/` (e.g. Harvester, Squawker, Commander, Banker).
+    Addon folder name under `addons/` (e.g. Dowser, Squawker, Commander, Banker).
 .PARAMETER Script
     Path to a `.test.wowlua` script that sets up the UI state to capture.
 .PARAMETER Output
@@ -15,7 +15,7 @@
 .PARAMETER Test
     Optional `@test("...")` name filter when the script defines multiple scenes.
 .PARAMETER Frame
-    Optional global frame name (e.g. `HarvesterVisionCallout`) to crop the screenshot to that frame.
+    Optional global frame name (e.g. `DowserVisionCallout`) to crop the screenshot to that frame.
 .PARAMETER Scale
     UI render scale multiplier (default: 2).
 .PARAMETER World
@@ -23,7 +23,7 @@
 .PARAMETER WowluaPath
     Explicit path to `wowlua.exe`. Defaults to `$env:WOWLUA_PATH`, PATH, `tools/wowlua/`, or standard install locations.
 .EXAMPLE
-    .\scripts\wowlua-screenshot.ps1 -Addon Harvester -Script .\scene.test.wowlua -Frame HarvesterVisionCallout -Output .\preview.png
+    .\scripts\wowlua-screenshot.ps1 -Addon Dowser -Script .\scene.test.wowlua -Frame DowserVisionCallout -Output .\preview.png
 #>
 [CmdletBinding()]
 param(

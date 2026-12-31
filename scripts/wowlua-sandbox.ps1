@@ -9,7 +9,7 @@
 
     Automatically runs `npm install` inside `sandbox/` on first run if `@wowlua/web` is not installed.
 .PARAMETER Addon
-    Optional addon name to pre-select in the sandbox (e.g. Azerotchi, Squawker, Harvester).
+    Optional addon name to pre-select in the sandbox (e.g. Azerotchi, Squawker, Dowser).
 .PARAMETER Port
     Local TCP port for the sandbox server (default: 4173).
 .PARAMETER NoOpen

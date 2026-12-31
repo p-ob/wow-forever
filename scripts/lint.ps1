@@ -8,7 +8,7 @@
 .EXAMPLE
     .\scripts\lint.ps1
     .\scripts\lint.ps1 -Addon Banker
-    .\scripts\lint.ps1 -Addon Banker,Harvester
+    .\scripts\lint.ps1 -Addon Banker,Dowser
     .\scripts\lint.ps1 -LuaLSPath /tmp/luals/bin/lua-language-server -WowApiDir /tmp/wow-api/Annotations/Core
 #>
 [CmdletBinding()]

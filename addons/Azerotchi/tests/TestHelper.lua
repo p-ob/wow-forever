@@ -20,6 +20,13 @@ local function loadAzerotchi(opts)
     _G.GetTime = function()
         return now
     end
+    _G.time = function()
+        return now
+    end
+    _G.GetZoneText = nil
+    _G.GetRealZoneText = nil
+    _G.C_Map = nil
+    _G.UnitLevel = nil
     _G.UnitName = function()
         return opts.playerName or "Aeloria"
     end
