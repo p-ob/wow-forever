@@ -346,7 +346,7 @@ foreach ($addonDirObj in $addonDirs) {
     }
 }
 
-function Format-WindowsArg {
+function Format-ProcessArg {
     param([string]$Value)
     if ($Value -match '[\s"]') {
         return '"' + ($Value -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"'
@@ -383,12 +383,8 @@ try {
             $procArgs += "test=$t"
         }
 
-        if ($PSVersionTable.PSVersion.Major -lt 6) {
-            $argPayload = ($procArgs | ForEach-Object { Format-WindowsArg $_ }) -join " "
-            $proc = Start-Process -FilePath $luaExe -ArgumentList $argPayload -WorkingDirectory $repoRoot -NoNewWindow -PassThru -RedirectStandardOutput $outFile -RedirectStandardError $errFile
-        } else {
-            $proc = Start-Process -FilePath $luaExe -ArgumentList $procArgs -WorkingDirectory $repoRoot -NoNewWindow -PassThru -RedirectStandardOutput $outFile -RedirectStandardError $errFile
-        }
+        $argPayload = ($procArgs | ForEach-Object { Format-ProcessArg $_ }) -join " "
+        $proc = Start-Process -FilePath $luaExe -ArgumentList $argPayload -WorkingDirectory $repoRoot -NoNewWindow -PassThru -RedirectStandardOutput $outFile -RedirectStandardError $errFile
         # Cache Handle before WaitForExit so ExitCode is always populated on Windows PowerShell 5.1.
         $null = $proc.Handle
 

@@ -260,8 +260,8 @@ for k, v in rawPairs(_G) do
     baselineGlobals[k] = v
 end
 local baselineLoaded = {}
-for k in rawPairs(package.loaded) do
-    baselineLoaded[k] = true
+for k, v in rawPairs(package.loaded) do
+    baselineLoaded[k] = v
 end
 
 local function restoreEnvironment()
@@ -281,12 +281,17 @@ local function restoreEnvironment()
     end
     local loadedToRemove = {}
     for k in rawPairs(package.loaded) do
-        if not baselineLoaded[k] then
+        if baselineLoaded[k] == nil then
             loadedToRemove[#loadedToRemove + 1] = k
         end
     end
     for i = 1, #loadedToRemove do
         package.loaded[loadedToRemove[i]] = nil
+    end
+    for k, v in rawPairs(baselineLoaded) do
+        if package.loaded[k] ~= v then
+            package.loaded[k] = v
+        end
     end
 end
 

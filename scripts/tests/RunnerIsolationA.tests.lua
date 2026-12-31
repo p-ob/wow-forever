@@ -4,10 +4,11 @@
 return function(T)
     T.suite("Test Runner Isolation (A)", {
         {
-            name = "intentionally sets a global and package.loaded entry without cleanup",
+            name = "intentionally sets a global and mutates package.loaded without cleanup",
             fn = function()
                 _G.__RUNNER_ISOLATION_LEAK = "leaked_from_A"
                 package.loaded["__runner_isolation_mod"] = { leaked = true }
+                package.loaded["math"] = { stubbed = true }
                 T.assertEqual(_G.__RUNNER_ISOLATION_LEAK, "leaked_from_A", "sentinel set in A")
             end,
         },
