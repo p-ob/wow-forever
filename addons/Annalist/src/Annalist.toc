@@ -2,8 +2,7 @@
 ## Title: Annalist
 ## Notes: Tracks your session, character, and account-wide career stats — from kills and gold to jumps and hearthstones.
 ## Author: P-OB
-## Version: 0.1.0
-## X-AutoRelease: false
+## Version: 1.0.0
 ## Category: P-OB
 ## IconTexture: Interface\AddOns\Annalist\icon.tga
 ## SavedVariables: AnnalistDB

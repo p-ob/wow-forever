@@ -2,8 +2,7 @@
 ## Title: Dowser
 ## Notes: Profession-aware gathering node recorder, map/minimap pins, farming route optimizer, directional waypoint HUD, and FarmHUD overlay.
 ## Author: P-OB
-## Version: 0.1.0
-## X-AutoRelease: false
+## Version: 1.0.0
 ## Category: P-OB
 ## IconTexture: Interface\AddOns\Dowser\icon.tga
 ## SavedVariables: DowserDB

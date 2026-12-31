@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-31
+
 ### Fixed
 - Disabled Dowser proximity alerts, live soft-interact callouts/chimes, and proximity visit tracking while the player is flying (`UnitOnTaxi`, `IsFlying`, or lacking full control) or a ghost, dismissing any active proximity ring or soft-interact banner on transition and delaying the background proximity ticker briefly after `PLAYER_ENTERING_WORLD` so mid-flight `/reload`s cannot fire stale pings.
 - Set `SoftTargetIconInteract = 0` while Gather Vision is enabled (restoring the player's previous value on disable/logout) so distant NPCs do not show extra chat-bubble/hearthstone soft-interact icons while `SoftTargetIconGameObject = 1` keeps gathering nodes highlighted.

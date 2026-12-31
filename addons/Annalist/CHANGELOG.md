@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-31
+
 ### Added
 
 - **Native AddOn Options Panel & Customizable Map Route Colors:** Added an **Annalist** settings panel under WoW's native **Options → AddOns** menu (`/annal options`, minimap menu **Settings...**, or the ledger footer **Settings** button) with toggles for general/trail display, scope/color-mode/time-window/falloff selectors, native color pickers for every map route type (On Foot, Mounted, Swimming, Ghost, Flight Path, Boat/Zeppelin In-Zone, Boat Voyage, Zeppelin Voyage), and moved **Sync from WoW** into the panel's **Data & Actions** section.
