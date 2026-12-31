@@ -277,55 +277,169 @@ if (-not $luaExe) {
     exit 1
 }
 
-# Discover addon source files and test suites here (portable), then hand them to the Lua runner.
-$runnerArgs = @()
-if ($Quiet) {
-    $runnerArgs += "quiet=1"
-}
-if ($Filter) {
-    $runnerArgs += "filter=$Filter"
-}
+# Discover addon source files and test suites per bucket (libs + each addon) so each
+# bucket runs in its own isolated Lua 5.1 subprocess in parallel.
+$buckets = @()
+
 if (Test-Path $libsRoot) {
+    $libCompile = @()
     foreach ($f in @(Get-ChildItem $libsRoot -Recurse -Filter "*.lua" | Where-Object {
         $r = $_.FullName.Substring($libsRoot.Length).TrimStart('\', '/').Replace('\', '/')
         $r -notmatch '(?i)(^|/)tests/'
     } | Sort-Object FullName)) {
-        $runnerArgs += "compile=$(Get-RelativePath $f.FullName)"
+        $libCompile += Get-RelativePath $f.FullName
     }
+    $libTests = @()
     if ($requestedAddons.Count -eq 0) {
         foreach ($f in @(Get-ChildItem $libsRoot -Recurse -Filter "*.tests.lua" | Sort-Object FullName)) {
-            $runnerArgs += "test=$(Get-RelativePath $f.FullName)"
+            $libTests += Get-RelativePath $f.FullName
+        }
+    }
+    if ($libCompile.Count -gt 0 -or $libTests.Count -gt 0) {
+        $buckets += [pscustomobject]@{
+            Name         = "libs"
+            CompileFiles = $libCompile
+            TestFiles    = $libTests
         }
     }
 }
+
 foreach ($addonDirObj in $addonDirs) {
+    $addonCompile = @()
     $srcDir = Join-Path $addonDirObj.FullName "src"
     if (Test-Path $srcDir) {
         foreach ($f in @(Get-ChildItem $srcDir -Recurse -Filter "*.lua" | Where-Object {
             $r = $_.FullName.Substring($srcDir.Length).TrimStart('\', '/').Replace('\', '/')
             $r -notmatch '^(?i)Libs/'
         } | Sort-Object FullName)) {
-            $runnerArgs += "compile=$(Get-RelativePath $f.FullName)"
+            $addonCompile += Get-RelativePath $f.FullName
         }
     }
+    $addonTests = @()
     $testsDir = Join-Path $addonDirObj.FullName "tests"
     if (Test-Path $testsDir) {
         foreach ($f in @(Get-ChildItem $testsDir -Recurse -Filter "*.tests.lua" | Sort-Object FullName)) {
-            $runnerArgs += "test=$(Get-RelativePath $f.FullName)"
+            $addonTests += Get-RelativePath $f.FullName
+        }
+    }
+    if ($addonCompile.Count -gt 0 -or $addonTests.Count -gt 0) {
+        $buckets += [pscustomobject]@{
+            Name         = $addonDirObj.Name
+            CompileFiles = $addonCompile
+            TestFiles    = $addonTests
         }
     }
 }
 
-Write-Host "`n=== Lua 5.1 Compile + Unit Tests ($luaExe) ===" -ForegroundColor Cyan
+function Format-WindowsArg {
+    param([string]$Value)
+    if ($Value -match '[\s"]') {
+        return '"' + ($Value -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"'
+    }
+    return $Value
+}
+
+Write-Host "`n=== Lua 5.1 Compile + Unit Tests ($luaExe | $($buckets.Count) isolated worker(s)) ===" -ForegroundColor Cyan
 $runner = "scripts/lib/run_tests.lua"
-Push-Location $repoRoot
+$tempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("wow-tests-" + [System.Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
+
+$stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+$workers = @()
 try {
-    & $luaExe $runner @runnerArgs
-    if ($LASTEXITCODE -ne 0) {
+    $idx = 0
+    foreach ($bucket in $buckets) {
+        $idx++
+        $outFile = Join-Path $tempDir ("{0:D2}-{1}.out.txt" -f $idx, $bucket.Name)
+        $errFile = Join-Path $tempDir ("{0:D2}-{1}.err.txt" -f $idx, $bucket.Name)
+        $statsFile = Join-Path $tempDir ("{0:D2}-{1}.stats.txt" -f $idx, $bucket.Name)
+
+        $procArgs = @($runner, "no_summary=1", "allow_zero_filter=1", "stats_out=$statsFile")
+        if ($Quiet) {
+            $procArgs += "quiet=1"
+        }
+        if ($Filter) {
+            $procArgs += "filter=$Filter"
+        }
+        foreach ($c in $bucket.CompileFiles) {
+            $procArgs += "compile=$c"
+        }
+        foreach ($t in $bucket.TestFiles) {
+            $procArgs += "test=$t"
+        }
+
+        if ($PSVersionTable.PSVersion.Major -lt 6) {
+            $argPayload = ($procArgs | ForEach-Object { Format-WindowsArg $_ }) -join " "
+            $proc = Start-Process -FilePath $luaExe -ArgumentList $argPayload -WorkingDirectory $repoRoot -NoNewWindow -PassThru -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+        } else {
+            $proc = Start-Process -FilePath $luaExe -ArgumentList $procArgs -WorkingDirectory $repoRoot -NoNewWindow -PassThru -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+        }
+        # Cache Handle before WaitForExit so ExitCode is always populated on Windows PowerShell 5.1.
+        $null = $proc.Handle
+
+        $workers += [pscustomobject]@{
+            Name      = $bucket.Name
+            Process   = $proc
+            OutFile   = $outFile
+            ErrFile   = $errFile
+            StatsFile = $statsFile
+        }
+    }
+
+    foreach ($w in $workers) {
+        $w.Process.WaitForExit()
+    }
+    $stopwatch.Stop()
+
+    $grandPassed = 0
+    $grandFailed = 0
+    $grandSkipped = 0
+    $grandTestsExecuted = 0
+
+    foreach ($w in $workers) {
+        if (Test-Path -LiteralPath $w.OutFile) {
+            $outText = [System.IO.File]::ReadAllText($w.OutFile)
+            if ($outText.Length -gt 0) {
+                [Console]::Out.Write($outText)
+            }
+        }
+        if (Test-Path -LiteralPath $w.ErrFile) {
+            $errText = [System.IO.File]::ReadAllText($w.ErrFile)
+            if ($errText.Length -gt 0) {
+                [Console]::Error.Write($errText)
+            }
+        }
+        if (Test-Path -LiteralPath $w.StatsFile) {
+            foreach ($line in [System.IO.File]::ReadAllLines($w.StatsFile)) {
+                if ($line -match '^passed=(\d+)$') { $grandPassed += [int]$Matches[1] }
+                elseif ($line -match '^failed=(\d+)$') { $grandFailed += [int]$Matches[1] }
+                elseif ($line -match '^skipped=(\d+)$') { $grandSkipped += [int]$Matches[1] }
+                elseif ($line -match '^tests_executed=(\d+)$') { $grandTestsExecuted += [int]$Matches[1] }
+            }
+        }
+        if ($w.Process.ExitCode -ne 0) {
+            $failures++
+        }
+    }
+
+    $elapsedSec = $stopwatch.Elapsed.TotalSeconds.ToString("0.00", [System.Globalization.CultureInfo]::InvariantCulture)
+    if ($Filter) {
+        Write-Host ("`nSummary: {0} passed, {1} failed, {2} skipped (filter=`"{3}`", {4}s | {5} parallel worker(s))" -f $grandPassed, $grandFailed, $grandSkipped, $Filter, $elapsedSec, $workers.Count)
+    } else {
+        Write-Host ("`nSummary: {0} passed, {1} failed ({2}s | {3} parallel worker(s))" -f $grandPassed, $grandFailed, $elapsedSec, $workers.Count)
+    }
+
+    if ($Filter -and $grandTestsExecuted -eq 0) {
+        Write-Host ('FAIL: filter "{0}" matched 0 tests' -f $Filter) -ForegroundColor Red
+        $failures++
+    } elseif ($grandPassed -eq 0 -and $grandFailed -eq 0) {
+        Write-Host "FAIL: no compile checks or tests were run" -ForegroundColor Red
         $failures++
     }
 } finally {
-    Pop-Location
+    if (Test-Path -LiteralPath $tempDir) {
+        Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
 
 if ($failures -gt 0) {

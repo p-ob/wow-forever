@@ -143,5 +143,12 @@ return function(T)
                 T.assertNil(selected, "nothing selected on hide")
             end,
         },
+        {
+            name = "runner isolates _G and package.loaded from sibling test files",
+            fn = function()
+                T.assertNil(_G.__POB_RUNNER_ISOLATION_SENTINEL, "global leaked by previous test file was cleared")
+                T.assertNil(package.loaded["__pob_runner_isolation_mod"], "package.loaded leaked by previous test file was cleared")
+            end,
+        },
     })
 end
