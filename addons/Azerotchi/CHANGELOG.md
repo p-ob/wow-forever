@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-30
+
 ### Added
 - **Toy Foley & UI/Travel/Social Polish SFX (#512, #513):** Added 11 WoW-toned ElevenLabs audio clips leveled to `-12 dB`:
   - **Toy Foley (#512):** `toy_dummy_hit.mp3` (sparring thwack + wobble), `toy_tonk.mp3` (brass steam-tonk chug & whistle), `toy_sparkler.mp3` (arcane sparkler fizz), `toy_plush.mp3` (soft plush squeak), and `toy_zeppelin.mp3` (paper-glider whoosh) wired into both solo toy sessions and 2-companion playdate toy scenes with per-cue cooldowns.
