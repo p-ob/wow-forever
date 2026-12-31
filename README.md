@@ -15,11 +15,11 @@ A suite of addons for **World of Warcraft: Forever**.
 | Addon | Description | Slash Commands |
 | --- | --- | --- |
 | [`Banker`](addons/Banker/README.md) | Lightweight bank helper that shows `In Bank` and `In Guild Bank` counts on item tooltips and adds a one-click **Deposit Matching** button to your bank. | `/banker`, `/banker deposit`, `/banker help` |
-| [`Harvester`](addons/Harvester/README.md) | Profession-aware gathering helper for Mining, Herbalism, and Fishing with auto-recorded World Map & Minimap pins, farming route loops, an on-screen rotating waypoint HUD, centered FarmHUD overlay, and node sharing. | `/hv`, `/harvester` |
+| [`Dowser`](addons/Dowser/README.md) | Profession-aware gathering helper for Mining, Herbalism, and Fishing with auto-recorded World Map & Minimap pins, farming route loops, an on-screen rotating waypoint HUD, centered FarmHUD overlay, and node sharing. | `/dw`, `/dowser` |
 | [`Squawker`](addons/Squawker/README.md) | Modern chat replacement for WoW with persistent message history, organized channels, DMs & Battle.net whispers, Social hub (Friends & Guild), party & raid tools (roster, loot rolls, combat stats, MVP awards, voice), and server chat analytics. | `/squawk`, `/squawk settings`, `/squawk whatsnew`, `/squawk reset`, `/squawk help` |
 | [`Commander`](addons/Commander/README.md) | Role-aware combat HUD with secret-safe threat meter, pack aggro tracker, tank/healer buff watchdog, healer/tank watch, and dispel alerts built for WoW: Forever. | `/commander`, `/cmd` |
 | [`Azerotchi`](addons/Azerotchi/README.md) | Cozy WoW-native pocket companion (17 species + Mystery Egg) that hatches from Egg to Adult alongside your adventures, reacts to combat, crafting, travel & holidays, plays spontaneously with unlockable toys, hosts ambient friend visits, and roams your UI. | `/azerotchi`, `/tchi` |
-| [`Scrivener`](addons/Scrivener/README.md) | Lifetime, character, and session stats ledger tracking everything from kills, deaths, and gold flow to jumps, hearthstones, emotes, and time per zone. | `/scriv`, `/scrivener` |
+| [`Annalist`](addons/Annalist/README.md) | Lifetime, character, and session stats ledger tracking everything from kills, deaths, and gold flow to jumps, hearthstones, emotes, and time per zone. | `/annal`, `/annalist` |
 
 ## Installation & Local Development
 

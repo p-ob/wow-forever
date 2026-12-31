@@ -1,0 +1,29 @@
+## Interface: 16001
+## Title: Dowser
+## Notes: Profession-aware gathering node recorder, map/minimap pins, farming route optimizer, directional waypoint HUD, and FarmHUD overlay.
+## Author: P-OB
+## Version: 0.1.0
+## X-AutoRelease: false
+## Category: P-OB
+## IconTexture: Interface\AddOns\Dowser\icon.tga
+## SavedVariables: DowserDB
+## SavedVariablesPerCharacter: DowserCharDB
+
+Libs\POBCore\Safe.lua
+Libs\POBUI\Theme.lua
+Libs\POBUI\Widgets.lua
+Util.lua
+Catalog.lua
+Professions.lua
+Store.lua
+Share.lua
+Route.lua
+Recorder.lua
+Pins.lua
+WaypointHUD.lua
+FarmHUD.lua
+Vision.lua
+UI.lua
+SettingsUI.lua
+Commands.lua
+Events.lua

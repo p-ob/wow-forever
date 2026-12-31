@@ -27,8 +27,8 @@ import test from "wowlua:test"
 @test("my_scene")
 local function my_scene()
     -- 1. Seed SavedVariables before firing ADDON_LOADED
-    _G["HarvesterDB"] = { ... }
-    _G["HarvesterCharDB"] = { version = 1, filterMode = "all" }
+    _G["DowserDB"] = { ... }
+    _G["DowserCharDB"] = { version = 1, filterMode = "all" }
 
     -- 2. Override world state (cast to `any` in .wowlua to bypass strict mock types)
     local cmap: any = C_Map
@@ -41,11 +41,11 @@ local function my_scene()
     g.GetPlayerFacing = function() return 0 end
 
     -- 3. Initialize addon & trigger the UI state you want to capture
-    local ef: any = _G["HarvesterEventFrame"]
+    local ef: any = _G["DowserEventFrame"]
     if ef and ef:GetScript("OnEvent") then
-        ef:GetScript("OnEvent")(ef, "ADDON_LOADED", "Harvester")
+        ef:GetScript("OnEvent")(ef, "ADDON_LOADED", "Dowser")
     end
-    local ticker: any = _G["HarvesterProximityAlertTicker"]
+    local ticker: any = _G["DowserProximityAlertTicker"]
     if ticker and ticker:GetScript("OnUpdate") then
         ticker:GetScript("OnUpdate")(ticker, 0.6)
     end
@@ -58,17 +58,17 @@ From the repository root:
 
 ```powershell
 .\scripts\wowlua-screenshot.ps1 `
-    -Addon Harvester `
+    -Addon Dowser `
     -Script "C:\path\to\scene.test.wowlua" `
     -Test my_scene `
-    -Frame HarvesterVisionCallout `
+    -Frame DowserVisionCallout `
     -Scale 2 `
     -Output "C:\path\to\output.png"
 ```
 
 ### Useful Options
 
-- `-Frame <GlobalFrameName>`: Crops cleanly to a single named frame (e.g., `HarvesterVisionCallout`, `HarvesterMainFrame`, `HarvesterWaypointHUD`). Omit to capture the full screen.
+- `-Frame <GlobalFrameName>`: Crops cleanly to a single named frame (e.g., `DowserVisionCallout`, `DowserMainFrame`, `DowserWaypointHUD`). Omit to capture the full screen.
 - `-Test <Name>`: Selects one `@test("...")` function when a scene file defines multiple states.
 - `-Scale <N>`: Render scale multiplier (default `2` for crisp retina-quality PNGs).
 - `-World`: Renders the 3D WoW world behind the UI (requires a local WoW installation and may need `BypassSandbox: true` to read WoW's install directory).
@@ -77,7 +77,7 @@ From the repository root:
 
 1. **`wowlua screenshot` swallows runtime errors inside `@test(...)`:** If a scene throws a Lua error, `wowlua screenshot` still exits `0` and writes a PNG of whatever was on screen before the error (often an untouched boot/welcome modal). When a scene isn't updating as expected, verify the logic with `wowlua test --flavor camelot` (which surfaces errors) or guard optional mocks with `pcall`.
 2. **Startup events already ran before `@test(...)`:** `ADDON_LOADED`, `PLAYER_LOGIN`, and `PLAYER_ENTERING_WORLD` fire during boot before your test executes:
-   - Mutate existing SavedVariables tables in place (e.g. `SquawkerDB`, `AzerotchiDB`, `ScrivenerDB`) rather than assuming `ADDON_LOADED` hasn't run yet.
+   - Mutate existing SavedVariables tables in place (e.g. `SquawkerDB`, `AzerotchiDB`, `AnnalistDB`) rather than assuming `ADDON_LOADED` hasn't run yet.
    - Suppress and hide first-run onboarding modals (`SquawkerWelcomeFrame`, `SquawkerWhatsNewFrame`, `AzerotchiWelcomeFrame`) and set their DB flags (`welcomeSeen = true`, `showWhatsNew = false`) before advancing timers.
 3. **Dispatch events & flush throttled timers via `wowlua:mock`:** Use `import * as mock from "wowlua:mock"` (not default import `import mock`). Addons that debounce UI refreshes with `C_Timer.After(...)` (such as Squawker and Commander) will not repaint until you advance the mock clock and frames:
    ```lua
