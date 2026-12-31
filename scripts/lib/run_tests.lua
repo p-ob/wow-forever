@@ -204,10 +204,14 @@ function T.suite(name, tests, opts)
 end
 
 -- File discovery is done by scripts/test.ps1 (cross-platform) and passed as
--- arguments of the form `compile=<path>`, `test=<path>`, `filter=<str>`, `quiet=1`.
+-- arguments of the form `compile=<path>`, `test=<path>`, `filter=<str>`, `quiet=1`,
+-- `allow_zero_filter=1`, `no_summary=1`, `stats_out=<path>`.
 local compileFiles, testFiles = {}, {}
+local allowZeroFilter = false
+local noSummary = false
+local statsOutPath = nil
 for _, a in ipairs(arg or {}) do
-    local kind, val = a:match("^(%a+)=(.+)$")
+    local kind, val = a:match("^([%w_]+)=(.+)$")
     if kind == "compile" then
         table.insert(compileFiles, val)
     elseif kind == "test" then
@@ -216,6 +220,12 @@ for _, a in ipairs(arg or {}) do
         filterLower = val:lower()
     elseif kind == "quiet" then
         quietMode = (val == "1" or val == "true")
+    elseif kind == "allow_zero_filter" then
+        allowZeroFilter = (val == "1" or val == "true")
+    elseif kind == "no_summary" then
+        noSummary = (val == "1" or val == "true")
+    elseif kind == "stats_out" then
+        statsOutPath = val
     else
         io.write("Unknown argument: " .. tostring(a) .. "\n")
         os.exit(2)
@@ -226,7 +236,7 @@ local startedAt = os.clock()
 
 -- 1. Compile every addon src/*.lua file in real Lua 5.1 (catches syntax + 60-upvalue + 200-local limits!)
 local compileFailed = 0
-if not quietMode then
+if not quietMode and #compileFiles > 0 then
     io.write("[Lua 5.1 Bytecode Compilation]\n")
 end
 for _, filePath in ipairs(compileFiles) do
@@ -242,6 +252,49 @@ for _, filePath in ipairs(compileFiles) do
     end
 end
 
+-- Snapshot baseline _G and package.loaded so every *.tests.lua file runs in an
+-- isolated Lua environment without leaking globals or wow_mock state into siblings.
+local rawPairs = pairs
+local baselineGlobals = {}
+for k, v in rawPairs(_G) do
+    baselineGlobals[k] = v
+end
+local baselineLoaded = {}
+for k, v in rawPairs(package.loaded) do
+    baselineLoaded[k] = v
+end
+
+local function restoreEnvironment()
+    local toRemove = {}
+    for k in rawPairs(_G) do
+        if baselineGlobals[k] == nil then
+            toRemove[#toRemove + 1] = k
+        end
+    end
+    for i = 1, #toRemove do
+        _G[toRemove[i]] = nil
+    end
+    for k, v in rawPairs(baselineGlobals) do
+        if _G[k] ~= v then
+            _G[k] = v
+        end
+    end
+    local loadedToRemove = {}
+    for k in rawPairs(package.loaded) do
+        if baselineLoaded[k] == nil then
+            loadedToRemove[#loadedToRemove + 1] = k
+        end
+    end
+    for i = 1, #loadedToRemove do
+        package.loaded[loadedToRemove[i]] = nil
+    end
+    for k, v in rawPairs(baselineLoaded) do
+        if package.loaded[k] ~= v then
+            package.loaded[k] = v
+        end
+    end
+end
+
 -- 2. Run every addons/<addon>/tests/**/*.tests.lua suite
 local testsRanBefore = totalPassed + totalFailed
 for _, testPath in ipairs(testFiles) do
@@ -253,28 +306,44 @@ for _, testPath in ipairs(testFiles) do
         if not ok then
             fail("exec " .. testPath .. " -> " .. tostring(suiteFn))
         elseif type(suiteFn) == "function" then
-            suiteFn(T)
+            local runOk, runErr = xpcall(function()
+                suiteFn(T)
+            end, debug.traceback)
+            if not runOk then
+                fail("suite " .. testPath .. " -> " .. tostring(runErr))
+            end
         end
     end
+    restoreEnvironment()
 end
 local testsExecuted = (totalPassed + totalFailed) - testsRanBefore
 
 local elapsed = os.clock() - startedAt
-if filterLower then
-    io.write(string.format("\nSummary: %d passed, %d failed, %d skipped (filter=%q, %.2fs)\n", totalPassed, totalFailed, totalSkipped, filterLower, elapsed))
-else
-    io.write(string.format("\nSummary: %d passed, %d failed (%.2fs)\n", totalPassed, totalFailed, elapsed))
+if statsOutPath then
+    local f = io.open(statsOutPath, "w")
+    if f then
+        f:write(string.format("passed=%d\nfailed=%d\nskipped=%d\ntests_executed=%d\n", totalPassed, totalFailed, totalSkipped, testsExecuted))
+        f:close()
+    end
+end
+
+if not noSummary then
+    if filterLower then
+        io.write(string.format("\nSummary: %d passed, %d failed, %d skipped (filter=%q, %.2fs)\n", totalPassed, totalFailed, totalSkipped, filterLower, elapsed))
+    else
+        io.write(string.format("\nSummary: %d passed, %d failed (%.2fs)\n", totalPassed, totalFailed, elapsed))
+    end
 end
 
 if totalFailed > 0 then
     os.exit(1)
 end
-if filterLower and testsExecuted == 0 then
+if filterLower and not allowZeroFilter and testsExecuted == 0 then
     io.write(string.format("FAIL: filter %q matched 0 tests\n", filterLower))
     os.exit(1)
 end
 -- Guard against silently-green runs (e.g. discovery found nothing).
-if totalPassed == 0 then
+if not allowZeroFilter and totalPassed == 0 then
     io.write("FAIL: no compile checks or tests were run (invoke via scripts/test.ps1)\n")
     os.exit(1)
 end
