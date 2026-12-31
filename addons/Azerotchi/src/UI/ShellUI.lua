@@ -1104,6 +1104,144 @@ local function stageLabel(pet)
     return "Adult"
 end
 
+---@param owner any
+---@param anchorFrame? any
+local function beginShellTooltip(owner, anchorFrame)
+    if not GameTooltip or not owner then
+        return false
+    end
+    if GameTooltip.ClearAllPoints and GameTooltip.SetPoint and anchorFrame then
+        GameTooltip:SetOwner(owner, "ANCHOR_NONE")
+    else
+        GameTooltip:SetOwner(owner, "ANCHOR_TOP")
+    end
+    return true
+end
+
+---@param anchorFrame any
+local function finishShellTooltip(anchorFrame)
+    if not GameTooltip then
+        return
+    end
+    GameTooltip:Show()
+    if not anchorFrame or not GameTooltip.ClearAllPoints or not GameTooltip.SetPoint then
+        return
+    end
+
+    local EDGE_PAD = 12
+    local GAP = 4
+    local DEFAULT_W = 260
+    local DEFAULT_H = 160
+    local SHELL_BOTTOM_PAD = 14
+    local SHELL_SIDE_PAD = 36
+
+    local uiW = (UIParent and UIParent.GetWidth and UIParent:GetWidth()) or 0
+    local uiH = (UIParent and UIParent.GetHeight and UIParent:GetHeight()) or 0
+    local uiScale = (UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
+    if type(uiScale) ~= "number" or uiScale <= 0 then
+        uiScale = 1
+    end
+
+    local left = anchorFrame.GetLeft and anchorFrame:GetLeft() or nil
+    local right = anchorFrame.GetRight and anchorFrame:GetRight() or nil
+    local top = anchorFrame.GetTop and anchorFrame:GetTop() or nil
+    local bottom = anchorFrame.GetBottom and anchorFrame:GetBottom() or nil
+
+    if not (left and right and top and bottom and uiW > 0 and uiH > 0) then
+        GameTooltip:ClearAllPoints()
+        GameTooltip:SetPoint("BOTTOM", anchorFrame, "TOP", 0, GAP)
+        return
+    end
+
+    local frameScale = (anchorFrame.GetEffectiveScale and anchorFrame:GetEffectiveScale()) or uiScale
+    if type(frameScale) ~= "number" or frameScale <= 0 then
+        frameScale = uiScale
+    end
+    local scaleRatio = frameScale / uiScale
+
+    local tipScale = (GameTooltip.GetEffectiveScale and GameTooltip:GetEffectiveScale()) or uiScale
+    if type(tipScale) ~= "number" or tipScale <= 0 then
+        tipScale = uiScale
+    end
+    local tipScaleRatio = tipScale / uiScale
+
+    local leftX = left * scaleRatio
+    local rightX = right * scaleRatio
+    local topY = top * scaleRatio
+    local bottomY = bottom * scaleRatio
+
+    local isShell = (anchorFrame == shellFrame)
+    local bottomPad = isShell and (SHELL_BOTTOM_PAD * scaleRatio) or 0
+    local sidePad = isShell and (SHELL_SIDE_PAD * scaleRatio) or 0
+
+    local rawTipW = (GameTooltip.GetWidth and GameTooltip:GetWidth()) or 0
+    local rawTipH = (GameTooltip.GetHeight and GameTooltip:GetHeight()) or 0
+    local tipW = ((type(rawTipW) == "number" and rawTipW > 0) and rawTipW or DEFAULT_W) * tipScaleRatio
+    local tipH = ((type(rawTipH) == "number" and rawTipH > 0) and rawTipH or DEFAULT_H) * tipScaleRatio
+
+    local spaceAbove = uiH - topY
+    local spaceBelow = bottomY + bottomPad
+    local neededH = tipH + GAP + EDGE_PAD
+
+    local function clampHorizontalOffset()
+        local centerX = (leftX + rightX) * 0.5
+        local halfW = tipW * 0.5
+        local xOff = 0
+        if centerX + halfW > uiW - EDGE_PAD then
+            xOff = (uiW - EDGE_PAD) - (centerX + halfW)
+        elseif centerX - halfW < EDGE_PAD then
+            xOff = EDGE_PAD - (centerX - halfW)
+        end
+        return math.floor((xOff / tipScaleRatio) + 0.5)
+    end
+
+    local function clampVerticalOffset()
+        local centerY = (topY + bottomY) * 0.5
+        local halfH = tipH * 0.5
+        local yOff = 0
+        if centerY + halfH > uiH - EDGE_PAD then
+            yOff = (uiH - EDGE_PAD) - (centerY + halfH)
+        elseif centerY - halfH < EDGE_PAD then
+            yOff = EDGE_PAD - (centerY - halfH)
+        end
+        return math.floor((yOff / tipScaleRatio) + 0.5)
+    end
+
+    GameTooltip:ClearAllPoints()
+    if spaceAbove >= neededH then
+        GameTooltip:SetPoint("BOTTOM", anchorFrame, "TOP", clampHorizontalOffset(), math.floor((GAP / tipScaleRatio) + 0.5))
+    elseif spaceBelow >= neededH then
+        local yOff = (bottomPad - GAP) / tipScaleRatio
+        GameTooltip:SetPoint("TOP", anchorFrame, "BOTTOM", clampHorizontalOffset(), math.floor(yOff + 0.5))
+    else
+        local spaceLeft = leftX + sidePad
+        local spaceRight = uiW - (rightX - sidePad)
+        local neededW = tipW + GAP + EDGE_PAD
+        if spaceLeft >= neededW and (spaceLeft >= spaceRight or spaceRight < neededW) then
+            local xOff = (sidePad - GAP) / tipScaleRatio
+            GameTooltip:SetPoint("RIGHT", anchorFrame, "LEFT", math.floor(xOff + 0.5), clampVerticalOffset())
+        elseif spaceRight >= neededW then
+            local xOff = (-sidePad + GAP) / tipScaleRatio
+            GameTooltip:SetPoint("LEFT", anchorFrame, "RIGHT", math.floor(xOff + 0.5), clampVerticalOffset())
+        else
+            -- Neither vertical nor horizontal side has enough room to clear the frame:
+            -- clamp explicitly inside UIParent bounds on the side with more space so text is never clipped.
+            local maxX = math.max(EDGE_PAD, uiW - tipW - EDGE_PAD)
+            local maxY = math.max(EDGE_PAD, uiH - tipH - EDGE_PAD)
+            local targetX = (spaceLeft >= spaceRight) and EDGE_PAD or maxX
+            local desiredY = ((topY + bottomY) * 0.5) - (tipH * 0.5)
+            local targetY = math.min(maxY, math.max(EDGE_PAD, desiredY))
+            GameTooltip:SetPoint(
+                "BOTTOMLEFT",
+                UIParent,
+                "BOTTOMLEFT",
+                math.floor((targetX / tipScaleRatio) + 0.5),
+                math.floor((targetY / tipScaleRatio) + 0.5)
+            )
+        end
+    end
+end
+
 ---@param frame any
 ---@param title string
 ---@param lines string[]
@@ -1112,15 +1250,14 @@ local function bindTooltip(frame, title, lines)
         return
     end
     frame:SetScript("OnEnter", function(self)
-        if not GameTooltip then
+        if not beginShellTooltip(self, self) then
             return
         end
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText(title, 1, 0.88, 0.45)
         for i = 1, #lines do
             GameTooltip:AddLine(lines[i], 0.9, 0.93, 0.98, true)
         end
-        GameTooltip:Show()
+        finishShellTooltip(self)
     end)
     frame:SetScript("OnLeave", function()
         if GameTooltip then
@@ -1131,15 +1268,15 @@ end
 
 ---@param owner any
 local function showJewelTooltip(owner)
-    if not GameTooltip or not owner then
+    local anchor = shellFrame or owner
+    if not beginShellTooltip(owner, anchor) then
         return
     end
     local pet = ns.Store.GetActivePet()
-    GameTooltip:SetOwner(owner, "ANCHOR_TOP")
     if not pet then
         GameTooltip:SetText("Azerotchi", 1, 0.88, 0.45)
         GameTooltip:AddLine("No active companion.", 0.9, 0.93, 0.98, true)
-        GameTooltip:Show()
+        finishShellTooltip(anchor)
         return
     end
     local now = ns.Store.Now()
@@ -1173,7 +1310,7 @@ local function showJewelTooltip(owner)
             GameTooltip:AddLine(string.format("Annoyed (%ds)", rem), 1.0, 0.55, 0.52, true)
         end
     end
-    GameTooltip:Show()
+    finishShellTooltip(anchor)
 end
 
 ---@param parent any
@@ -1281,10 +1418,10 @@ end
 
 ---@param btn any
 local function showCareButtonTooltip(btn)
-    if not GameTooltip or not btn then
+    local anchor = shellFrame or btn
+    if not beginShellTooltip(btn, anchor) then
         return
     end
-    GameTooltip:SetOwner(btn, "ANCHOR_TOP")
     local pet = ns.Store.GetActivePet()
     local rawName = (pet and type(pet.name) == "string" and pet.name ~= "") and pet.name or nil
     local petName = rawName or "Your companion"
@@ -1314,7 +1451,7 @@ local function showCareButtonTooltip(btn)
             end
         end
     end
-    GameTooltip:Show()
+    finishShellTooltip(anchor)
 end
 
 ---@param parent any
@@ -1714,15 +1851,15 @@ end
 
 ---@param owner any
 local function showShellTooltip(owner)
-    if not GameTooltip or not owner then
+    local anchor = shellFrame or owner
+    if not beginShellTooltip(owner, anchor) then
         return
     end
     local pet = ns.Store.GetActivePet()
-    GameTooltip:SetOwner(owner, "ANCHOR_TOP")
     if not pet then
         GameTooltip:SetText("Azerotchi", 1, 0.88, 0.45)
         GameTooltip:AddLine("No active companion. Left-click to adopt an egg.", 0.9, 0.93, 0.98, true)
-        GameTooltip:Show()
+        finishShellTooltip(anchor)
         return
     end
     local now = ns.Store.Now()
@@ -1767,7 +1904,7 @@ local function showShellTooltip(owner)
         GameTooltip:AddLine(string.format("Annoyed (%ds)", rem), 1.0, 0.55, 0.52, true)
     end
     GameTooltip:AddLine(ShellUI.IsLocked() and "Right-click: Menu (Locked)" or "Right-click: Menu", 0.62, 0.68, 0.76, true)
-    GameTooltip:Show()
+    finishShellTooltip(anchor)
 end
 
 local function buildShellFrame()
@@ -1972,7 +2109,11 @@ local function buildShellFrame()
         hitBtn:RegisterForClicks("RightButtonUp")
     end
     hitBtn:SetScript("OnEnter", function(self)
-        if not GameTooltip or not visit.active then
+        if not visit.active then
+            return
+        end
+        local anchor = shellFrame or self
+        if not beginShellTooltip(self, anchor) then
             return
         end
         local cameo = visit.active.cameo
@@ -1981,11 +2122,10 @@ local function buildShellFrame()
             and ns.Species.Get(cameo.species)
             or nil
         local spLabel = (spInfo and spInfo.name) or "Mystery Companion"
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:SetText(cameo.petName, 1, 0.88, 0.45)
         GameTooltip:AddLine(cameo.ownerName .. "'s " .. stageText .. " " .. spLabel, 0.9, 0.93, 0.98, true)
         GameTooltip:AddLine("Right-click to send home", 0.58, 0.86, 0.62, true)
-        GameTooltip:Show()
+        finishShellTooltip(anchor)
     end)
     hitBtn:SetScript("OnLeave", function(self)
         if GameTooltip and (not GameTooltip.IsOwned or GameTooltip:IsOwned(self)) then

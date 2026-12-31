@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+- **Smart Shell & Badge Tooltip Positioning:** Tooltips on the Azerotchi shell, status jewel, care buttons, visiting companion, and minimized badge now measure available screen space and automatically flip below (or to the side on very tight viewports) and clamp horizontally within screen bounds instead of overlapping the device when positioned near the top of the screen.
+
 ## [1.0.0] - 2026-12-30
 
 ### Added
