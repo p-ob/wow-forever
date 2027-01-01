@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+- Updated **Azerotchi** addon logo (`assets/logo.png` and `art/gallery/00-curseforge-logo.png`) and matching in-game `64×64` icon (`src/icon.tga`) to the suite's ornate gold-framed Warcraft artifact style.
+
 ### Fixed
 - **Smart Shell & Badge Tooltip Positioning:** Tooltips on the Azerotchi shell, status jewel, care buttons, visiting companion, and minimized badge now measure available screen space and automatically flip below (or to the side on very tight viewports) and clamp horizontally within screen bounds instead of overlapping the device when positioned near the top of the screen.
 

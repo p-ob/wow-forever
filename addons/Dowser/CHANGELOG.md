@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Custom **Dowser** addon logo (`assets/logo.png`) and matching in-game `64×64` icon (`src/icon.tga`).
+
 ## [1.0.0] - 2026-12-31
 
 ### Added
