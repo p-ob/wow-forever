@@ -1,4 +1,4 @@
----@diagnostic disable: undefined-global, duplicate-set-field, assign-type-mismatch, missing-fields, param-type-mismatch, need-check-nil, inject-field, undefined-field
+---@diagnostic disable: undefined-global, duplicate-set-field, assign-type-mismatch, missing-fields, param-type-mismatch, need-check-nil, inject-field, undefined-field, redundant-parameter
 local Helper = dofile("addons/Azerotchi/tests/TestHelper.lua")
 local loadAzerotchi = Helper.loadAzerotchi
 
